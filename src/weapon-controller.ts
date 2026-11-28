@@ -54,7 +54,7 @@ export class WeaponController {
     this.power = 0;
   }
 
-  beforeStep(dt: number, active: CharacterController) {
+  beforeStep(dt: number, active: CharacterController, wind: number) {
     if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
     const shot = this.pending;
     if (!shot) return;
@@ -66,7 +66,7 @@ export class WeaponController {
     const { muzzle, direction } = active.renderer.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
     this.projectiles.launch(shot.config, active.colliderHandle, pos,
-      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power);
+      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind);
     active.renderer.playRecoil(held);
   }
 

@@ -1,3 +1,4 @@
+import { rollWind } from './wind-config';
 import type { BattleConfig } from './battle-config';
 
 export type TurnPhase = 'BATTLE_START' | 'TURN_START' | 'PLAYER_CONTROL' | 'RETREAT' |
@@ -7,16 +8,20 @@ export class TurnManager {
   phase: TurnPhase = 'BATTLE_START';
   playerId?: string;
   remaining: number;
+  private windLevel = 0;
+
+  get wind() { return this.windLevel; }
   private settleElapsed = 0;
   private quietElapsed = 0;
   private shotTaken = false;
 
-  constructor(private readonly config: BattleConfig) {
+  constructor(private readonly config: BattleConfig, private readonly random: () => number) {
     this.remaining = config.turnSeconds;
   }
 
   begin(playerId: string) {
     this.playerId = playerId;
+    this.windLevel = rollWind(this.random);
     this.shotTaken = false;
     this.remaining = this.config.turnSeconds;
     this.phase = 'TURN_START';

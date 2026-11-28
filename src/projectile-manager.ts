@@ -1,3 +1,4 @@
+import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
@@ -60,7 +61,7 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number) {
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
     if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
@@ -108,6 +109,9 @@ export class ProjectileManager {
         .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
         .setFriction(0.55).setRestitution(projectile.restitution)
         .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), body);
+      if (projectile.mode === 'impact' && wind !== 0) {
+        body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
+      }
       const { node, width } = this.art.instantiate(projectile.art);
       node.pivot.set(projectile.pivot.x, projectile.pivot.y);
       node.scale.set(projectile.width / width);

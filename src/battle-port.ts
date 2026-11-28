@@ -3,6 +3,7 @@ import type { BattleAction } from './battle/battle-manager';
 import type { DamagePoint, DamageProfile } from './battle/damage-system';
 
 export interface BattlePort {
+  readonly wind: number;
   readonly canAct: boolean;
   readonly finished: boolean;
   command(action: BattleAction): boolean;

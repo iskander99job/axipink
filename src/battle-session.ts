@@ -8,6 +8,7 @@ import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
 import { weapons } from './weapon-config';
+import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 import type { DamagePoint, DamageProfile } from './battle/damage-system';
 
@@ -35,6 +36,7 @@ export class BattleSession implements BattlePort {
   private readonly botId?: string;
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
+  private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly end = document.querySelector<HTMLButtonElement>('#end-turn')!;
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
@@ -53,6 +55,7 @@ export class BattleSession implements BattlePort {
     if (difficulty) {
       this.botId = players[1].id;
       const weapon = weapons.bazooka;
+      const session = this;
       this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
         get target() { return physics.fighterAt(0).position; },
@@ -64,6 +67,7 @@ export class BattleSession implements BattlePort {
         get power() { return physics.weapon.power; },
         weapon,
         gravity: physics.gravity * weapon.projectile.gravityScale,
+        get wind() { return windAcceleration(session.wind); },
         width: physics.arenaWidth,
         height: physics.arenaHeight,
         destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
@@ -138,6 +142,7 @@ export class BattleSession implements BattlePort {
     this.physics.resetScenario(fighters.length, this);
   }
 
+  get wind() { return this.core.turn.wind; }
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
   get canControl() { return this.core.canControl && !this.botTurn; }
   get canAct() { return this.core.canControl; }
@@ -215,6 +220,8 @@ export class BattleSession implements BattlePort {
     if (this.status.textContent !== status) this.status.textContent = status;
     const timer = `${Math.ceil(this.core.turn.remaining - 1e-9)} с`;
     if (this.timer.textContent !== timer) this.timer.textContent = timer;
+    const wind = this.wind === 0 ? 'Штиль' : `${this.wind < 0 ? '←' : '→'} ${Math.abs(this.wind)}`;
+    if (this.windIndicator.textContent !== wind) this.windIndicator.textContent = wind;
     const endDisabled = !this.canControl || this.locked();
     if (this.end.disabled !== endDisabled) this.end.disabled = endDisabled;
 

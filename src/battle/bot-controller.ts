@@ -3,6 +3,7 @@ import { maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
+import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { BotShotSearch } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
@@ -265,7 +266,7 @@ export class BotController {
   }
 
   private planShot(facing: Facing): Shot | undefined {
-    const { position, target, weapon, gravity } = this.controls;
+    const { position, target, weapon, gravity, wind } = this.controls;
     const maxError = weapon.explosion.damageRadius * 0.65;
     let best: Shot | undefined;
     let bestError = maxError;
@@ -276,16 +277,15 @@ export class BotController {
       const dx = target.x - muzzle.x;
       const dy = target.y - muzzle.y;
       if (dx * direction.x <= 0 || Math.abs(direction.x) < 0.05) continue;
-      // At the target's x, gravity must cover the gap below the straight barrel ray.
-      const flight = Math.sqrt(2 * (dy - dx * direction.y / direction.x) / gravity);
-      if (!Number.isFinite(flight) || flight <= 0 || flight > weapon.projectile.lifetime) continue;
-      const speed = clamp(dx / (direction.x * flight), weapon.minSpeed, weapon.maxSpeed);
-      const duration = Math.min(weapon.projectile.lifetime, dx / (direction.x * speed));
+      const solution = speedForTarget(dx, dy, direction, wind, gravity, weapon.projectile.lifetime);
+      if (solution === undefined) continue;
+      const speed = clamp(solution, weapon.minSpeed, weapon.maxSpeed);
+      const duration = timeToReach(dx * facing, direction.x * speed * facing, wind * facing, weapon.projectile.lifetime);
       let previous = muzzle;
       let end = muzzle;
       for (let segment = 1; segment <= this.config.trajectorySegments; segment++) {
         const t = duration * segment / this.config.trajectorySegments;
-        const next = { x: muzzle.x + direction.x * speed * t, y: muzzle.y + direction.y * speed * t + gravity * t * t / 2 };
+        const next = rocketPosition(muzzle, direction.x * speed, direction.y * speed, wind, gravity, t);
         const hit = this.controls.terrainHit(previous, next);
         end = hit ?? next;
         if (hit) break;

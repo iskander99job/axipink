@@ -502,7 +502,7 @@ export class PhysicsWorld {
       for (const character of this.characters) {
         character.beforeStep(timestep, character === this.character ? commandInput : noInput);
       }
-      this.weapon.beforeStep(timestep, this.character);
+      this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
       this.weapon.projectiles.step();
       for (const character of this.characters) character.afterStep(timestep);
       elapsed += performance.now() - start;

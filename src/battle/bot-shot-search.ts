@@ -1,3 +1,4 @@
+import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { characterConfig } from '../character-config';
 import type { Point, WeaponConfig } from '../weapon-config';
 import type { BotSearchConfig } from './bot-config';
@@ -7,6 +8,7 @@ export interface Shot { angle: number; power: number }
 
 export interface ShotWorld {
   readonly weapon: WeaponConfig;
+  readonly wind: number;
   readonly gravity: number;
   readonly width: number;
   readonly height: number;
@@ -50,9 +52,9 @@ export class BotShotSearch {
         const { muzzle, direction } = this.launchRay(angle);
         const dx = this.target.x + offset * this.facing - muzzle.x;
         const dy = this.target.y + (offset === 0 ? 0 : 9) - muzzle.y;
-        const time = Math.sqrt(2 * (dy - dx * direction.y / direction.x) / this.world.gravity);
-        if (dx * direction.x > 0 && time > 0 && time <= projectile.lifetime) {
-          const speed = Math.max(minSpeed, Math.min(maxSpeed, dx / (direction.x * time)));
+        const solution = speedForTarget(dx, dy, direction, this.world.wind, this.world.gravity, projectile.lifetime);
+        if (solution !== undefined) {
+          const speed = Math.max(minSpeed, Math.min(maxSpeed, solution));
           const shot = { angle, power: (speed - minSpeed) / (maxSpeed - minSpeed) };
           yield { shot, score: this.score(shot) };
         } else {
@@ -98,12 +100,11 @@ export class BotShotSearch {
     if (direction.x * this.facing <= 0.05) return;
     const reach = (this.target.x - muzzle.x) * this.facing + explosion.damageRadius;
     if (reach <= 0) return;
-    const duration = Math.min(projectile.lifetime, reach / Math.abs(direction.x * speed));
+    const duration = timeToReach(reach, direction.x * speed * this.facing, this.world.wind * this.facing, projectile.lifetime);
     let from = muzzle;
     for (let i = 1; i <= this.segments; i++) {
       const t = duration * i / this.segments;
-      const to = { x: muzzle.x + direction.x * speed * t,
-        y: muzzle.y + direction.y * speed * t + this.world.gravity * t * t / 2 };
+      const to = rocketPosition(muzzle, direction.x * speed, direction.y * speed, this.world.wind, this.world.gravity, t);
       const terrain = this.world.projectileHit(from, to);
       const end = terrain ?? to;
       const radius = characterConfig.radius + projectile.radius;

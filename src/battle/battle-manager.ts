@@ -31,7 +31,7 @@ export class BattleManager {
     const { players } = this.participants;
     this.firstPlayerId = players[Math.floor(random() * players.length)]?.id;
     this.health = new HealthSystem(this.participants.fighters.map(({ id }) => id), config.maxHp);
-    this.turn = new TurnManager(config);
+    this.turn = new TurnManager(config, random);
   }
 
   get activeFighter() {

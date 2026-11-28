@@ -1,3 +1,5 @@
+import { rocketPosition } from './rocket-trajectory';
+import { windAcceleration, windConfig } from './wind-config';
 import { characterConfig } from '../character-config';
 import type { Point } from '../weapon-config';
 import type { BotConfig } from './bot-config';
@@ -7,7 +9,7 @@ export type Facing = -1 | 1;
 export type MoveKind = 'walk' | 'jump' | 'backflip';
 export interface BotMove { kind: MoveKind; direction: Facing; destination: Point }
 
-export interface CoverWorld extends Omit<ShotWorld, 'ray'> {
+export interface CoverWorld extends Omit<ShotWorld, 'ray' | 'wind'> {
   destination(direction: Facing, kind: MoveKind, walkSteps?: number): Point | undefined;
 }
 
@@ -68,7 +70,7 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, thorough:
   const damageAt = (impact: Point) => maxDamage * Math.max(0, 1 - distance(position, impact) / damageRadius);
   const direct = world.projectileHit(muzzle, position);
   const directDamage = direct ? damageAt(direct) : maxDamage;
-  if (!thorough) return directDamage;
+  if (!thorough && !direct) return directDamage;
 
   const { minSpeed, maxSpeed, projectile } = world.weapon;
   let peak = directDamage;
@@ -76,17 +78,26 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, thorough:
   let count = 1;
   const dx = position.x - muzzle.x;
   const dy = position.y - muzzle.y;
-  for (const time of [0.8, 1.4, 2.2, 3]) {
-    const vx = dx / time;
+  // Sample plausible wind values within the existing arc budget. The next turn has no wind roll yet.
+  const tailwind = sign > 0 ? windConfig.max : windConfig.min;
+  const headwind = sign > 0 ? windConfig.min : windConfig.max;
+  const directTime = Math.max(0.4, Math.hypot(dx, dy) / (maxSpeed * 0.9));
+  const scenarios = thorough
+    ? [[0.8, tailwind], [1.4, headwind], [2.2, 0], [3, tailwind]]
+    : [[directTime, tailwind], [directTime, headwind]];
+  const segments = thorough ? 12 : 6;
+  for (const [time, level] of scenarios) {
+    const wind = windAcceleration(level);
+    const vx = dx / time - wind * time / 2;
     const vy = dy / time - world.gravity * time / 2;
     const speed = Math.hypot(vx, vy);
-    if (vy >= 0 || time > projectile.lifetime || speed < minSpeed || speed > maxSpeed) continue;
+    if ((thorough && vy >= 0) || vx * sign <= 0 || time > projectile.lifetime || speed < minSpeed || speed > maxSpeed) continue;
 
     let from = muzzle;
     let impact = position;
-    for (let segment = 1; segment <= 12; segment++) {
-      const t = time * segment / 12;
-      const to = { x: muzzle.x + vx * t, y: muzzle.y + vy * t + world.gravity * t * t / 2 };
+    for (let segment = 1; segment <= segments; segment++) {
+      const t = time * segment / segments;
+      const to = rocketPosition(muzzle, vx, vy, wind, world.gravity, t);
       const hit = world.projectileHit(from, to);
       if (hit) {
         impact = hit;
@@ -99,6 +110,8 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, thorough:
     total += damage;
     count++;
   }
+
+  if (!thorough) return peak;
 
   const { halfSegment, radius } = characterConfig;
   const edge = Math.min(position.x, world.width - position.x, world.height - position.y);
