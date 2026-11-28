@@ -1,42 +1,38 @@
-import { Container, Sprite, Texture, WebGLRenderer } from 'pixi.js';
-import backgroundUrl from './assets/house-of-cards/background.svg?url';
-import terrainUrl from './assets/house-of-cards/terrain.svg?url';
+import { Container, WebGLRenderer } from 'pixi.js';
+import backgroundUrl from './generated/background.bin?url';
+import terrainUrl from './generated/terrain.bin?url';
+import { loadVectorLayer } from './map-mesh';
 
-async function decodeSvg(url: string) {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
-}
-
-export async function createRenderer(viewport: HTMLElement) {
-  const [background, terrain] = await Promise.all([
-    decodeSvg(backgroundUrl),
-    decodeSvg(terrainUrl),
-  ]);
-  // The source layers share a 1400 × 700 viewBox. Compose once for this milestone.
-  const artwork = document.createElement('canvas');
-  const mapWidth = artwork.width = background.naturalWidth;
-  const mapHeight = artwork.height = background.naturalHeight;
-  const context = artwork.getContext('2d');
-  if (!context) throw new Error('Canvas 2D unavailable');
-  context.drawImage(background, 0, 0, mapWidth, mapHeight);
-  context.drawImage(terrain, 0, 0, mapWidth, mapHeight);
-
+export async function createRenderer(antialias: boolean) {
   const renderer = new WebGLRenderer();
   await renderer.init({
     background: '#101b2b',
     autoDensity: true,
     resolution: 1,
-    antialias: false,
+    antialias,
     eventMode: 'none',
   });
+  return renderer;
+}
 
-  const world = new Container();
-  world.addChild(new Sprite(Texture.from(artwork)));
-  const stage = new Container();
-  stage.addChild(world);
-  viewport.append(renderer.canvas);
-
-  return { renderer, stage, world, mapWidth, mapHeight };
+export async function createMap() {
+  const [background, terrain] = await Promise.all([
+    loadVectorLayer(backgroundUrl, 'background'),
+    loadVectorLayer(terrainUrl, 'terrain'),
+  ]);
+  if (background.width !== terrain.width || background.height !== terrain.height) {
+    throw new Error('Размеры векторных слоёв карты различаются.');
+  }
+  // Rendering the world as the root uses Pixi's root Render Group and its GPU transform.
+  const world = new Container({ eventMode: 'none' });
+  world.addChild(background.layer, terrain.layer);
+  return {
+    world,
+    mapWidth: background.width,
+    mapHeight: background.height,
+    meshStats: {
+      vertices: background.vertices + terrain.vertices,
+      triangles: background.triangles + terrain.triangles,
+    },
+  };
 }

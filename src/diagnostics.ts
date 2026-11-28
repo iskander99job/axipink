@@ -10,6 +10,9 @@ function summarize(samples: number[]) {
 interface Settings {
   dpr: number;
   deviceDpr: number;
+  antialias: boolean;
+  vertices: number;
+  triangles: number;
   viewportWidth: number;
   viewportHeight: number;
 }
@@ -29,6 +32,7 @@ export class Diagnostics {
   private readonly status = document.querySelector<HTMLParagraphElement>('#status')!;
   private readonly run = document.querySelector<HTMLButtonElement>('#run')!;
   private readonly download = document.querySelector<HTMLButtonElement>('#export')!;
+  readonly antialias = document.querySelector<HTMLInputElement>('#antialias')!;
   readonly dpr = document.querySelector<HTMLSelectElement>('#dpr')!;
 
   private lastFrame = 0;
@@ -43,14 +47,15 @@ export class Diagnostics {
   };
 
   constructor(
-    getSettings: () => Settings,
+    private readonly getSettings: () => Settings,
     private readonly animate: (progress: number) => void,
   ) {
+    this.antialias.disabled = false;
     this.run.disabled = false;
     this.dpr.disabled = false;
     this.run.onclick = () => {
       if (document.hidden) return;
-      this.test = { startedAt: new Date().toISOString(), settings: getSettings(), samples: [] };
+      this.test = { startedAt: new Date().toISOString(), settings: this.getSettings(), samples: [] };
       this.setRunning(true);
       this.showStatus('Стресс-тест · 30 с');
     };
@@ -78,7 +83,7 @@ export class Diagnostics {
     this.showStatus(reason);
   }
 
-  frame(now: number, dpr: number, getZoom: () => number) {
+  frame(now: number, getZoom: () => number) {
     const delta = this.lastFrame ? now - this.lastFrame : 0;
     this.lastFrame = now;
 
@@ -111,10 +116,12 @@ export class Diagnostics {
     if (delta > 0) this.interval.push(delta);
     if (now - this.lastUpdate < 1000 || !this.interval.length) return;
     const { fps, meanMs, p95Ms, p99Ms } = summarize(this.interval);
+    const { dpr, vertices, triangles } = this.getSettings();
     this.metrics.textContent = [
       `${fps.toFixed(1)} FPS`, `${meanMs.toFixed(1)} мс`,
       `p95 ${p95Ms.toFixed(1)} мс`, `p99 ${p99Ms.toFixed(1)} мс`,
       `DPR ${dpr}`, `zoom ${getZoom().toFixed(2)}×`,
+      `${vertices.toLocaleString('ru')} вершин`, `${triangles.toLocaleString('ru')} треугольников`,
     ].join(' · ');
     this.interval = [];
     this.lastUpdate = now;
@@ -124,14 +131,20 @@ export class Diagnostics {
     }
   }
 
+  setRendererChanging(changing: boolean) {
+    this.setRunning(changing);
+  }
+
+  showStatus(message: string) {
+    this.status.hidden = false;
+    this.status.textContent = message;
+  }
+
   private setRunning(running: boolean) {
+    this.antialias.disabled = running;
     this.run.disabled = running;
     this.dpr.disabled = running;
     this.download.disabled = running || !this.result;
   }
 
-  private showStatus(message: string) {
-    this.status.hidden = false;
-    this.status.textContent = message;
-  }
 }

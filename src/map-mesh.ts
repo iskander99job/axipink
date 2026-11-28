@@ -1,0 +1,119 @@
+import { Buffer, BufferUsage, Container, Geometry, Mesh, Shader } from 'pixi.js';
+
+const vertexHeader = `
+  in vec2 aPosition;
+  uniform mat3 uProjectionMatrix;
+  uniform mat3 uWorldTransformMatrix;
+  uniform mat3 uTransformMatrix;
+`;
+
+const vertexPosition = `
+  vec3 position = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+`;
+
+const colorVertex = `
+  ${vertexHeader}
+  in vec4 aColor;
+  out mediump vec4 vColor;
+  void main() {
+    ${vertexPosition}
+    vColor = aColor;
+  }
+`;
+
+const colorFragment = `
+  in mediump vec4 vColor;
+  out vec4 finalColor;
+  void main() {
+    finalColor = vec4(vColor.rgb * vColor.a, vColor.a);
+  }
+`;
+
+const radialVertex = `
+  ${vertexHeader}
+  in vec2 aGradientPosition;
+  out mediump vec2 vGradientPosition;
+  void main() {
+    ${vertexPosition}
+    vGradientPosition = aGradientPosition;
+  }
+`;
+
+const radialFragment = `
+  in mediump vec2 vGradientPosition;
+  uniform vec4 uFirstColor;
+  uniform vec4 uMiddleColor;
+  uniform vec4 uLastColor;
+  uniform vec4 uOffsets;
+  out vec4 finalColor;
+  void main() {
+    float t = length(vGradientPosition);
+    vec4 color = t < uOffsets.y
+      ? mix(uFirstColor, uMiddleColor, clamp((t - uOffsets.x) / (uOffsets.y - uOffsets.x), 0.0, 1.0))
+      : mix(uMiddleColor, uLastColor, clamp((t - uOffsets.y) / (uOffsets.z - uOffsets.y), 0.0, 1.0));
+    finalColor = vec4(color.rgb * color.a, color.a);
+  }
+`;
+
+function radialShader(uniforms: Float32Array) {
+  return Shader.from({
+    gl: { vertex: radialVertex, fragment: radialFragment, name: 'svg-radial' },
+    resources: {
+      gradientUniforms: {
+        uFirstColor: { type: 'vec4<f32>', value: uniforms.subarray(0, 4) },
+        uMiddleColor: { type: 'vec4<f32>', value: uniforms.subarray(4, 8) },
+        uLastColor: { type: 'vec4<f32>', value: uniforms.subarray(8, 12) },
+        uOffsets: { type: 'vec4<f32>', value: uniforms.subarray(12, 16) },
+      },
+    },
+  });
+}
+
+export async function loadVectorLayer(url: string, label: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
+  const data = await response.arrayBuffer();
+  const view = new DataView(data);
+  const width = view.getUint32(0, true);
+  const height = view.getUint32(4, true);
+  const batchCount = view.getUint32(8, true);
+  const layer = new Container({ label, eventMode: 'none' });
+  const colorShader = Shader.from({ gl: { vertex: colorVertex, fragment: colorFragment, name: 'svg-color' } });
+
+  let offset = 12;
+  let vertices = 0;
+  let triangles = 0;
+  for (let i = 0; i < batchCount; i++) {
+    const vertexCount = view.getUint32(offset, true);
+    const indexCount = view.getUint32(offset + 4, true);
+    const radial = view.getUint32(offset + 8, true) === 1;
+    offset += 12;
+    const shader = radial ? radialShader(new Float32Array(data, offset, 16)) : colorShader;
+    if (radial) offset += 64;
+    const positions = new Float32Array(data, offset, vertexCount * 2);
+    offset += positions.byteLength;
+    const paint = radial ? new Float32Array(data, offset, vertexCount * 2) : new Uint8Array(data, offset, vertexCount * 4);
+    offset += paint.byteLength;
+    const indices = new Uint16Array(data, offset, indexCount);
+    offset += Math.ceil(indexCount / 2) * 4;
+
+    const geometry = new Geometry({
+      attributes: {
+        aPosition: {
+          buffer: new Buffer({ data: positions, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+          format: 'float32x2',
+        },
+        [radial ? 'aGradientPosition' : 'aColor']: {
+          buffer: new Buffer({ data: paint, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+          format: radial ? 'float32x2' : 'unorm8x4',
+        },
+      },
+      indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
+    });
+    layer.addChild(new Mesh({ geometry, shader, eventMode: 'none' }));
+    vertices += vertexCount;
+    triangles += indexCount / 3;
+  }
+  return { layer, width, height, vertices, triangles };
+}

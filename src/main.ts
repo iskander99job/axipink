@@ -1,22 +1,28 @@
 import { Camera } from './camera';
 import { Diagnostics } from './diagnostics';
 import { bindCameraInput } from './input';
-import { createRenderer } from './renderer';
+import { createMap, createRenderer } from './renderer';
 import './style.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
-  const { renderer, stage, world, mapWidth, mapHeight } = await createRenderer(viewport);
+  const { world, mapWidth, mapHeight, meshStats } = await createMap();
+  let renderer = await createRenderer(false);
+  viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
   let width = 0;
   let height = 0;
   let dpr = 1;
+  let changingRenderer = false;
+  const antialiasEnabled = () => renderer.gl.getContextAttributes()?.antialias === true;
 
   const diagnostics = new Diagnostics(() => ({
     dpr,
     deviceDpr: window.devicePixelRatio,
     viewportWidth: width,
     viewportHeight: height,
+    antialias: antialiasEnabled(),
+    ...meshStats,
   }), (progress) => camera.stress(progress));
 
   function resize() {
@@ -40,23 +46,58 @@ async function main() {
   new ResizeObserver(resize).observe(viewport);
   diagnostics.dpr.onchange = resize;
   resize();
-  bindCameraInput(renderer.canvas, camera, () => diagnostics.running);
+  const inputLocked = () => diagnostics.running || changingRenderer;
+  bindCameraInput(renderer.canvas, camera, inputLocked);
 
   const getZoom = () => camera.zoom;
-  let frameId: number;
+  let frameId = 0;
   function render(now: number) {
-    diagnostics.frame(now, dpr, getZoom);
-    renderer.render(stage);
+    diagnostics.frame(now, getZoom);
+    renderer.render(world);
     frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
     if (document.hidden) {
       diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
-    } else {
+    } else if (!changingRenderer) {
       frameId = requestAnimationFrame(render);
     }
   }
+
+  diagnostics.antialias.onchange = async () => {
+    const requested = diagnostics.antialias.checked;
+    changingRenderer = true;
+    diagnostics.setRendererChanging(true);
+    cancelAnimationFrame(frameId);
+    try {
+      // WebGL context attributes are immutable. Reuse the prepared meshes in the new context.
+      const next = await createRenderer(requested);
+      if (next.gl.getContextAttributes()?.antialias !== requested) {
+        next.destroy({ removeView: true });
+        diagnostics.showStatus('Выбранный режим сглаживания недоступен в этом WebGL-контексте.');
+        return;
+      }
+      next.resize(width, height, dpr);
+      const previous = renderer;
+      world.disableRenderGroup();
+      renderer = next;
+      previous.canvas.replaceWith(next.canvas);
+      previous.destroy({ removeView: true });
+      bindCameraInput(next.canvas, camera, inputLocked);
+      diagnostics.showStatus(requested ? 'Сглаживание включено.' : 'Сглаживание выключено.');
+    } catch (error: unknown) {
+      diagnostics.showStatus('Не удалось переключить сглаживание.');
+      console.error(error);
+    } finally {
+      diagnostics.antialias.checked = antialiasEnabled();
+      diagnostics.reset('');
+      diagnostics.setRendererChanging(false);
+      changingRenderer = false;
+      syncVisibility();
+    }
+  };
+
   document.addEventListener('visibilitychange', syncVisibility);
   syncVisibility();
 }
