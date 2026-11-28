@@ -1,6 +1,10 @@
 import type { EmitCue } from './presentation-cue';
 import type { BattleAction } from './battle/battle-manager';
 import type { BattlePort } from './battle-port';
+import { chooseDuelSpawns } from './battle/duel-spawn';
+import type { SpawnPosition } from './battle/duel-spawn';
+import mapConfig from './assets/geometry-map/map_config.json';
+import { characterConfig } from './character-config';
 import { Container, Graphics } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { DestructibleTerrain, SolidChunk, TerrainChange } from './destructible-terrain';
@@ -168,7 +172,39 @@ export class PhysicsWorld {
     this.battle = battle;
     this.terrain.reset();
     this.resetClock();
+    // Refresh Rapier's queries after rebuilding terrain and before adding the fighters.
+    if (battle && count === 2) this.world.step();
+    const spawns = battle && count === 2 ? this.planDuelSpawns() : undefined;
     this.resizeRoster(count);
+    spawns?.forEach((spawn, slot) => this.characters[slot].spawnAt(spawn, spawn.facing));
+  }
+
+  private planDuelSpawns() {
+    const { radius, halfSegment, spawnClearance, collisionOffset, groundReach, maxSlopeDegrees } = characterConfig;
+    const height = halfSegment + radius;
+    const shape = new this.api.Capsule(halfSegment / unitsPerMeter, radius / unitsPerMeter);
+    const minGroundNormal = Math.cos(maxSlopeDegrees * Math.PI / 180);
+    const resolve = ({ x, y }: SpawnPosition) => {
+      const startY = y - height - spawnClearance;
+      if (x < radius || x > this.width - radius || startY < height || startY + height > this.height) return;
+      const start = { x: x / unitsPerMeter, y: startY / unitsPerMeter };
+      const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
+      if (this.overlapsSolid(x, startY, 0) || this.world.intersectionWithShape(start, 0, shape, flags)) return;
+
+      const hit = this.world.castShape(start, 0, { x: 0, y: 1 }, shape,
+        collisionOffset / unitsPerMeter, (spawnClearance + radius + groundReach) / unitsPerMeter,
+        true, this.api.QueryFilterFlags.ONLY_FIXED | flags);
+      if (!hit || -hit.normal1.y < minGroundNormal) return;
+      const center = { x: start.x, y: start.y + hit.time_of_impact };
+      const centerY = center.y * unitsPerMeter;
+      if (centerY + height > this.height || this.overlapsSolid(x, centerY, 0) ||
+        this.world.intersectionWithShape(center, 0, shape, flags)) return;
+      return { x, y: centerY };
+    };
+
+    return chooseDuelSpawns(mapConfig.spawnPoints, this.width, resolve, (left, right) =>
+      Math.hypot(right.x - left.x, Math.max(0, Math.abs(right.y - left.y) - 2 * halfSegment)) >
+        2 * radius + collisionOffset, Math.random);
   }
 
   fighterAt(slot: number) { return this.characters[slot]; }

@@ -264,7 +264,11 @@ export class CharacterController {
       const scan = Array.from({ length: columns }, (_, i) => this.width * (i + 0.5) / columns);
       spawn = this.findSpawn(scan);
     }
-    const { x, y } = spawn ?? { x: preferred[0], y: -height };
+    this.spawnAt(spawn ?? { x: preferred[0], y: -height }, this.direction);
+  }
+
+  spawnAt({ x, y }: { x: number; y: number }, facing: -1 | 1) {
+    this.direction = facing;
     const position = { x: x / scale, y: y / scale };
     this.body.setTranslation(position, true);
     this.body.setNextKinematicTranslation(position);
