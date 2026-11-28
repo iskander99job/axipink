@@ -22,6 +22,7 @@ import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
 import { loadWeaponArt } from './weapon-art';
 import type { WeaponArt } from './weapon-art';
+import type { Point } from './weapon-config';
 import { WeaponController } from './weapon-controller';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
 const timestep = 1 / 60;
@@ -205,6 +206,35 @@ export class PhysicsWorld {
     return chooseDuelSpawns(mapConfig.spawnPoints, this.width, resolve, (left, right) =>
       Math.hypot(right.x - left.x, Math.max(0, Math.abs(right.y - left.y) - 2 * halfSegment)) >
         2 * radius + collisionOffset, Math.random);
+  }
+
+  get gravity() { return this.world.gravity.y * unitsPerMeter; }
+
+  terrainHit(from: Point, to: Point): Point | undefined {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const ray = new this.api.Ray({ x: from.x / unitsPerMeter, y: from.y / unitsPerMeter },
+      { x: dx / unitsPerMeter, y: dy / unitsPerMeter });
+    const hit = this.world.castRay(ray, 1, true, this.api.QueryFilterFlags.ONLY_FIXED);
+    return hit ? { x: from.x + dx * hit.timeOfImpact, y: from.y + dy * hit.timeOfImpact } : undefined;
+  }
+
+  canWalk(direction: -1 | 1) {
+    const actor = this.character;
+    const { x, y } = actor.position;
+    const { radius, halfSegment, stepHeight, groundReach } = characterConfig;
+    const feet = y + radius + halfSegment;
+    const ahead = x + direction * (radius + 5);
+    if (!actor.onGround || ahead < radius || ahead > this.width - radius) return false;
+    for (const level of [y - halfSegment, y, feet - stepHeight - 1]) {
+      if (this.terrainHit({ x, y: level }, { x: ahead, y: level })) return false;
+    }
+    return [ahead, ahead + direction * 4].every((probeX) => {
+      const from = { x: probeX, y: feet - stepHeight - 1 };
+      const to = { x: probeX, y: Math.min(this.height, feet + groundReach + stepHeight) };
+      return probeX >= radius && probeX <= this.width - radius && to.y > from.y &&
+        this.terrainHit(from, to) !== undefined;
+    });
   }
 
   fighterAt(slot: number) { return this.characters[slot]; }
@@ -391,16 +421,17 @@ export class PhysicsWorld {
   }
 
   frame(now: number, readInput: () => CharacterCommand) {
-    const commandInput = () => {
-      const input = readInput();
-      return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
-    };
     const delta = this.lastFrame === undefined ? 0 : (now - this.lastFrame) / 1000;
     this.lastFrame = now;
     this.accumulator = Math.min(this.accumulator + delta, timestep * maxSubsteps);
     let steps = 0, elapsed = 0;
     while (steps < maxSubsteps && this.accumulator >= timestep && !this.battle?.finished) {
       const start = performance.now();
+      const botInput = this.battle?.botInput?.(timestep);
+      const commandInput = () => {
+        const input = botInput ?? readInput();
+        return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
+      };
       for (const character of this.characters) {
         character.beforeStep(timestep, character === this.character ? commandInput : noInput);
       }
@@ -430,7 +461,7 @@ export class PhysicsWorld {
     }
     if (steps) this.stepMs = elapsed / steps;
     const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
-    this.weapon.mount(this.character, this.battle?.canControl ?? true);
+    this.weapon.mount(this.character, this.battle?.canAct ?? true);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }

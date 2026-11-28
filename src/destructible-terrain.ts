@@ -143,6 +143,12 @@ export class DestructibleTerrain {
     return updates.length;
   }
 
+  dispose() {
+    this.reset();
+    this.stencil.destroy();
+    this.listeners.clear();
+  }
+
   reset() {
     if (!this.changed.size) return;
     this.visual.setMask({ mask: null });

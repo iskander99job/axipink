@@ -103,7 +103,7 @@ export async function loadVectorLayer(url: string, label: string) {
   if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
   const mesh = decodeVectorLayer(await response.arrayBuffer());
   return { layer: mesh.instantiate(label), width: mesh.width, height: mesh.height,
-    vertices: mesh.vertices, triangles: mesh.triangles };
+    vertices: mesh.vertices, triangles: mesh.triangles, dispose: mesh.dispose };
 }
 
 export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = false) {

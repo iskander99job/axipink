@@ -44,8 +44,8 @@
                 <h1 id="menu-missions-title" tabindex="-1">Миссии</h1>
               </header>
               <div class="menu-options menu-difficulties" role="group" aria-label="Сложность бота">
-                <button class="menu-card menu-card-easy" type="button" disabled>
-                  <span class="menu-card-label">Лёгкий <span class="menu-soon">Скоро</span></span>
+                <button class="menu-card menu-card-easy" id="mission-easy" type="button">
+                  <span class="menu-card-label">Лёгкий</span>
                 </button>
                 <button class="menu-card menu-card-medium" type="button" disabled>
                   <span class="menu-card-label">Средний <span class="menu-soon">Скоро</span></span>
@@ -54,6 +54,7 @@
                   <span class="menu-card-label">Сложный <span class="menu-soon">Скоро</span></span>
                 </button>
               </div>
+              <p id="mission-status" role="status" hidden></p>
             </section>
             <section id="menu-duels" aria-labelledby="menu-duels-title" hidden>
               <header class="menu-header">
@@ -84,6 +85,7 @@
         <section id="battle-result" aria-label="Результат боя" hidden>
           <strong id="battle-result-text" role="status"></strong>
           <button id="battle-restart" type="button">Новый бой</button>
+          <button id="battle-menu" type="button">В меню</button>
         </section>
         <details class="panel" id="debug-panel" hidden inert>
           <summary title="Диагностика" aria-label="Диагностика">Диагностика</summary>

@@ -4,6 +4,9 @@ import type { PhysicsWorld } from './physics-world';
 import type { BattlePort } from './battle-port';
 import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent } from './battle/battle-manager';
+import { BotController } from './battle/bot-controller';
+import { easyBot } from './battle/bot-config';
+import { weapons } from './weapon-config';
 import { duelConfig } from './battle/battle-config';
 import type { DamagePoint, DamageProfile } from './battle/damage-system';
 
@@ -26,7 +29,9 @@ interface FighterLabel {
 }
 
 export class BattleSession implements BattlePort {
-  private readonly core = new BattleManager(duelConfig, () => crypto.randomUUID());
+  private readonly core: BattleManager;
+  private readonly bot?: BotController;
+  private readonly botId?: string;
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
@@ -39,8 +44,47 @@ export class BattleSession implements BattlePort {
   private readonly scores: FighterLabel[] = [];
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
-  constructor(private readonly physics: PhysicsWorld, private readonly world: Container, private readonly locked: () => boolean, private readonly emit: EmitCue) {
+  constructor(private readonly physics: PhysicsWorld, private readonly world: Container, private readonly locked: () => boolean, private readonly emit: EmitCue, againstBot = false) {
+    this.core = new BattleManager(againstBot
+      ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
+      : duelConfig, () => crypto.randomUUID());
     const { players, fighters } = this.core.participants;
+    if (againstBot) {
+      this.botId = players[1].id;
+      const weapon = weapons.bazooka;
+      this.bot = new BotController(easyBot, {
+        get position() { return physics.character.position; },
+        get target() { return physics.fighterAt(0).position; },
+        get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
+        get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
+        get power() { return physics.weapon.power; },
+        weapon,
+        gravity: physics.gravity * weapon.projectile.gravityScale,
+        canWalk: (direction) => physics.canWalk(direction),
+        ray: (angle, facing) => {
+          const { muzzle, direction } = physics.character.renderer.weaponRay(weapon.held, angle, facing);
+          const { x, y } = physics.character.position;
+          return { muzzle: { x: x + muzzle.x, y: y + muzzle.y }, direction };
+        },
+        terrainHit: (from, to) => physics.terrainHit(from, to),
+        face: (direction) => {
+          if (!this.command({ type: 'FACE', direction })) return false;
+          physics.character.face(direction);
+          return true;
+        },
+        aim: (degrees) => {
+          if (!this.command({ type: 'AIM', angle: degrees * Math.PI / 180 })) return false;
+          physics.weapon.aim.setDegrees(degrees);
+          return true;
+        },
+        charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
+        fire: () => physics.weapon.release(),
+        end: () => {
+          physics.weapon.cancel();
+          this.command({ type: 'END_TURN' });
+        },
+      });
+    }
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const fighter of fighters) {
@@ -82,11 +126,17 @@ export class BattleSession implements BattlePort {
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
     this.end.disabled = true;
-    this.end.onclick = () => { if (!this.locked()) this.command({ type: 'END_TURN' }); };
+    this.end.onclick = () => { if (this.canControl && !this.locked()) this.command({ type: 'END_TURN' }); };
     this.physics.resetScenario(fighters.length, this);
   }
 
-  get canControl() { return this.core.canControl; }
+  get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
+  get canControl() { return this.core.canControl && !this.botTurn; }
+  get canAct() { return this.core.canControl; }
+
+  botInput(seconds: number) {
+    return this.botTurn && this.canAct ? this.bot?.step(seconds) : undefined;
+  }
   get finished() { return this.core.result !== undefined; }
 
   command(action: BattleAction) {
@@ -133,6 +183,7 @@ export class BattleSession implements BattlePort {
     const phase = this.core.turn.phase;
     this.core.tick(seconds, projectiles, moving);
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
+      if (this.botTurn) this.bot?.reset();
       this.emit({ type: 'turn-start' });
     }
     const result = this.core.result;
@@ -195,6 +246,8 @@ export class BattleSession implements BattlePort {
     if (result && this.result.hidden) {
       if ('draw' in result) {
         this.resultText.textContent = 'Ничья';
+      } else if (this.botId) {
+        this.resultText.textContent = result.winnerId === this.botId ? 'Поражение' : 'Победа';
       } else {
         const winner = players.find(({ id }) => id === result.winnerId)!;
         const loser = players.find(({ id }) => id !== result.winnerId)!;

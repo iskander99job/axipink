@@ -320,6 +320,7 @@ export class CharacterController {
   get position() { return this.current; }
   get facing() { return this.direction; }
   get colliderHandle() { return this.collider.handle; }
+  get onGround() { return this.grounded; }
   get canAim() { return this.view.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
 
   get moving() {

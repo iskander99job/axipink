@@ -5,7 +5,7 @@ const aimSpeed = 70; // Degrees per second, as in the reference controls.
 type AimDirection = -1 | 1;
 type FireSource = number | string;
 
-export function bindWeaponInput(locked: () => boolean) {
+export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) {
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
@@ -28,7 +28,7 @@ export function bindWeaponInput(locked: () => boolean) {
     const pointer = held;
     held = undefined;
     if (typeof pointer === 'number' && fire.hasPointerCapture(pointer)) fire.releasePointerCapture(pointer);
-    physics?.weapon.cancel();
+    if (ownsWeapon() || pointer !== undefined) physics?.weapon.cancel();
     syncButtons();
   }
 

@@ -87,8 +87,8 @@
   cursor: default;
 }
 
-.menu-card-easy:disabled {
-  background: #e4efcf;
+.menu-card-easy.menu-card {
+  background: #dae9bb;
   border-color: #7a9950;
   color: #344c24;
 }

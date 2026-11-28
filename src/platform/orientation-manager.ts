@@ -56,8 +56,8 @@ export class OrientationManager {
     private readonly shell: HTMLElement,
     private readonly viewport: HTMLElement,
     private readonly overlay: HTMLElement,
-    private readonly root: OrientationRoot | null,
-    private readonly onLayout: () => void,
+    private root: OrientationRoot | null,
+    private onLayout: () => void,
   ) {
     const options = { signal: this.abort.signal };
     this.preference.addEventListener('change', () => {
@@ -102,6 +102,12 @@ export class OrientationManager {
       if (!this.disposed) this.refresh();
     }));
     this.refresh();
+  }
+
+  setScene(root: OrientationRoot | null, onLayout: () => void) {
+    this.root = root;
+    this.onLayout = onLayout;
+    root?.orient(this.mode === 'gpu' ? this.angle : 0, this.availableWidth);
   }
 
   private readonly orientationChanged = () => {
