@@ -56,12 +56,12 @@ export function terrainControls(world: Container, orientation: OrientationManage
         const action = mode();
         tap = down.size === 1 && event.isPrimary && event.button === 0 &&
           action && (action === 'cut' ? terrain : physics) && !locked()
-          ? { id: event.pointerId, ...orientation.screenToViewport(event), action }
+          ? { id: event.pointerId, ...orientation.screenToGame(event), action }
           : undefined;
       }, options);
       canvas.addEventListener('pointermove', (event) => {
         if (tap?.id !== event.pointerId) return;
-        const point = orientation.screenToViewport(event);
+        const point = orientation.screenToGame(event);
         if (Math.hypot(point.x - tap.x, point.y - tap.y) > tapSlop) {
           tap = undefined;
         }
@@ -78,7 +78,7 @@ export function terrainControls(world: Container, orientation: OrientationManage
         const origin = tap?.id === event.pointerId ? tap : undefined;
         cancel(event);
         if (!origin || origin.action !== mode() || locked()) return;
-        const local = orientation.screenToViewport(event);
+        const local = orientation.screenToGame(event);
         if (!orientation.contains(local) || Math.hypot(local.x - origin.x, local.y - origin.y) > tapSlop) return;
         const point = orientation.viewportToWorld(local, world);
         try {

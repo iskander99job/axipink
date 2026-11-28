@@ -17,6 +17,13 @@ interface Settings {
   triangles: number;
   viewportWidth: number;
   viewportHeight: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  canvasCssWidth: number;
+  canvasCssHeight: number;
+  resizeCount: number;
+  orientationMode: string;
+  orientationAngle: number;
 }
 
 interface Result {
@@ -30,6 +37,8 @@ interface Result {
 }
 
 export class Diagnostics {
+  private readonly panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
+  private readonly platform = document.querySelector<HTMLOutputElement>('#platform-metrics')!;
   private readonly metrics = document.querySelector<HTMLOutputElement>('#metrics')!;
   private readonly physics = document.querySelector<HTMLOutputElement>('#physics-metrics')!;
   private readonly character = document.querySelector<HTMLOutputElement>('#character-metrics')!;
@@ -43,8 +52,9 @@ export class Diagnostics {
   private sandbox = true;
   private lastFrame = 0;
   private interval: number[] = [];
-  private lastUpdate = 0;
-  private lastEffectsUpdate = -Infinity;
+  private lastUpdate = -Infinity;
+  private statusMessage?: string;
+  private controlsRunning = false;
   private result?: Result;
   private test?: {
     startedAt: string;
@@ -59,6 +69,7 @@ export class Diagnostics {
     private readonly getPhysics: () => PhysicsStats | undefined,
     private readonly getCharacter: () => ReturnType<PhysicsWorld['characterStats']> | undefined,
     private readonly getEffects: () => { particles: number; effects: number },
+    private readonly getPlatform: () => string,
   ) {
     this.antialias.disabled = false;
     this.run.disabled = false;
@@ -84,8 +95,7 @@ export class Diagnostics {
   setSandbox(enabled: boolean) {
     this.sandbox = enabled;
     if (!enabled) this.reset('Стресс-тест прерван при переходе в режим боя.');
-    this.run.disabled = !enabled;
-    this.download.disabled = !enabled || !this.result;
+    this.syncControls();
   }
 
   get running() { return this.test !== undefined; }
@@ -93,7 +103,6 @@ export class Diagnostics {
   reset(reason: string) {
     this.lastFrame = 0;
     this.interval = [];
-    this.lastUpdate = 0;
     if (!this.test) return;
     this.test = undefined;
     this.setRunning(false);
@@ -130,18 +139,30 @@ export class Diagnostics {
       }
     }
 
-    if (now - this.lastEffectsUpdate >= 100) {
-      const { particles, effects } = this.getEffects();
-      const value = `Частицы ${particles} · Эффекты ${effects}`;
-      if (this.effects.textContent !== value) this.effects.textContent = value;
-      this.lastEffectsUpdate = now;
+    if (!this.panel.open || document.hidden) {
+      this.interval.length = 0;
+      return;
     }
     if (delta > 0) this.interval.push(delta);
-    if (now - this.lastUpdate < 1000 || !this.interval.length) return;
-    const { fps, meanMs, p95Ms, p99Ms } = summarize(this.interval);
-    const { dpr, vertices, triangles } = this.getSettings();
+    if (now - this.lastUpdate < 250) return;
+    this.lastUpdate = now;
+    this.syncControls();
+    const settings = this.getSettings();
+    const { dpr, vertices, triangles } = settings;
+    const { particles, effects } = this.getEffects();
+    const effectText = `Частицы ${particles} · Эффекты ${effects}`;
+    if (this.effects.textContent !== effectText) this.effects.textContent = effectText;
+    const platform = [
+      this.getPlatform(),
+      `Canvas ${settings.canvasWidth}×${settings.canvasHeight} px (${settings.canvasCssWidth}×${settings.canvasCssHeight} CSS px)`,
+      `Камера ${settings.viewportWidth}×${settings.viewportHeight}`,
+      `renderer.resize ×${settings.resizeCount}`,
+    ].join(' · ');
+    if (this.platform.textContent !== platform) this.platform.textContent = platform;
+    const { fps, meanMs, p95Ms, p99Ms } = this.interval.length
+      ? summarize(this.interval) : { fps: 0, meanMs: 0, p95Ms: 0, p99Ms: 0 };
     this.metrics.textContent = [
-      `${fps.toFixed(1)} FPS`, `${meanMs.toFixed(1)} мс`,
+      fps ? `${fps.toFixed(1)} FPS` : 'FPS —', `${meanMs.toFixed(1)} мс`,
       `p95 ${p95Ms.toFixed(1)} мс`, `p99 ${p99Ms.toFixed(1)} мс`,
       `DPR ${dpr}`, `zoom ${getZoom().toFixed(2)}×`,
       `${vertices.toLocaleString('ru')} вершин`, `${triangles.toLocaleString('ru')} треугольников`,
@@ -176,10 +197,13 @@ export class Diagnostics {
       ].join(' · ');
     }
     this.interval = [];
-    this.lastUpdate = now;
     if (this.test?.firstFrame !== undefined) {
       const remaining = Math.ceil((durationMs - (now - this.test.firstFrame)) / 1000);
       this.showStatus(`Стресс-тест · ${remaining} с`);
+    }
+    if (this.statusMessage !== undefined && this.status.textContent !== this.statusMessage) {
+      this.status.hidden = false;
+      this.status.textContent = this.statusMessage;
     }
   }
 
@@ -187,16 +211,19 @@ export class Diagnostics {
     this.setRunning(changing);
   }
 
-  showStatus(message: string) {
-    this.status.hidden = false;
-    this.status.textContent = message;
-  }
+  showStatus(message: string) { this.statusMessage = message; }
 
   private setRunning(running: boolean) {
-    this.antialias.disabled = running;
-    this.run.disabled = running || !this.sandbox;
-    this.dpr.disabled = running;
-    this.download.disabled = running || !this.sandbox || !this.result;
+    this.controlsRunning = running;
+    this.syncControls();
   }
 
+  private syncControls() {
+    if (!this.panel.open) return;
+    const running = this.controlsRunning;
+    this.antialias.disabled = running;
+    this.dpr.disabled = running;
+    this.run.disabled = running || !this.sandbox;
+    this.download.disabled = running || !this.sandbox || !this.result;
+  }
 }

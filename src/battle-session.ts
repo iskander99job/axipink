@@ -133,6 +133,7 @@ export class BattleSession implements BattlePort {
     if (this.timer.textContent !== timer) this.timer.textContent = timer;
     this.end.disabled = !this.canControl || this.locked();
 
+    this.world.updateLocalTransform();
     fighters.forEach((fighter, slot) => {
       const hp = this.core.health.hp(fighter.id);
       const elements = this.labels[slot];
@@ -145,7 +146,7 @@ export class BattleSession implements BattlePort {
       if (elements.hp.value !== hp) elements.hp.value = hp;
       if (elements.number.textContent !== String(hp)) elements.number.textContent = String(hp);
       elements.root.classList.toggle('active', fighter.ownerId === this.core.turn.playerId && !this.finished);
-      const anchor = this.world.toGlobal(actor.view.position);
+      const anchor = this.world.localTransform.apply(actor.view.position);
       elements.root.style.transform = `translate(${anchor.x + shake.x}px, ${anchor.y + shake.y - 17 * this.world.scale.y - 8}px) translate(-50%, -100%)`;
     });
 
@@ -156,7 +157,7 @@ export class BattleSession implements BattlePort {
         this.notices.delete(notice);
         continue;
       }
-      const anchor = this.world.toGlobal({ x: notice.x, y: notice.y });
+      const anchor = this.world.localTransform.apply({ x: notice.x, y: notice.y });
       notice.element.style.transform = `translate(${anchor.x + shake.x}px, ${anchor.y + shake.y - 26 - 27 * progress}px) translate(-50%, -100%)`;
       notice.element.style.opacity = String(1 - progress);
     }

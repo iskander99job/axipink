@@ -12,7 +12,7 @@ export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, orien
   const pointers = new Map<number, Point>();
   const abort = new AbortController();
   const options = { signal: abort.signal };
-  const position = (event: MouseEvent): Point => orientation.screenToViewport(event);
+  const position = (event: MouseEvent): Point => orientation.screenToGame(event);
   function reset() {
     const ids = [...pointers.keys()];
     pointers.clear();

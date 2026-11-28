@@ -1,4 +1,3 @@
-import { Matrix } from 'pixi.js';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
@@ -13,6 +12,7 @@ import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import { bindWeaponInput } from './weapon-input';
 import { OrientationManager } from './platform/orientation-manager';
+import { OrientationRoot } from './platform/orientation-root';
 import { bindViewportRange } from './viewport-range';
 import './style.css';
 
@@ -20,7 +20,9 @@ async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const shell = document.querySelector<HTMLElement>('#game-shell')!;
   let layoutChanged = () => {};
-  const orientation = new OrientationManager(shell, () => layoutChanged());
+  const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
+  const orientationRoot = new OrientationRoot();
+  const orientation = new OrientationManager(shell, viewport, overlay, orientationRoot, () => layoutChanged());
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
   mode.value = 'sandbox';
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
@@ -30,6 +32,7 @@ async function main() {
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
   const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
+  orientationRoot.mount(world);
   let renderer = await createRenderer(true);
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
@@ -61,6 +64,19 @@ async function main() {
   let width = 0;
   let height = 0;
   let dpr = 2;
+  let resizeCount = 0;
+  let currentMode = orientation.mode;
+  const canvasSizes = new WeakMap<typeof renderer, string>();
+
+  function resizeCanvas(target: typeof renderer, resolution: number) {
+    const { canvasWidth, canvasHeight } = orientation;
+    const key = `${canvasWidth}/${canvasHeight}/${resolution}`;
+    if (canvasSizes.get(target) === key) return false;
+    target.resize(canvasWidth, canvasHeight, resolution);
+    canvasSizes.set(target, key);
+    resizeCount++;
+    return true;
+  }
   let changingRenderer = false;
   const antialiasEnabled = () => renderer.gl.getContextAttributes()?.antialias === true;
 
@@ -72,9 +88,16 @@ async function main() {
     deviceDpr: window.devicePixelRatio,
     viewportWidth: width,
     viewportHeight: height,
+    canvasWidth: renderer.canvas.width,
+    canvasHeight: renderer.canvas.height,
+    canvasCssWidth: orientation.canvasWidth,
+    canvasCssHeight: orientation.canvasHeight,
+    resizeCount,
+    orientationMode: orientation.mode,
+    orientationAngle: orientation.angle,
     antialias: antialiasEnabled(),
     ...meshStats,
-  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats(), () => effects.stats());
+  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats(), () => effects.stats(), () => orientation.describe());
 
   diagnostics.antialias.checked = antialiasEnabled();
 
@@ -83,7 +106,10 @@ async function main() {
     const nextHeight = orientation.height;
     const nextDpr = Number(diagnostics.dpr.value);
     if (!nextWidth || !nextHeight) return;
-    if (nextWidth === width && nextHeight === height && nextDpr === dpr) return;
+    const canvasChanged = resizeCanvas(renderer, nextDpr);
+    const modeChanged = currentMode !== orientation.mode;
+    if (nextWidth === width && nextHeight === height && !canvasChanged && !modeChanged) return;
+    currentMode = orientation.mode;
 
     const initial = width === 0;
     const dimensionsChanged = nextWidth !== width || nextHeight !== height;
@@ -91,7 +117,6 @@ async function main() {
     height = nextHeight;
     dpr = nextDpr;
 
-    renderer.resize(width, height, dpr);
     if (dimensionsChanged) camera.resize(width, height, initial);
     diagnostics.reset('Стресс-тест прерван из-за изменения размера экрана.');
   }
@@ -217,7 +242,6 @@ async function main() {
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasBattleLocked = false;
-  const shakenTransform = new Matrix();
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
@@ -236,15 +260,8 @@ async function main() {
     battle?.render(now, shake);
     orientation.bridge.setBattleActive(!!battle && !battle.finished);
     diagnostics.frame(now, getZoom);
-    if (shake.x || shake.y) {
-      world.updateLocalTransform();
-      shakenTransform.copyFrom(world.localTransform);
-      shakenTransform.tx += shake.x;
-      shakenTransform.ty += shake.y;
-      renderer.render({ container: world, transform: shakenTransform });
-    } else {
-      renderer.render(world);
-    }
+    orientationRoot.shake(shake);
+    renderer.render(orientationRoot);
     frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
@@ -273,9 +290,9 @@ async function main() {
         diagnostics.showStatus('Выбранный режим сглаживания недоступен в этом WebGL-контексте.');
         return;
       }
-      next.resize(width, height, dpr);
+      resizeCanvas(next, dpr);
       const previous = renderer;
-      world.disableRenderGroup();
+      orientationRoot.disableRenderGroup();
       renderer = next;
       previous.canvas.replaceWith(next.canvas);
       previous.destroy({ removeView: true });

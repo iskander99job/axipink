@@ -8,9 +8,9 @@ export function bindViewportRange(input: HTMLInputElement, orientation: Orientat
 
   function update(event: PointerEvent) {
     const rect = input.getBoundingClientRect();
-    const first = orientation.screenToViewport({ clientX: rect.left, clientY: rect.top });
-    const last = orientation.screenToViewport({ clientX: rect.right, clientY: rect.bottom });
-    const local = orientation.screenToViewport(event);
+    const first = orientation.screenToGame({ clientX: rect.left, clientY: rect.top });
+    const last = orientation.screenToGame({ clientX: rect.right, clientY: rect.bottom });
+    const local = orientation.screenToGame(event);
     const width = last.x - first.x;
     if (width <= 0) return;
     const padding = Math.min(7, width / 4);

@@ -7,6 +7,8 @@ export async function createRenderer(antialias: boolean) {
   const renderer = new WebGLRenderer();
   await renderer.init({
     background: '#101b2b',
+    backgroundAlpha: 1,
+    useBackBuffer: false,
     autoDensity: true,
     resolution: 1,
     antialias,
@@ -23,7 +25,6 @@ export async function createMap() {
   if (background.width !== terrain.width || background.height !== terrain.height) {
     throw new Error('Размеры векторных слоёв карты различаются.');
   }
-  // Rendering the world as the root uses Pixi's root Render Group and its GPU transform.
   const world = new Container({ eventMode: 'none' });
   world.addChild(background.layer, terrain.layer);
   return {
