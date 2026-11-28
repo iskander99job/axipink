@@ -15,6 +15,7 @@ import { OrientationManager } from './platform/orientation-manager';
 import { OrientationRoot } from './platform/orientation-root';
 import { bindViewportRange } from './viewport-range';
 import './style.css';
+import './game-hud.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -24,10 +25,9 @@ async function main() {
   const orientationRoot = new OrientationRoot();
   const orientation = new OrientationManager(shell, viewport, overlay, orientationRoot, () => layoutChanged());
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
-  mode.value = 'sandbox';
+  mode.value = 'battle';
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
   const panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
-  panel.open = matchMedia('(min-width: 850px) and (pointer: fine)').matches;
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
@@ -127,10 +127,9 @@ async function main() {
   diagnostics.dpr.onchange = resize;
   resize();
   const inputLocked = () => diagnostics.running || changingRenderer;
-  let controlsReady = false;
-  const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady || battleLocked());
-  const battleLocked = () => !!battle && !battle.canControl;
-  const weaponInput = bindWeaponInput(() => inputLocked() || battleLocked());
+  const gameplayLocked = () => inputLocked() || !physics || (battle ? !battle.canControl : physics.weapon.projectiles.count > 0);
+  const characterInput = bindCharacterInput(gameplayLocked);
+  const weaponInput = bindWeaponInput(gameplayLocked);
   const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => diagnostics.showStatus(message));
 
   function syncRoster(simulation: PhysicsWorld) {
@@ -161,8 +160,7 @@ async function main() {
     }
     activeCharacter.value = String(physics.characterStats().active);
   };
-  const rangeResets = ['#weapon-angle', '#sound-volume'].map((selector) =>
-    bindViewportRange(document.querySelector<HTMLInputElement>(selector)!, orientation, presentationInput.signal));
+  const resetVolume = bindViewportRange(volume, orientation, presentationInput.signal);
   let cameraInput: ReturnType<typeof bindCameraInput> | undefined;
   let mapInput: ReturnType<typeof controls.bind> | undefined;
   function resetGestures() {
@@ -170,7 +168,7 @@ async function main() {
     mapInput?.reset();
     characterInput.clear();
     weaponInput.cancel();
-    for (const reset of rangeResets) reset();
+    resetVolume();
   }
 
   layoutChanged = () => {
@@ -199,7 +197,6 @@ async function main() {
       syncRoster(physics);
     }
     controls.resetTools();
-    weaponInput.reset();
     orientation.bridge.setBattleActive(duel);
   }
 
@@ -225,11 +222,9 @@ async function main() {
           physics = simulation;
           controls.setPhysics(physics);
           weaponInput.enable(physics);
-          syncRoster(physics);
-          controlsReady = true;
-          characterInput.setEnabled(true);
           follow.disabled = false;
           mode.disabled = false;
+          changeMode(mode.value === 'battle');
         }
       } catch (error: unknown) {
         diagnostics.showStatus('Не удалось загрузить Rapier2D.');
@@ -244,18 +239,21 @@ async function main() {
   const getZoom = () => camera.zoom;
   let frameId = 0;
   let lastFrame: number | undefined;
-  let wasBattleLocked = false;
+  let wasGameplayLocked = true;
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
-    const locked = battleLocked();
-    if (locked !== wasBattleLocked) {
-      if (locked) characterInput.clear();
-      characterInput.setEnabled(!locked && controlsReady);
-      wasBattleLocked = locked;
-    }
-    weaponInput.update();
+    weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
+    const locked = gameplayLocked();
+    if (locked !== wasGameplayLocked) {
+      if (locked) {
+        characterInput.clear();
+        weaponInput.cancel();
+      }
+      characterInput.setEnabled(!locked);
+      wasGameplayLocked = locked;
+    }
     const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
     if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
     effects.frame(delta);
@@ -330,6 +328,7 @@ async function main() {
     audio.dispose();
     physics = undefined;
   });
+  window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
   document.addEventListener('visibilitychange', syncVisibility);
   syncVisibility();
 }

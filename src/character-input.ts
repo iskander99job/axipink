@@ -14,8 +14,8 @@ function keyAction(code: string): Action | undefined {
 export function bindCharacterInput(locked: () => boolean) {
   const keys = new Set<string>();
   const pointers = new Map<number, Action>();
-  const controls = document.querySelector<HTMLElement>('#character-controls')!;
-  const buttons = controls.querySelectorAll<HTMLButtonElement>('button');
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.hud-button[data-action]');
+  const buttonKeys = new Map<string, Action>();
   let jump: Jump | undefined;
   const abort = new AbortController();
   const options = { signal: abort.signal };
@@ -29,12 +29,14 @@ export function bindCharacterInput(locked: () => boolean) {
       const action = button.dataset.action;
       let pressed = false;
       for (const active of pointers.values()) if (active === action) pressed = true;
+      for (const active of buttonKeys.values()) if (active === action) pressed = true;
       button.classList.toggle('held', pressed);
     }
   }
 
   function clear() {
     keys.clear();
+    buttonKeys.clear();
     const held = [...pointers.keys()];
     pointers.clear();
     for (const id of held) {
@@ -51,15 +53,31 @@ export function bindCharacterInput(locked: () => boolean) {
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, action);
-      press(action);
       syncButtons();
     }, options);
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       button.addEventListener(type, (event) => {
-        pointers.delete((event as PointerEvent).pointerId);
+        if (!pointers.delete(event.pointerId)) return;
+        if (type === 'pointerup' && !locked() && (action === 'jump' || action === 'backflip')) {
+          const bounds = button.getBoundingClientRect();
+          if (event.clientX >= bounds.left && event.clientX <= bounds.right &&
+              event.clientY >= bounds.top && event.clientY <= bounds.bottom) press(action);
+        }
         syncButtons();
       }, options);
     }
+    button.addEventListener('keydown', (event) => {
+      if ((action !== 'left' && action !== 'right') || (event.code !== 'Space' && event.code !== 'Enter')) return;
+      event.preventDefault();
+      if (event.repeat || locked()) return;
+      buttonKeys.set(event.code, action);
+      syncButtons();
+    }, options);
+    button.addEventListener('blur', () => {
+      if (action !== 'left' && action !== 'right') return;
+      buttonKeys.clear();
+      syncButtons();
+    }, options);
     button.addEventListener('click', (event) => {
       if (event.detail === 0 && !locked()) press(action);
     }, options);
@@ -78,11 +96,14 @@ export function bindCharacterInput(locked: () => boolean) {
     keys.add(event.code);
     if (!event.repeat) press(action);
   }, options);
-  window.addEventListener('keyup', (event) => { keys.delete(event.code); }, options);
+  window.addEventListener('keyup', (event) => {
+    keys.delete(event.code);
+    if (buttonKeys.delete(event.code)) syncButtons();
+  }, options);
   window.addEventListener('blur', clear, options);
 
   return {
-    setEnabled(enabled: boolean) { for (const button of buttons) button.disabled = !enabled; },
+    setEnabled(enabled: boolean) { for (const button of buttons) if (button.disabled === enabled) button.disabled = !enabled; },
     clear,
     read(): CharacterCommand {
       if (locked()) {
@@ -92,6 +113,10 @@ export function bindCharacterInput(locked: () => boolean) {
       let left = false, right = false;
       for (const key of keys) {
         const action = keyAction(key);
+        left ||= action === 'left';
+        right ||= action === 'right';
+      }
+      for (const action of buttonKeys.values()) {
         left ||= action === 'left';
         right ||= action === 'right';
       }

@@ -3,22 +3,19 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Renderer &amp; Camera</title>
+    <title>Wormix</title>
   </head>
   <body>
     <div id="game-shell">
       <main id="viewport" aria-label="Игровая карта"></main>
       <div id="ui-overlay">
-        <label id="mode-control">Режим
-          <select id="app-mode" disabled aria-label="Режим игры">
-            <option value="sandbox">Sandbox</option><option value="battle">Duel</option>
-          </select>
-        </label>
-        <section id="battle-hud" aria-label="Дуэль" hidden>
-          <div id="battle-status" role="status"></div>
-          <span id="turn-timer" aria-label="Осталось времени"></span>
-          <div id="battle-players"></div>
-          <button id="end-turn" type="button">Завершить ход</button>
+        <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
+          <div class="hud-top" id="battle-players"></div>
+          <div class="turn-controls">
+            <span id="turn-timer" aria-label="Осталось времени"></span>
+            <div id="battle-status" role="status"></div>
+            <button id="end-turn" type="button" disabled>Завершить ход</button>
+          </div>
         </section>
         <div id="battle-overhead" aria-hidden="true" hidden></div>
         <section id="battle-result" aria-label="Результат боя" hidden>
@@ -26,7 +23,12 @@
           <button id="battle-restart" type="button">Новый бой</button>
         </section>
         <details class="panel" id="debug-panel">
-          <summary>Диагностика</summary>
+          <summary title="Диагностика" aria-label="Диагностика">⚙</summary>
+          <label id="mode-control">Режим
+            <select id="app-mode" disabled aria-label="Режим игры">
+              <option value="battle" selected>Duel</option><option value="sandbox">Sandbox</option>
+            </select>
+          </label>
           <output id="metrics">Загрузка карты…</output>
           <output id="physics-metrics" hidden></output>
           <output id="character-metrics" hidden></output>
@@ -70,23 +72,22 @@
           </div>
           <p id="status" role="status" hidden></p>
         </details>
-        <div id="weapon-controls" role="group" aria-label="Оружие">
-          <select id="weapon-select" aria-label="Выбрать оружие" disabled><option value="">Без оружия</option></select>
-          <button id="weapon-facing" type="button" aria-label="Сменить направление" disabled>↔</button>
-          <input id="weapon-angle" type="range" aria-label="Угол прицела" min="-70" max="80" value="12" disabled>
-          <button id="weapon-fire" type="button" disabled>Выстрел</button>
-          <progress id="weapon-power" aria-label="Сила выстрела" max="1" value="0"></progress>
+        <div class="hud" aria-label="Управление">
+          <div class="hud-bottom">
+            <div class="direction-pad" id="character-controls" role="group" aria-label="Движение и прицел">
+              <button class="hud-button up" type="button" data-aim="up" aria-label="Прицел выше" disabled>↑</button>
+              <button class="hud-button left" type="button" data-action="left" aria-label="Влево" disabled>←</button>
+              <button class="hud-button down" type="button" data-aim="down" aria-label="Прицел ниже" disabled>↓</button>
+              <button class="hud-button right" type="button" data-action="right" aria-label="Вправо" disabled>→</button>
+            </div>
+            <div class="hud-actions" id="weapon-controls" role="group" aria-label="Выстрел и прыжки">
+              <button class="hud-button shoot" id="weapon-fire" type="button" aria-label="Выстрел" disabled><span class="target-icon" aria-hidden="true"></span></button>
+              <progress id="weapon-power" aria-label="Сила выстрела" max="1" value="0"></progress>
+              <button class="hud-button jump-forward" type="button" data-action="jump" aria-label="Прыжок вперёд" disabled><span class="jump-icon" aria-hidden="true"></span></button>
+              <button class="hud-button jump-back" type="button" data-action="backflip" aria-label="Сальто назад" disabled><span class="jump-icon jump-icon-back" aria-hidden="true"></span></button>
+            </div>
+          </div>
         </div>
-        <nav id="character-controls" aria-label="Управление персонажем">
-          <div>
-            <button type="button" data-action="left" aria-label="Влево" disabled>◀</button>
-            <button type="button" data-action="right" aria-label="Вправо" disabled>▶</button>
-          </div>
-          <div>
-            <button type="button" data-action="jump" disabled>Прыжок</button>
-            <button type="button" data-action="backflip" disabled>Backflip</button>
-          </div>
-        </nav>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

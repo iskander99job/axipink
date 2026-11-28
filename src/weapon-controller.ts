@@ -9,6 +9,8 @@ import type { WeaponArt } from './weapon-art';
 import { weapons } from './weapon-config';
 import type { WeaponConfig } from './weapon-config';
 
+const defaultWeapon = 'bazooka';
+
 export class WeaponController {
   readonly aim = new AimController();
   private heldBy?: CharacterController;
@@ -23,12 +25,14 @@ export class WeaponController {
     private readonly authorize: (action: BattleAction) => boolean) {
     this.aim.view.visible = false;
     layer.addChild(this.aim.view);
+    this.select(defaultWeapon);
   }
 
   get selected() { return Object.hasOwn(weapons, this.key) ? weapons[this.key] : undefined; }
 
   select(key: string) {
     this.detach();
+    if (key === this.key) return;
     this.heldNode?.destroy({ children: true });
     this.heldNode = undefined;
     this.key = key;
@@ -36,9 +40,10 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (!this.selected || !shooter.canAim || this.charging) return;
+    if (!this.selected || !shooter.canAim || this.charging || this.pending) return false;
     this.charging = shooter;
     this.power = 0;
+    return true;
   }
 
   release() {
@@ -97,7 +102,7 @@ export class WeaponController {
   reset() {
     this.projectiles.clear();
     this.explosions.lastMs = 0;
-    this.select('');
+    this.select(defaultWeapon);
   }
 
   detach() {

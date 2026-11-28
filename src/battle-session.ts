@@ -10,7 +10,7 @@ import type { DamagePoint, DamageProfile } from './battle/damage-system';
 const phaseLabels = {
   BATTLE_START: 'Начало боя',
   TURN_START: 'Начало хода',
-  PLAYER_CONTROL: 'Ваш ход',
+  PLAYER_CONTROL: 'Ход',
   ATTACK: 'Атака',
   PROJECTILE_FLIGHT: 'Снаряд в полёте',
   PHYSICS_SETTLING: 'Ожидание остановки',
@@ -22,6 +22,7 @@ interface FighterLabel {
   root: HTMLElement;
   hp: HTMLProgressElement;
   number: HTMLElement;
+  transform?: string;
 }
 
 export class BattleSession implements BattlePort {
@@ -35,7 +36,7 @@ export class BattleSession implements BattlePort {
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
   private readonly labels: FighterLabel[] = [];
-  private readonly scores: HTMLElement[] = [];
+  private readonly scores: FighterLabel[] = [];
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
   constructor(private readonly physics: PhysicsWorld, private readonly world: Container, private readonly locked: () => boolean, private readonly emit: EmitCue) {
@@ -55,12 +56,32 @@ export class BattleSession implements BattlePort {
       tag.append(label, hp, number);
       this.overhead.append(tag);
       this.labels.push({ root: tag, hp, number });
-      const score = document.createElement('span');
+      const score = document.createElement('div');
+      score.className = this.scores.length === 0 ? 'fighter' : 'fighter fighter-right';
+      const avatar = document.createElement('span');
+      avatar.className = this.scores.length === 0 ? 'avatar avatar-player' : 'avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      if (this.scores.length !== 0) avatar.textContent = '🍇';
+
+      const stats = document.createElement('div');
+      stats.className = 'fighter-stats';
+      const health = document.createElement('div');
+      health.className = 'health';
+      const bar = hp.cloneNode() as HTMLProgressElement;
+      const value = document.createElement('span');
+      value.setAttribute('aria-hidden', 'true');
+      health.append(bar, value);
+      const nickname = document.createElement('div');
+      nickname.className = 'nickname';
+      nickname.textContent = player.name;
+      stats.append(health, nickname);
+      score.append(avatar, stats);
       this.scoreboard.append(score);
-      this.scores.push(score);
+      this.scores.push({ root: score, hp: bar, number: value });
     }
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
+    this.end.disabled = true;
     this.end.onclick = () => { if (!this.locked()) this.command({ type: 'END_TURN' }); };
     this.physics.resetScenario(fighters.length, this);
   }
@@ -131,23 +152,32 @@ export class BattleSession implements BattlePort {
     if (this.status.textContent !== status) this.status.textContent = status;
     const timer = `${Math.ceil(this.core.turn.remaining)} с`;
     if (this.timer.textContent !== timer) this.timer.textContent = timer;
-    this.end.disabled = !this.canControl || this.locked();
+    const endDisabled = !this.canControl || this.locked();
+    if (this.end.disabled !== endDisabled) this.end.disabled = endDisabled;
 
     this.world.updateLocalTransform();
     fighters.forEach((fighter, slot) => {
       const hp = this.core.health.hp(fighter.id);
       const elements = this.labels[slot];
-      const name = players.find(({ id }) => id === fighter.ownerId)!.name;
-      const score = `${name}: ${hp}/${this.core.health.maxHp}`;
-      if (this.scores[slot].textContent !== score) this.scores[slot].textContent = score;
+      const score = this.scores[slot];
+      const scoreText = `${hp} / ${this.core.health.maxHp}`;
+      const isActive = fighter.ownerId === this.core.turn.playerId && !this.finished;
+      if (score.hp.value !== hp) score.hp.value = hp;
+      if (score.number.textContent !== scoreText) score.number.textContent = scoreText;
+      score.root.classList.toggle('active', isActive);
       const actor = this.physics.fighterAt(slot);
-      elements.root.hidden = !actor?.view.visible || hp <= 0;
+      const hidden = !actor?.view.visible || hp <= 0;
+      if (elements.root.hidden !== hidden) elements.root.hidden = hidden;
       if (!actor?.view.visible || hp <= 0) return;
       if (elements.hp.value !== hp) elements.hp.value = hp;
       if (elements.number.textContent !== String(hp)) elements.number.textContent = String(hp);
-      elements.root.classList.toggle('active', fighter.ownerId === this.core.turn.playerId && !this.finished);
+      elements.root.classList.toggle('active', isActive);
       const anchor = this.world.localTransform.apply(actor.view.position);
-      elements.root.style.transform = `translate(${anchor.x + shake.x}px, ${anchor.y + shake.y - 17 * this.world.scale.y - 8}px) translate(-50%, -100%)`;
+      const transform = `translate(${anchor.x + shake.x}px, ${anchor.y + shake.y - 17 * this.world.scale.y - 8}px) translate(-50%, -100%)`;
+      if (elements.transform !== transform) {
+        elements.transform = transform;
+        elements.root.style.transform = transform;
+      }
     });
 
     for (const notice of this.notices) {
@@ -163,7 +193,13 @@ export class BattleSession implements BattlePort {
     }
     const result = this.core.result;
     if (result && this.result.hidden) {
-      this.resultText.textContent = 'draw' in result ? 'Ничья' : `Победа: ${players.find(({ id }) => id === result.winnerId)!.name}`;
+      if ('draw' in result) {
+        this.resultText.textContent = 'Ничья';
+      } else {
+        const winner = players.find(({ id }) => id === result.winnerId)!;
+        const loser = players.find(({ id }) => id !== result.winnerId)!;
+        this.resultText.textContent = `Победа — ${winner.name}\nПоражение — ${loser.name}`;
+      }
       this.result.hidden = false;
     }
   }

@@ -31,16 +31,15 @@ body { margin: 0; overflow: hidden; }
 
 #viewport, #ui-overlay { position: absolute; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; }
 #viewport { width: 100%; height: 100%; }
-#ui-overlay { width: var(--game-width); height: var(--game-height); pointer-events: none; }
-#ui-overlay .panel, #mode-control, #battle-hud, #battle-result, #weapon-controls { pointer-events: auto; }
+#ui-overlay { width: var(--game-width); height: var(--game-height); pointer-events: none; container-type: size; }
+#ui-overlay .panel, #battle-result { pointer-events: auto; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
 
 .panel {
   position: absolute;
-  top: max(8px, var(--safe-top));
-  left: max(8px, var(--safe-left));
-  right: max(8px, var(--safe-right));
+  right: max(10px, var(--safe-right));
+  bottom: calc(max(10px, var(--safe-bottom)) + 2 * clamp(44px, 7cqw, 72px) + 2 * clamp(8px, 1cqw, 14px));
   width: fit-content;
   padding: 10px;
   border: 1px solid #49607a;
@@ -49,7 +48,8 @@ canvas:active { cursor: grabbing; }
   font-size: 13px;
   box-sizing: border-box;
   max-width: calc(100% - 16px - var(--safe-left) - var(--safe-right));
-  max-height: calc(var(--game-height) - 75px - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(100cqh - 160px - var(--safe-top) - var(--safe-bottom));
+  z-index: 4;
   overflow: auto;
 }
 
@@ -62,90 +62,25 @@ button, select { font: inherit; min-height: 36px; }
 .panel[open] summary { margin-bottom: 8px; }
 #platform-metrics, #effects-metrics, #character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 
-#character-controls {
-  display: none;
-  position: absolute;
-  bottom: max(8px, var(--safe-bottom));
-  left: max(8px, var(--safe-left));
-  right: max(8px, var(--safe-right));
-  justify-content: space-between;
-  gap: 8px;
-  pointer-events: none;
-}
-
-#character-controls div { display: flex; gap: 6px; }
-#character-controls button {
-  min-width: 46px;
-  min-height: 46px;
-  padding: 4px 8px;
-  color: inherit;
-  border: 1px solid #49607a;
-  border-radius: 8px;
-  background: #141e2df2;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-}
-#character-controls button.held { background: #365069; }
-
-@media (any-pointer: coarse) {
-  #character-controls { display: flex; }
-  .panel { padding: 7px; font-size: 12px; }
-  .panel button, .panel select { min-height: 30px; }
-}
-
-#weapon-controls {
-  position: absolute;
-  bottom: max(8px, var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 16px);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid #49607a;
-  border-radius: 8px;
-  background: #141e2df2;
-  padding: 5px;
-}
-#weapon-controls button { touch-action: none; user-select: none; }
-#weapon-angle { width: clamp(50px, calc(var(--game-width) * 0.17), 120px); }
-#weapon-power { width: clamp(33px, calc(var(--game-width) * 0.13), 85px); }
-@media (any-pointer: coarse) {
-  #weapon-controls { bottom: calc(max(8px, var(--safe-bottom)) + 53px); }
-  #weapon-controls button, #weapon-controls select { min-height: 36px; }
-  .panel { max-height: calc(var(--game-height) - 122px - var(--safe-top) - var(--safe-bottom)); }
-}
-
-#mode-control, #battle-hud, #battle-result {
-  position: absolute;
-  background: #141e2df2;
-  border: 1px solid #49607a;
-  border-radius: 8px;
-  padding: 5px 8px;
-}
-#mode-control {
-  top: max(8px, var(--safe-top));
-  right: max(8px, var(--safe-right));
-  z-index: 2;
-  font-size: 12px;
-}
-.panel { top: calc(max(8px, var(--safe-top)) + 47px); }
 body[data-mode="battle"] .sandbox-only { display: none; }
-body[data-mode="battle"] .panel { top: calc(max(8px, var(--safe-top)) + 91px); }
-#battle-hud:not([hidden]) {
-  top: max(8px, var(--safe-top));
-  left: max(8px, var(--safe-left));
-  max-width: calc(var(--game-width) - 155px);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 12px;
+.panel:not([open]) { padding: 0; }
+.panel summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+  list-style: none;
 }
-#battle-players { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-#turn-timer { font-weight: 700; font-variant-numeric: tabular-nums; }
-#end-turn { min-height: 27px; }
+.panel summary::-webkit-details-marker { display: none; }
+#mode-control { display: block; margin-bottom: 8px; }
+
+#battle-result {
+  position: absolute;
+  background: #141e2df2;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+}
 #battle-overhead { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fighter-label, .battle-damage {
   position: absolute;
@@ -173,9 +108,8 @@ body[data-mode="battle"] .panel { top: calc(max(8px, var(--safe-top)) + 91px); }
   padding: 14px;
 }
 
+#battle-result-text { white-space: pre-line; }
+
 #sound-volume { width: min(85px, calc(var(--game-width) * 0.19)); vertical-align: middle; }
 
-#weapon-angle, #sound-volume { touch-action: none; }
-#game-shell[data-mobile="true"] #character-controls { display: flex; }
-#game-shell[data-mobile="true"] #weapon-controls { bottom: calc(max(8px, var(--safe-bottom)) + 53px); }
-#game-shell[data-mobile="true"] .panel { max-height: calc(var(--game-height) - 122px - var(--safe-top) - var(--safe-bottom)); }
+#sound-volume { touch-action: none; }

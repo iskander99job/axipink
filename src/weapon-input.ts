@@ -1,62 +1,78 @@
 import type { PhysicsWorld } from './physics-world';
-import { weapons } from './weapon-config';
+
+const aimSpeed = 70; // Degrees per second, as in the reference controls.
+type AimDirection = -1 | 1;
+type FireSource = number | string;
 
 export function bindWeaponInput(locked: () => boolean) {
-  const select = document.querySelector<HTMLSelectElement>('#weapon-select')!;
-  const elevation = document.querySelector<HTMLInputElement>('#weapon-angle')!;
-  const direction = document.querySelector<HTMLButtonElement>('#weapon-facing')!;
+  const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
+  const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
   const power = document.querySelector<HTMLProgressElement>('#weapon-power')!;
   const abort = new AbortController();
   const options = { signal: abort.signal };
-  const choices = Object.entries(weapons);
+  const aimPointers = new Map<number, AimDirection>();
+  const aimKeys = new Map<string, AimDirection>();
   let physics: PhysicsWorld | undefined;
-  let held: number | 'key' | undefined;
+  let held: FireSource | undefined;
+  let wasBlocked = true;
 
-  for (const [key, config] of choices) select.add(new Option(config.label, key));
+  function syncButtons() {
+    up.classList.toggle('held', [...aimPointers.values(), ...aimKeys.values()].includes(1));
+    down.classList.toggle('held', [...aimPointers.values(), ...aimKeys.values()].includes(-1));
+    fire.classList.toggle('held', held !== undefined);
+  }
 
-  function cancel() {
+  function cancelFire() {
     const pointer = held;
     held = undefined;
     if (typeof pointer === 'number' && fire.hasPointerCapture(pointer)) fire.releasePointerCapture(pointer);
     physics?.weapon.cancel();
+    syncButtons();
   }
 
-  function choose() {
-    cancel();
-    if (physics && !physics.command({ type: 'EQUIP', weapon: select.value })) return;
-    physics?.weapon.select(select.value);
-    const disabled = !select.value;
-    elevation.disabled = direction.disabled = fire.disabled = disabled;
+  function cancel() {
+    const pointers = [...aimPointers];
+    aimPointers.clear();
+    aimKeys.clear();
+    for (const [id, direction] of pointers) {
+      const button = direction === 1 ? up : down;
+      if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+    }
+    cancelFire();
   }
 
-  function press(source: number | 'key') {
-    if (!physics || !select.value || locked() || held !== undefined) return;
-    if (!physics.command({ type: 'CHARGE' })) return;
+  function press(source: FireSource) {
+    if (!physics || locked() || held !== undefined || !physics.character.canAim) return false;
+    if (!physics.command({ type: 'CHARGE' }) || !physics.weapon.hold(physics.character)) return false;
     held = source;
-    physics.weapon.hold(physics.character);
+    syncButtons();
     return true;
   }
 
-  function release(source: number | 'key') {
+  function release(source: FireSource) {
     if (held !== source) return;
     held = undefined;
     if (locked()) physics?.weapon.cancel();
     else physics?.weapon.release();
+    syncButtons();
   }
 
-  select.addEventListener('change', choose, options);
-  function aim() {
-    if (!locked() && physics?.command({ type: 'AIM', angle: elevation.valueAsNumber * Math.PI / 180 })) {
-      physics.weapon.aim.setDegrees(elevation.valueAsNumber);
+  for (const [button, direction] of [[up, 1], [down, -1]] as const) {
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || locked()) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      aimPointers.set(event.pointerId, direction);
+      syncButtons();
+    }, options);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      button.addEventListener(type, (event) => {
+        if (aimPointers.delete(event.pointerId)) syncButtons();
+      }, options);
     }
   }
-  elevation.addEventListener('input', aim, options);
-  direction.addEventListener('click', () => {
-    if (!physics || locked()) return;
-    const facing = physics.character.facing === 1 ? -1 : 1;
-    if (physics.command({ type: 'FACE', direction: facing })) physics.character.face(facing);
-  }, options);
+
   fire.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || locked()) return;
     event.preventDefault();
@@ -64,54 +80,74 @@ export function bindWeaponInput(locked: () => boolean) {
   }, options);
   fire.addEventListener('pointerup', (event) => release(event.pointerId), options);
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
-    fire.addEventListener(type, (event) => { if (held === event.pointerId) cancel(); }, options);
+    fire.addEventListener(type, (event) => { if (held === event.pointerId) cancelFire(); }, options);
   }
 
   window.addEventListener('keydown', (event) => {
     if (!physics || locked() || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, select, textarea'))) return;
-    const key = /^Digit([1-9])$/.exec(event.code);
-    if (key && choices[Number(key[1]) - 1]) {
-      if (!event.repeat) {
-        select.value = choices[Number(key[1]) - 1][0];
-        choose();
-      }
-    } else if (select.value && (event.code === 'ArrowUp' || event.code === 'ArrowDown')) {
+    const activation = event.code === 'Space' || event.code === 'Enter';
+    if (event.code === 'KeyF' || (target === fire && activation)) {
       event.preventDefault();
-      elevation.valueAsNumber += event.code === 'ArrowUp' ? 3 : -3;
-      aim();
-    } else if (event.code === 'KeyF' || (target === fire && (event.code === 'Space' || event.code === 'Enter'))) {
-      if (!select.value) return;
-      event.preventDefault();
-      if (!event.repeat) press('key');
+      if (!event.repeat) press(event.code);
+      return;
+    }
+    const direction = event.code === 'ArrowUp' || (activation && target === up) ? 1
+      : event.code === 'ArrowDown' || (activation && target === down) ? -1 : undefined;
+    if (direction === undefined) return;
+    event.preventDefault();
+    if (!event.repeat) {
+      aimKeys.set(event.code, direction);
+      syncButtons();
     }
   }, options);
   window.addEventListener('keyup', (event) => {
-    if (event.code === 'KeyF' || (event.target === fire && (event.code === 'Space' || event.code === 'Enter'))) {
-      release('key');
-    }
+    if (aimKeys.delete(event.code)) syncButtons();
+    release(event.code);
   }, options);
-  window.addEventListener('blur', cancel, options);
+  for (const button of [up, down, fire]) {
+    button.addEventListener('blur', () => {
+      for (const code of ['Space', 'Enter']) {
+        if (aimKeys.delete(code)) syncButtons();
+        if (held === code) cancelFire();
+      }
+    }, options);
+  }
 
   return {
     enable(value: PhysicsWorld) {
       physics = value;
-      select.disabled = false;
-      value.weapon.aim.setDegrees(elevation.valueAsNumber);
-      choose();
+      physics.weapon.aim.setDegrees(12);
     },
-    reset() {
-      cancel();
-      select.value = '';
-      elevation.disabled = direction.disabled = fire.disabled = true;
-      if (physics) physics.weapon.aim.setDegrees(elevation.valueAsNumber);
-    },
-    update() {
+    update(delta: number) {
       const blocked = !physics || locked();
-      if (blocked) cancel();
-      select.disabled = blocked;
-      elevation.disabled = direction.disabled = fire.disabled = blocked || !select.value;
+      if (blocked !== wasBlocked) {
+        wasBlocked = blocked;
+        if (blocked) cancel();
+        up.disabled = down.disabled = blocked;
+      }
+      const fireDisabled = blocked || !physics?.character.canAim;
+      if (fire.disabled !== fireDisabled) {
+        fire.disabled = fireDisabled;
+        if (fireDisabled && held !== undefined) cancelFire();
+      }
+      if (physics && !fireDisabled && delta > 0 && (aimPointers.size || aimKeys.size)) {
+        let raising = false, lowering = false;
+        for (const direction of aimPointers.values()) {
+          raising ||= direction === 1;
+          lowering ||= direction === -1;
+        }
+        for (const direction of aimKeys.values()) {
+          raising ||= direction === 1;
+          lowering ||= direction === -1;
+        }
+        const degrees = physics.weapon.aim.angle * 180 / Math.PI;
+        const next = Math.max(-70, Math.min(80, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
+        if (next !== degrees && physics.command({ type: 'AIM', angle: next * Math.PI / 180 })) {
+          physics.weapon.aim.setDegrees(next);
+        }
+      }
       const value = physics?.weapon.power ?? 0;
       if (power.value !== value) power.value = value;
     },
