@@ -43,9 +43,15 @@
                 <button class="menu-back" type="button" data-screen="home">← Назад</button>
                 <h1 id="menu-missions-title" tabindex="-1">Миссии</h1>
               </header>
-              <div class="menu-options">
-                <button class="menu-card" type="button" disabled>
-                  <span class="menu-card-label">Против бота <span class="menu-soon">Скоро</span></span>
+              <div class="menu-options menu-difficulties" role="group" aria-label="Сложность бота">
+                <button class="menu-card menu-card-easy" type="button" disabled>
+                  <span class="menu-card-label">Лёгкий <span class="menu-soon">Скоро</span></span>
+                </button>
+                <button class="menu-card menu-card-medium" type="button" disabled>
+                  <span class="menu-card-label">Средний <span class="menu-soon">Скоро</span></span>
+                </button>
+                <button class="menu-card menu-card-hard" type="button" disabled>
+                  <span class="menu-card-label">Сложный <span class="menu-soon">Скоро</span></span>
                 </button>
               </div>
             </section>
@@ -58,22 +64,8 @@
                 <button class="menu-card" type="button" disabled>
                   <span class="menu-card-label">Случайный подбор <span class="menu-soon">Скоро</span></span>
                 </button>
-                <button class="menu-card" type="button" data-screen="invite">
-                  <span class="menu-card-label">Приглашение по ссылке <span aria-hidden="true">→</span></span>
-                </button>
-              </div>
-            </section>
-            <section id="menu-invite" aria-labelledby="menu-invite-title" hidden>
-              <header class="menu-header">
-                <button class="menu-back" type="button" data-screen="duels">← Назад</button>
-                <h1 id="menu-invite-title" tabindex="-1">Приглашение по ссылке</h1>
-              </header>
-              <div class="menu-options">
                 <button class="menu-card" type="button" disabled>
-                  <span class="menu-card-label">Обычный онлайн <span class="menu-soon">Скоро</span></span>
-                </button>
-                <button class="menu-card" type="button" disabled>
-                  <span class="menu-card-label">Асинхронный онлайн <span class="menu-soon">Скоро</span></span>
+                  <span class="menu-card-label">Приглашение по ссылке <span class="menu-soon">Скоро</span></span>
                 </button>
               </div>
             </section>
