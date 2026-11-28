@@ -1,8 +1,9 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { DOMParser } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
-import { fillPolygon, intersect, strokePolygon, triangulate } from './svg-polygons.mjs';
+import { fillPolygon, intersect, polygonPaths, strokePolygon, triangulate } from './svg-polygons.mjs';
 import { addTriangles, paint, reference } from './svg-paint.mjs';
+import { compileSolidChunks } from './solid-chunks.mjs';
 
 const assetDir = new URL('../src/assets/house-of-cards/', import.meta.url);
 const outputDir = new URL('../src/generated/', import.meta.url);
@@ -46,7 +47,7 @@ function shapeTolerance([a, b, c, d]) {
   return tolerance / Math.max(1, Math.abs(a)+Math.abs(b)+Math.abs(c)+Math.abs(d));
 }
 
-function compile(source) {
+function compile(source, collectSolid) {
   const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
   const definitions = new Map();
   validate(root, definitions);
@@ -57,7 +58,15 @@ function compile(source) {
   }
   const viewport = fillPolygon([{ points: [[0, 0], [width, 0], [width, height], [0, height]] }], identity, 'nonzero');
   const batches = [];
+  const solidPaths = [];
   const clipCache = new Map();
+
+  function emit(polygon, brush) {
+    if (collectSolid) {
+      for (const path of polygonPaths(polygon)) solidPaths.push(path);
+    }
+    triangulate(polygon, (points, indices) => addTriangles(batches, brush, points, indices));
+  }
 
   function draw(element, parentMatrix, inherited, parentClip) {
     const name = element.localName;
@@ -99,7 +108,7 @@ function compile(source) {
         const rule = style['fill-rule'] || 'nonzero';
         if (rule !== 'evenodd' && rule !== 'nonzero') throw Error(`Unsupported fill rule: ${rule}`);
         const polygon = intersect(fillPolygon(contours, matrix, rule), clip);
-        triangulate(polygon, (points, indices) => addTriangles(batches, brush, points, indices));
+        emit(polygon, brush);
       }
     }
     if (stroke !== 'none') {
@@ -108,11 +117,11 @@ function compile(source) {
       }
       const polygon = intersect(strokePolygon(contours, matrix, Number(style['stroke-width'] ?? 1), error), clip);
       const brush = paint(stroke, opacity, definitions, matrix, contours, [width, height]);
-      triangulate(polygon, (points, indices) => addTriangles(batches, brush, points, indices));
+      emit(polygon, brush);
     }
   }
   draw(root, identity, {}, viewport);
-  return { width, height, batches: batches.filter(({ indices }) => indices.length) };
+  return { width, height, solidPaths, batches: batches.filter(({ indices }) => indices.length) };
 }
 
 // Reserve the all-ones index for WebGL2 primitive restart.
@@ -178,7 +187,12 @@ function encode({ width, height, batches }) {
 await mkdir(outputDir, { recursive: true });
 for (const name of ['background', 'terrain']) {
   try {
-    const layer = compile(await readFile(new URL(`${name}.svg`, assetDir), 'utf8'));
+    const layer = compile(await readFile(new URL(`${name}.svg`, assetDir), 'utf8'), name === 'terrain');
+    if (name === 'terrain') {
+      const solid = compileSolidChunks(layer.solidPaths, layer.width, layer.height);
+      await writeFile(new URL('terrain-solid.json', outputDir), JSON.stringify(solid));
+      console.log(`House of Cards terrain: ${solid.chunks.length} solid chunks`);
+    }
     const bytes = encode(layer);
     await writeFile(new URL(`${name}.bin`, outputDir), bytes);
     console.log(`House of Cards ${name}: ${bytes.readUInt32LE(8)} mesh batches, ${bytes.length} bytes`);

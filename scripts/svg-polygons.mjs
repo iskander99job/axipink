@@ -52,3 +52,15 @@ export function triangulate(tree, emit) {
   }
   for (const node of tree.Childs()) polygon(node);
 }
+
+export function polygonPaths(polygon) {
+  return Clipper.PolyTreeToPaths(polygon);
+}
+
+export function unionPaths(paths) {
+  return boolean(paths, ClipType.ctUnion, nonzero);
+}
+
+export function worldRings(polygon) {
+  return polygonPaths(polygon).map((path) => path.flatMap(toPoint));
+}

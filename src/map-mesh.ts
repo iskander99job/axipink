@@ -117,3 +117,26 @@ export async function loadVectorLayer(url: string, label: string) {
   }
   return { layer, width, height, vertices, triangles };
 }
+
+const stencilVertex = `
+  ${vertexHeader}
+  void main() { ${vertexPosition} }
+`;
+
+const stencilFragment = `
+  out vec4 finalColor;
+  void main() { finalColor = vec4(1.0); }
+`;
+
+export function createStencilMesh(positions: number[], indices: number[]) {
+  const indexData = positions.length / 2 < 65_536 ? new Uint16Array(indices) : new Uint32Array(indices);
+  const geometry = new Geometry({
+    attributes: { aPosition: {
+      buffer: new Buffer({ data: new Float32Array(positions), usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+      format: 'float32x2',
+    } },
+    indexBuffer: new Buffer({ data: indexData, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
+  });
+  const shader = Shader.from({ gl: { vertex: stencilVertex, fragment: stencilFragment, name: 'terrain-stencil' } });
+  return new Mesh({ geometry, shader, eventMode: 'none' });
+}

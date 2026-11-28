@@ -28,6 +28,7 @@ export async function createMap() {
   world.addChild(background.layer, terrain.layer);
   return {
     world,
+    terrainLayer: terrain.layer,
     mapWidth: background.width,
     mapHeight: background.height,
     meshStats: {

@@ -1,12 +1,14 @@
 import { Camera } from './camera';
 import { Diagnostics } from './diagnostics';
+import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
+import { terrainControls } from './terrain-input';
 import './style.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
-  const { world, mapWidth, mapHeight, meshStats } = await createMap();
+  const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
   let renderer = await createRenderer(false);
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
@@ -47,7 +49,18 @@ async function main() {
   diagnostics.dpr.onchange = resize;
   resize();
   const inputLocked = () => diagnostics.running || changingRenderer;
-  bindCameraInput(renderer.canvas, camera, inputLocked);
+  const controls = terrainControls(world, inputLocked, (message) => diagnostics.showStatus(message));
+  function bindCanvas(canvas: HTMLCanvasElement) {
+    bindCameraInput(canvas, camera, inputLocked);
+    controls.bind(canvas);
+  }
+  bindCanvas(renderer.canvas);
+  void DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight)
+    .then((terrain) => controls.setTerrain(terrain))
+    .catch((error: unknown) => {
+      diagnostics.showStatus('Не удалось загрузить модуль разрушения грунта.');
+      console.error(error);
+    });
 
   const getZoom = () => camera.zoom;
   let frameId = 0;
@@ -84,7 +97,7 @@ async function main() {
       renderer = next;
       previous.canvas.replaceWith(next.canvas);
       previous.destroy({ removeView: true });
-      bindCameraInput(next.canvas, camera, inputLocked);
+      bindCanvas(next.canvas);
       diagnostics.showStatus(requested ? 'Сглаживание включено.' : 'Сглаживание выключено.');
     } catch (error: unknown) {
       diagnostics.showStatus('Не удалось переключить сглаживание.');
