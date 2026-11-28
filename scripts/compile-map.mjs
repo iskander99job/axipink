@@ -7,17 +7,17 @@ import { compileSolidChunks } from './solid-chunks.mjs';
 
 const assetDir = new URL('../src/assets/house-of-cards/', import.meta.url);
 const outputDir = new URL('../src/generated/', import.meta.url);
-const tolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
+const mapTolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
 const appearance = ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap'];
 const shared = ['id', 'transform', 'clip-path', 'opacity', ...appearance];
 const attributes = {
-  svg: ['width', 'height', 'viewBox', 'preserveAspectRatio', 'version', ...shared],
-  g: shared,
+  svg: ['width', 'height', 'viewBox', 'preserveAspectRatio', 'version', 'overflow', ...shared],
+  g: [...shared, 'data-part', 'data-pivot-x', 'data-pivot-y', 'data-grip-x', 'data-grip-y'],
   path: [...shared, 'd', 'clip-rule'],
   rect: [...shared, 'x', 'y', 'width', 'height'],
   ellipse: [...shared, 'cx', 'cy', 'rx', 'ry'],
   defs: ['id'],
-  clipPath: ['id'],
+  clipPath: ['id', 'clipPathUnits'],
   linearGradient: ['id', 'gradientUnits', 'x1', 'y1', 'x2', 'y2'],
   radialGradient: ['id', 'gradientUnits', 'cx', 'cy', 'r'],
   stop: ['offset', 'stop-color', 'stop-opacity'],
@@ -43,11 +43,9 @@ function validate(element, definitions) {
   for (const child of children(element)) validate(child, definitions);
 }
 
-function shapeTolerance([a, b, c, d]) {
-  return tolerance / Math.max(1, Math.abs(a)+Math.abs(b)+Math.abs(c)+Math.abs(d));
-}
-
-function compile(source, collectSolid) {
+function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
+  const shapeTolerance = ([a, b, c, d]) =>
+    tolerance / Math.max(1, Math.abs(a)+Math.abs(b)+Math.abs(c)+Math.abs(d));
   const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
   const definitions = new Map();
   validate(root, definitions);
@@ -56,8 +54,11 @@ function compile(source, collectSolid) {
     width <= 0 || height <= 0 || width !== Number(root.getAttribute('width')) || height !== Number(root.getAttribute('height'))) {
     throw Error('Expected matching integer SVG width, height and zero-origin viewBox');
   }
-  const viewport = fillPolygon([{ points: [[0, 0], [width, 0], [width, height], [0, height]] }], identity, 'nonzero');
-  const batches = [];
+  const visible = root.getAttribute('overflow') === 'visible';
+  const viewport = visible ? undefined
+    : fillPolygon([{ points: [[0, 0], [width, 0], [width, height], [0, height]] }], identity, 'nonzero');
+  const clipped = (polygon, clip) => clip ? intersect(polygon, clip) : polygon;
+  let batches = [];
   const solidPaths = [];
   const clipCache = new Map();
 
@@ -79,7 +80,8 @@ function compile(source, collectSolid) {
     if (element.hasAttribute('clip-path')) {
       const definition = reference(element.getAttribute('clip-path'), definitions);
       const [path, ...extra] = children(definition);
-      if (definition.localName !== 'clipPath' || path?.localName !== 'path' || extra.length) {
+      const units = definition.getAttribute('clipPathUnits') || 'userSpaceOnUse';
+      if (definition.localName !== 'clipPath' || units !== 'userSpaceOnUse' || path?.localName !== 'path' || extra.length) {
         throw Error('Expected a one-path clipPath');
       }
       const key = `${definition.getAttribute('id')}/${matrix}`;
@@ -88,7 +90,7 @@ function compile(source, collectSolid) {
         clipCache.set(key, fillPolygon(shapeContours(path, shapeTolerance(clipMatrix)), clipMatrix,
           path.getAttribute('clip-rule') || 'nonzero'));
       }
-      clip = intersect(parentClip, clipCache.get(key));
+      clip = parentClip ? intersect(parentClip, clipCache.get(key)) : clipCache.get(key);
     }
 
     if (name === 'g' || name === 'svg') {
@@ -107,21 +109,38 @@ function compile(source, collectSolid) {
       if (brush) {
         const rule = style['fill-rule'] || 'nonzero';
         if (rule !== 'evenodd' && rule !== 'nonzero') throw Error(`Unsupported fill rule: ${rule}`);
-        const polygon = intersect(fillPolygon(contours, matrix, rule), clip);
+        const polygon = clipped(fillPolygon(contours, matrix, rule), clip);
         emit(polygon, brush);
       }
     }
     if (stroke !== 'none') {
-      if (style['stroke-linecap'] !== 'round' || style['stroke-linejoin'] !== 'round' || stroke.startsWith('url(')) {
-        throw Error('Expected a solid stroke with round joins and caps');
+      const cap = style['stroke-linecap'] ?? 'butt';
+      if (!['round', 'butt'].includes(cap) || style['stroke-linejoin'] !== 'round') {
+        throw Error('Expected round stroke joins and round or butt caps');
       }
-      const polygon = intersect(strokePolygon(contours, matrix, Number(style['stroke-width'] ?? 1), error), clip);
+      const polygon = clipped(strokePolygon(contours, matrix, Number(style['stroke-width'] ?? 1), error, cap), clip);
       const brush = paint(stroke, opacity, definitions, matrix, contours, [width, height]);
-      emit(polygon, brush);
+      if (brush) emit(polygon, brush);
     }
   }
-  draw(root, identity, {}, viewport);
-  return { width, height, solidPaths, batches: batches.filter(({ indices }) => indices.length) };
+  const result = () => ({ width, height, solidPaths, batches: batches.filter(({ indices }) => indices.length) });
+  if (!partNames) {
+    draw(root, identity, {}, viewport);
+    return [result()];
+  }
+  const parts = children(root).filter((element) => !['defs', 'title', 'desc'].includes(element.localName));
+  if (parts.length !== partNames.length || parts.some((element, i) =>
+    element.localName !== 'g' || element.getAttribute('data-part') !== partNames[i])) {
+    throw Error('SVG part order differs from the rig');
+  }
+  const style = Object.fromEntries(appearance.filter((key) => root.hasAttribute(key))
+    .map((key) => [key, root.getAttribute(key)]));
+  const matrix = readTransform(root.getAttribute('transform') || '');
+  return parts.map((part) => {
+    batches = [];
+    draw(part, matrix, style, viewport);
+    return result();
+  });
 }
 
 // Reserve the all-ones index for WebGL2 primitive restart.
@@ -187,7 +206,7 @@ function encode({ width, height, batches }) {
 await mkdir(outputDir, { recursive: true });
 for (const name of ['background', 'terrain']) {
   try {
-    const layer = compile(await readFile(new URL(`${name}.svg`, assetDir), 'utf8'), name === 'terrain');
+    const [layer] = compile(await readFile(new URL(`${name}.svg`, assetDir), 'utf8'), name === 'terrain');
     if (name === 'terrain') {
       const solid = compileSolidChunks(layer.solidPaths, layer.width, layer.height);
       await writeFile(new URL('terrain-solid.json', outputDir), JSON.stringify(solid));
@@ -200,3 +219,12 @@ for (const name of ['background', 'terrain']) {
     throw Error(`Failed to compile House of Cards ${name}.svg`, { cause });
   }
 }
+
+const bearDir = new URL('../src/assets/bear/', import.meta.url);
+const rig = JSON.parse(await readFile(new URL('rig.json', bearDir), 'utf8'));
+const parts = compile(await readFile(new URL('bear.svg', bearDir), 'utf8'), false, rig.draw_order, 0.18);
+const meshes = parts.map(encode);
+const lengths = Buffer.alloc(meshes.length * 4);
+meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
+await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshes]));
+console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);

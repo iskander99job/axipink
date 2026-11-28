@@ -23,10 +23,10 @@ export function fillPolygon(contours, matrix, rule) {
   return boolean(paths, ClipType.ctUnion, rule === 'evenodd' ? PolyFillType.pftEvenOdd : nonzero);
 }
 
-export function strokePolygon(contours, matrix, width, tolerance) {
+export function strokePolygon(contours, matrix, width, tolerance, cap = 'round') {
   const offset = new ClipperOffset(2, tolerance * precision);
   for (const { points, closed } of contours) {
-    offset.AddPath(points.map(toInt), JoinType.jtRound, closed ? EndType.etClosedLine : EndType.etOpenRound);
+    offset.AddPath(points.map(toInt), JoinType.jtRound, closed ? EndType.etClosedLine : cap === 'butt' ? EndType.etOpenButt : EndType.etOpenRound);
   }
   const paths = [];
   offset.Execute(paths, width * precision / 2);

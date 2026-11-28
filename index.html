@@ -30,6 +30,12 @@
         <label><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
         <button id="bodies-clear" disabled>Убрать тела</button>
         <label><input type="checkbox" id="camera-follow" checked disabled> Следить за персонажем</label>
+        <label>Персонажи
+          <select id="character-count" disabled>
+            <option>1</option><option>4</option><option>8</option><option>16</option>
+          </select>
+        </label>
+        <label>Активный <select id="active-character" disabled><option value="0">1</option></select></label>
       </div>
       <p id="status" role="status" hidden></p>
     </details>

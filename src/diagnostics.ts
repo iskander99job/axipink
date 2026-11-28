@@ -1,5 +1,4 @@
-import type { PhysicsStats } from './physics-world';
-import type { CharacterController } from './character-controller';
+import type { PhysicsStats, PhysicsWorld } from './physics-world';
 
 const durationMs = 30_000;
 
@@ -55,7 +54,7 @@ export class Diagnostics {
     private readonly getSettings: () => Settings,
     private readonly animate: (progress: number) => void,
     private readonly getPhysics: () => PhysicsStats | undefined,
-    private readonly getCharacter: () => ReturnType<CharacterController['stats']> | undefined,
+    private readonly getCharacter: () => ReturnType<PhysicsWorld['characterStats']> | undefined,
   ) {
     this.antialias.disabled = false;
     this.run.disabled = false;
@@ -149,10 +148,12 @@ export class Diagnostics {
       this.character.hidden = false;
       this.character.textContent = [
         `Grounded ${character.grounded ? 'да' : 'нет'}`,
-        character.state,
+        `Персонаж ${character.active + 1}/${character.count}`,
+        `${character.animation} · ${character.state}`,
         `v (${character.vx.toFixed(0)}, ${character.vy.toFixed(0)}) ед/с`,
         `Наклон ${character.angle === undefined ? '—' : `${character.angle.toFixed(1)}°`}`,
         `x ${character.x.toFixed(1)} · y ${character.y.toFixed(1)}`,
+        `Модели: ${character.vertices.toLocaleString('ru')} вершин · ${character.triangles.toLocaleString('ru')} треугольников`,
       ].join(' · ');
     }
     this.interval = [];

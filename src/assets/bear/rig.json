@@ -1,0 +1,500 @@
+{
+  "schema_version": 1,
+  "viewBox": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "coordinate_system": {
+    "units": "SVG user units",
+    "origin": "top-left",
+    "x_positive": "right",
+    "y_positive": "down",
+    "rotation_positive": "clockwise",
+    "forward": "left"
+  },
+  "draw_order": [
+    "arm_far",
+    "foot_far",
+    "body",
+    "arm_near",
+    "foot_near"
+  ],
+  "source_transform": {
+    "translate": [
+      18.094763,
+      10.613466
+    ],
+    "scale": 0.59850374,
+    "svg": "translate(18.094763 10.613466) scale(0.59850374)"
+  },
+  "parts": {
+    "foot_far": {
+      "svg_id": "foot_far",
+      "data_part": "foot_far",
+      "file": "foot_far.svg",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation_deg": 0,
+      "pivot": {
+        "x": 149.1671,
+        "y": 456.4988
+      },
+      "rotation_test_deg": [
+        -30,
+        30
+      ],
+      "transform_template": "translate(dx dy) rotate(angle pivotX pivotY)"
+    },
+    "body": {
+      "svg_id": "body",
+      "data_part": "body",
+      "file": "body.svg",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation_deg": 0
+    },
+    "foot_near": {
+      "svg_id": "foot_near",
+      "data_part": "foot_near",
+      "file": "foot_near.svg",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation_deg": 0,
+      "pivot": {
+        "x": 305.9751,
+        "y": 436.7481
+      },
+      "rotation_test_deg": [
+        -30,
+        30
+      ],
+      "transform_template": "translate(dx dy) rotate(angle pivotX pivotY)"
+    },
+    "arm_near": {
+      "svg_id": "arm_near",
+      "data_part": "arm_near",
+      "file": "arm_near.svg",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation_deg": 0,
+      "pivot": {
+        "x": 332.9077,
+        "y": 350.5636
+      },
+      "pivotX": 332.9077,
+      "pivotY": 350.5636,
+      "grip": {
+        "x": 273.0574,
+        "y": 395.4514
+      },
+      "gripX": 273.0574,
+      "gripY": 395.4514,
+      "transform_template": "translate(dx dy) rotate(angle pivotX pivotY)"
+    },
+    "arm_far": {
+      "svg_id": "arm_far",
+      "data_part": "arm_far",
+      "file": "arm_far.svg",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation_deg": 0,
+      "pivot": {
+        "x": 64.7781,
+        "y": 342.1845
+      },
+      "pivotX": 64.7781,
+      "pivotY": 342.1845,
+      "grip": {
+        "x": 43.2319,
+        "y": 369.7157
+      },
+      "gripX": 43.2319,
+      "gripY": 369.7157,
+      "transform_template": "translate(dx dy) rotate(angle pivotX pivotY)"
+    }
+  },
+  "placement": "Each standalone SVG uses the full 512x512 viewport and original placement. Overlay at (0,0) in draw_order. Do not apply source_transform a second time.",
+  "viewport_note": "Root overflow is visible for inline SVG. A fixed-size raster viewport still clips outside its bounds. The tested combinations are listed; arbitrary independent maxima are not guaranteed safe.",
+  "neutral_validation": {
+    "renderer": "Chromium native SVG DOM",
+    "silhouette_iou": 0.9999523877541303,
+    "mean_premultiplied_rgb_error_0_255": 0.045903339672297046,
+    "pixels_differing_by_more_than_10": 260
+  },
+  "test_poses": [
+    {
+      "pose": "01  Neutral",
+      "transform": {},
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "02  Near forward",
+      "transform": {
+        "foot_near": {
+          "dx": -16,
+          "dy": -3,
+          "rotation_deg": -8
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 3837
+      }
+    },
+    {
+      "pose": "03  Far forward",
+      "transform": {
+        "foot_far": {
+          "dx": -13,
+          "dy": -3,
+          "rotation_deg": -8
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2001,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "04  Near lifted",
+      "transform": {
+        "foot_near": {
+          "dx": -5,
+          "dy": -13,
+          "rotation_deg": 14
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 4594
+      }
+    },
+    {
+      "pose": "05  Far lifted",
+      "transform": {
+        "foot_far": {
+          "dx": -5,
+          "dy": -11,
+          "rotation_deg": 12
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2659,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "06  Near -30 deg",
+      "transform": {
+        "foot_near": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": -30
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 3728
+      }
+    },
+    {
+      "pose": "07  Near +30 deg",
+      "transform": {
+        "foot_near": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": 30
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 3662
+      }
+    },
+    {
+      "pose": "08  Far -30 deg",
+      "transform": {
+        "foot_far": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": -30
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2340,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "09  Far +30 deg",
+      "transform": {
+        "foot_far": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": 30
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 1950,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "10  Near offset",
+      "transform": {
+        "foot_near": {
+          "dx": 12,
+          "dy": 5,
+          "rotation_deg": 0
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2064,
+        "foot_near": 2713
+      }
+    },
+    {
+      "pose": "11  Far offset",
+      "transform": {
+        "foot_far": {
+          "dx": 12,
+          "dy": 5,
+          "rotation_deg": 0
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 1959,
+        "foot_near": 3364
+      }
+    },
+    {
+      "pose": "12  Both feet",
+      "transform": {
+        "foot_far": {
+          "dx": -10,
+          "dy": -5,
+          "rotation_deg": -20
+        },
+        "foot_near": {
+          "dx": 10,
+          "dy": -6,
+          "rotation_deg": 20
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "overlap_pixels_with_body": {
+        "foot_far": 2328,
+        "foot_near": 4016
+      }
+    }
+  ],
+  "arms_note": "Arm pivot and grip coordinates are in the same 512 x 512 user space as foot pivots. Grip is a proposed weapon contact point, not a validated weapon attachment. Body and arm geometry are local reconstructions of the formerly occluded regions. Neutral arm transforms are identity. The six tests are static poses, not animation. Existing foot validation and test_poses refer to the prior approved three-part version.",
+  "arms_neutral_validation": {
+    "renderer": "Chromium native SVG DOM",
+    "silhouette_iou": 0.9999821448764723,
+    "mean_premultiplied_rgb_error_0_255": 0.08713574137876641,
+    "pixels_differing_by_more_than_10": 849,
+    "source_sha256": "23ca0670c6c1aeeef494c3aaabc4623ba9689485dd96b8c7aa6739944dbe1e77"
+  },
+  "arms_test_poses": [
+    {
+      "pose": "01  Neutral",
+      "transform": {},
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8354,
+        "arm_far": 1850
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 273.057,
+          "y": 395.451
+        },
+        "arm_far": {
+          "x": 43.232,
+          "y": 369.716
+        }
+      }
+    },
+    {
+      "pose": "02  Near arm +30\u00b0",
+      "transform": {
+        "arm_near": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": 30
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8355,
+        "arm_far": 1850
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 258.632,
+          "y": 359.512
+        },
+        "arm_far": {
+          "x": 43.232,
+          "y": 369.716
+        }
+      }
+    },
+    {
+      "pose": "03  Near arm +60\u00b0",
+      "transform": {
+        "arm_near": {
+          "dx": 0,
+          "dy": 0,
+          "rotation_deg": 60
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8364,
+        "arm_far": 1850
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 264.109,
+          "y": 321.176
+        },
+        "arm_far": {
+          "x": 43.232,
+          "y": 369.716
+        }
+      }
+    },
+    {
+      "pose": "04  Near arm forward",
+      "transform": {
+        "arm_near": {
+          "dx": -48,
+          "dy": -8,
+          "rotation_deg": 15
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8360,
+        "arm_far": 1850
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 215.479,
+          "y": 370.431
+        },
+        "arm_far": {
+          "x": 43.232,
+          "y": 369.716
+        }
+      }
+    },
+    {
+      "pose": "05  Far arm revealed",
+      "transform": {
+        "arm_far": {
+          "dx": -12,
+          "dy": -5,
+          "rotation_deg": 12
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8354,
+        "arm_far": 924
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 273.057,
+          "y": 395.451
+        },
+        "arm_far": {
+          "x": 25.979,
+          "y": 359.634
+        }
+      }
+    },
+    {
+      "pose": "06  Two-hand hold (no weapon)",
+      "transform": {
+        "arm_far": {
+          "dx": -4,
+          "dy": -15,
+          "rotation_deg": 25
+        },
+        "arm_near": {
+          "dx": -72,
+          "dy": 12,
+          "rotation_deg": 48
+        }
+      },
+      "pixels_outside_viewbox": 0,
+      "connected_components_over_8px": 1,
+      "internal_holes_over_8px": 0,
+      "overlap_pixels_with_body": {
+        "arm_near": 8359,
+        "arm_far": 1650
+      },
+      "grip_positions": {
+        "arm_near": {
+          "x": 187.502,
+          "y": 348.122
+        },
+        "arm_far": {
+          "x": 29.615,
+          "y": 343.03
+        }
+      }
+    }
+  ]
+}

@@ -73,15 +73,20 @@ function radialShader(uniforms: Float32Array) {
 export async function loadVectorLayer(url: string, label: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
-  const data = await response.arrayBuffer();
+  const mesh = decodeVectorLayer(await response.arrayBuffer());
+  return { layer: mesh.instantiate(label), width: mesh.width, height: mesh.height,
+    vertices: mesh.vertices, triangles: mesh.triangles };
+}
+
+export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0) {
   const view = new DataView(data);
-  const width = view.getUint32(0, true);
-  const height = view.getUint32(4, true);
-  const batchCount = view.getUint32(8, true);
-  const layer = new Container({ label, eventMode: 'none' });
+  const width = view.getUint32(byteOffset, true);
+  const height = view.getUint32(byteOffset + 4, true);
+  const batchCount = view.getUint32(byteOffset + 8, true);
+  const batches: { geometry: Geometry; shader: Shader }[] = [];
   const colorShader = Shader.from({ gl: { vertex: colorVertex, fragment: colorFragment, name: 'svg-color' } });
 
-  let offset = 12;
+  let offset = byteOffset + 12;
   let vertices = 0;
   let triangles = 0;
   for (let i = 0; i < batchCount; i++) {
@@ -111,11 +116,25 @@ export async function loadVectorLayer(url: string, label: string) {
       },
       indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
     });
-    layer.addChild(new Mesh({ geometry, shader, eventMode: 'none' }));
+    batches.push({ geometry, shader });
     vertices += vertexCount;
     triangles += indexCount / 3;
   }
-  return { layer, width, height, vertices, triangles };
+  return {
+    width, height, vertices, triangles,
+    instantiate(label: string) {
+      const layer = new Container({ label, eventMode: 'none' });
+      for (const batch of batches) layer.addChild(new Mesh({ ...batch, eventMode: 'none' }));
+      return layer;
+    },
+    dispose() {
+      for (const { geometry, shader } of batches) {
+        geometry.destroy(true);
+        if (shader !== colorShader) shader.destroy();
+      }
+      colorShader.destroy();
+    },
+  };
 }
 
 const stencilVertex = `

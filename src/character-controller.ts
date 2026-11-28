@@ -1,4 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
+import { CharacterAnimator } from './character-animator';
+import type { CharacterArt } from './character-renderer';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
@@ -21,7 +23,7 @@ function approach(value: number, target: number, amount: number) {
 
 export class CharacterController {
   readonly view = new Container({ label: 'character', eventMode: 'none', visible: false });
-  private readonly art = new Graphics();
+  private readonly animator: CharacterAnimator;
   private readonly outline = new Graphics();
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
@@ -29,8 +31,8 @@ export class CharacterController {
   private readonly probe: Rapier.Ball;
   private readonly collision: Rapier.CharacterCollision;
   private readonly movement = { x: 0, y: 0 };
-  private previous = { x: 0, y: 0, roll: 0 };
-  private current = { x: 0, y: 0, roll: 0 };
+  private previous = { x: 0, y: 0 };
+  private current = { x: 0, y: 0 };
   private vx = 0;
   private vy = 0;
   private motionX = 0;
@@ -50,6 +52,9 @@ export class CharacterController {
     private readonly width: number,
     private readonly mapHeight: number,
     private readonly overlapsSolid: (x: number, y: number, radius: number) => boolean,
+    art: CharacterArt,
+    private readonly index: number,
+    private readonly occupiedSpawn: (x: number, y: number) => boolean,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -63,13 +68,12 @@ export class CharacterController {
     this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
     this.collision = new api.CharacterCollision();
 
-    this.art.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
-      .fill(0xffcd65).stroke({ color: 0x513825, width: 1 });
-    this.art.circle(config.radius * 0.42, -config.halfSegment, 1.65).fill(0x513825);
+    const renderer = art.instantiate();
+    this.animator = new CharacterAnimator(renderer, index);
     this.outline.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
       .stroke({ color: 0x9df6ff, width: 1.2 });
     this.outline.visible = false;
-    this.view.addChild(this.art, this.outline);
+    this.view.addChild(renderer.view, this.outline);
   }
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
@@ -135,14 +139,7 @@ export class CharacterController {
       this.vy = 0;
       this.airborne = undefined;
     }
-    if (this.airborne === 'backflip') {
-      this.flipTime += dt;
-      this.current.roll = this.flipDirection * Math.PI * 2 * Math.min(this.flipTime / config.backflipDuration, 1);
-    } else if (this.current.roll !== 0) {
-      // Land upright without interpolating through a second rotation.
-      this.previous.roll = 0;
-      this.current.roll = 0;
-    }
+    if (this.airborne === 'backflip') this.flipTime += dt;
   }
 
   terrainChanged(restored: boolean) {
@@ -162,6 +159,7 @@ export class CharacterController {
 
   private respawn() {
     const preferred = config.spawnColumns.map((column) => this.width * column);
+    if (this.index > 0) preferred.unshift(this.width * (0.16 + (this.index * 7 % 17) / 17 * 0.64));
     let spawn = this.findSpawn(preferred);
     if (!spawn) {
       const columns = Math.ceil(this.width / config.spawnScanStride);
@@ -172,7 +170,7 @@ export class CharacterController {
     const position = { x: x / scale, y: y / scale };
     this.body.setTranslation(position, true);
     this.body.setNextKinematicTranslation(position);
-    this.current = { x, y, roll: 0 };
+    this.current = { x, y };
     this.resetInterpolation();
     this.vx = this.vy = this.motionX = this.motionY = 0;
     this.grounded = false;
@@ -190,17 +188,26 @@ export class CharacterController {
         this.api.QueryFilterFlags.ONLY_FIXED, undefined, this.collider);
       if (!hit || -hit.normal.y < minGroundNormal) continue;
       const y = hit.timeOfImpact * scale - config.respawnMargin - height - config.spawnClearance;
-      if (!this.overlapsSolid(x, y, height)) return { x, y };
+      if (!this.overlapsSolid(x, y, height) && !this.occupiedSpawn(x, y)) return { x, y };
     }
   }
 
-  render(alpha: number) {
+  render(alpha: number, delta: number, step: number, active: boolean) {
     this.view.position.set(
       this.previous.x + (this.current.x - this.previous.x) * alpha,
       this.previous.y + (this.current.y - this.previous.y) * alpha,
     );
-    this.art.scale.x = this.direction;
-    this.art.rotation = this.previous.roll + (this.current.roll - this.previous.roll) * alpha;
+    if (!this.view.visible) return;
+    this.animator.update(delta, {
+      grounded: this.grounded,
+      facing: this.direction,
+      speed: active ? Math.abs(this.motionX) : 0,
+      rising: this.vy < 0,
+      flipProgress: this.airborne === 'backflip'
+        ? Math.min(1, Math.max(0, this.flipTime - (1 - alpha) * step) / config.backflipDuration)
+        : undefined,
+      flipDirection: this.flipDirection,
+    });
   }
 
   resetInterpolation() { Object.assign(this.previous, this.current); }
@@ -213,7 +220,7 @@ export class CharacterController {
   stats() {
     const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
       : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
-    return { grounded: this.grounded, state, angle: this.surfaceAngle, x: this.current.x, y: this.current.y,
+    return { grounded: this.grounded, state, animation: this.animator.animation, angle: this.surfaceAngle, x: this.current.x, y: this.current.y,
       vx: this.motionX, vy: this.motionY };
   }
 

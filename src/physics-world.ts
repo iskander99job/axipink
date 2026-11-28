@@ -6,12 +6,18 @@ import type { Segment } from './terrain-boundary';
 import { polygonScale } from './terrain-polygons';
 
 import { CharacterController } from './character-controller';
+import { loadCharacterArt } from './character-renderer';
+import type { CharacterArt } from './character-renderer';
 import type { CharacterCommand } from './character-controller';
 import { unitsPerMeter } from './physics-units';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
 const timestep = 1 / 60;
 const maxSubsteps = 4;
 const bodyLimit = 64;
+export const characterCounts = [1, 4, 8, 16] as const;
+export type CharacterCount = typeof characterCounts[number];
+const idleCommand: CharacterCommand = { direction: 0 };
+const noInput = () => idleCommand;
 const friction = 0.7;
 
 export type TestShape = 'circle' | 'box' | 'capsule';
@@ -69,7 +75,10 @@ function drawShape(graphics: Graphics, kind: TestShape) {
 }
 
 export class PhysicsWorld {
-  readonly character: CharacterController;
+  private readonly characters: CharacterController[] = [];
+  private activeIndex = 0;
+
+  get character() { return this.characters[this.activeIndex]; }
   private readonly world: Rapier.World;
   private readonly layer = new Container({ label: 'physics', eventMode: 'none' });
   private readonly outlines = new Graphics({ label: 'terrain-collider-overlay' });
@@ -88,7 +97,13 @@ export class PhysicsWorld {
   static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number) {
     const api = await import('@dimforge/rapier2d-compat');
     await api.init();
-    return new PhysicsWorld(api, scene, terrain, width, height);
+    const art = await loadCharacterArt();
+    try {
+      return new PhysicsWorld(api, scene, terrain, width, height, art);
+    } catch (error) {
+      art.dispose();
+      throw error;
+    }
   }
 
   private constructor(
@@ -97,6 +112,7 @@ export class PhysicsWorld {
     private readonly terrain: DestructibleTerrain,
     private readonly width: number,
     private readonly height: number,
+    private readonly art: CharacterArt,
   ) {
     this.world = new api.World({ x: 0, y: 9.81 });
     this.world.timestep = timestep;
@@ -105,8 +121,7 @@ export class PhysicsWorld {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
       this.terrainMs = performance.now() - start;
-      this.character = new CharacterController(api, this.world, width, height, (x, y, radius) =>
-        this.overlapsSolid(x, y, radius));
+      this.setCharacterCount(1);
     } catch (error) {
       this.world.free();
       this.layer.destroy({ children: true });
@@ -114,9 +129,33 @@ export class PhysicsWorld {
       throw error;
     }
     this.outlines.visible = false;
-    this.layer.addChild(this.outlines, this.character.view);
+    this.layer.addChildAt(this.outlines, 0);
     scene.addChild(this.layer);
     this.unsubscribe = terrain.onChange((change) => this.updateTerrain(change));
+  }
+
+  setCharacterCount(count: CharacterCount) {
+    if (this.activeIndex >= count) this.activeIndex = 0;
+    while (this.characters.length > count) this.characters.pop()!.dispose();
+    while (this.characters.length < count) {
+      const index = this.characters.length;
+      const character = new CharacterController(this.api, this.world, this.width, this.height,
+        (x, y, radius) => this.overlapsSolid(x, y, radius), this.art, index, (x, y) =>
+          this.characters.some((other, i) => i !== index && other.blocksSpawn(x, y, 10)));
+      character.setDebug(this.debug);
+      this.characters.push(character);
+      this.layer.addChild(character.view);
+    }
+  }
+
+  selectCharacter(index: number) {
+    if (Number.isInteger(index) && index >= 0 && index < this.characters.length) this.activeIndex = index;
+  }
+
+  characterStats() {
+    const count = this.characters.length;
+    return { count, active: this.activeIndex, vertices: this.art.vertices * count,
+      triangles: this.art.triangles * count, ...this.character.stats() };
   }
 
   private updateBoundary(chunk: SolidChunk) {
@@ -169,7 +208,7 @@ export class PhysicsWorld {
     }
     for (const chunk of affected) this.updateBoundary(chunk);
     this.terrainMs = performance.now() - start;
-    this.character.terrainChanged(change.restored);
+    for (const character of this.characters) character.terrainChanged(change.restored);
 
     const size = this.terrain.chunkSize;
     for (const body of this.bodies) {
@@ -211,7 +250,7 @@ export class PhysicsWorld {
     if (x < 0 || x > this.width || y < 0 || y > this.height) return 'Выберите точку внутри карты.';
     if (this.bodies.size >= bodyLimit) return `Достигнут лимит тестовых тел (${bodyLimit}).`;
     const { halfWidth, halfHeight, radius, clearance } = shapes[kind];
-    if (this.character.blocksSpawn(x, y, clearance)) return 'В этой точке находится персонаж.';
+    if (this.characters.some((character) => character.blocksSpawn(x, y, clearance))) return 'В этой точке находится персонаж.';
     if (this.overlapsSolid(x, y, clearance)) return 'Выберите свободное место над грунтом или в вырезе.';
     const collider = kind === 'circle' ? this.api.ColliderDesc.ball(radius / unitsPerMeter)
       : kind === 'box' ? this.api.ColliderDesc.cuboid(halfWidth / unitsPerMeter, halfHeight / unitsPerMeter)
@@ -249,9 +288,11 @@ export class PhysicsWorld {
     let steps = 0, elapsed = 0;
     while (steps < maxSubsteps && this.accumulator >= timestep) {
       const start = performance.now();
-      this.character.beforeStep(timestep, readInput);
+      for (const character of this.characters) {
+        character.beforeStep(timestep, character === this.character ? readInput : noInput);
+      }
       this.world.step();
-      this.character.afterStep(timestep);
+      for (const character of this.characters) character.afterStep(timestep);
       elapsed += performance.now() - start;
       this.accumulator -= timestep;
       steps++;
@@ -270,7 +311,9 @@ export class PhysicsWorld {
     }
     if (steps) this.stepMs = elapsed / steps;
     const alpha = this.accumulator / timestep;
-    this.character.render(alpha);
+    for (const character of this.characters) {
+      character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
+    }
     for (const { previous, current, visual } of this.bodies) {
       visual.position.set(
         (previous.x + (current.x - previous.x) * alpha) * unitsPerMeter,
@@ -284,7 +327,7 @@ export class PhysicsWorld {
   resetClock() {
     this.lastFrame = undefined;
     this.accumulator = 0;
-    this.character.resetInterpolation();
+    for (const character of this.characters) character.resetInterpolation();
     for (const body of this.bodies) Object.assign(body.previous, body.current);
   }
 
@@ -300,7 +343,7 @@ export class PhysicsWorld {
 
   setDebug(enabled: boolean) {
     this.debug = enabled;
-    this.character.setDebug(enabled);
+    for (const character of this.characters) character.setDebug(enabled);
     this.outlines.visible = enabled;
     if (enabled) this.drawOutlines();
     else this.outlines.clear();
@@ -321,14 +364,16 @@ export class PhysicsWorld {
     let sleeping = 0;
     for (const { rigid } of this.bodies) if (rigid.isSleeping()) sleeping++;
     return { stepMs: this.stepMs, bodies: this.world.bodies.len(), colliders: this.world.colliders.len(),
-      active: this.bodies.size - sleeping + 1, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
+      active: this.bodies.size - sleeping + this.characters.length, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
       differenceMs: this.differenceMs, triangulationMs: this.triangulationMs };
   }
 
   dispose() {
     this.unsubscribe();
     this.clearBodies();
-    this.character.dispose();
+    for (const character of this.characters) character.dispose();
+    this.characters.length = 0;
+    this.art.dispose();
     this.layer.destroy({ children: true });
     this.world.free();
     this.boundaries.clear();

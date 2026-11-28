@@ -4,7 +4,7 @@ import { Diagnostics } from './diagnostics';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
-import { PhysicsWorld } from './physics-world';
+import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import './style.css';
 
@@ -13,6 +13,8 @@ async function main() {
   const panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
   panel.open = matchMedia('(min-width: 850px) and (pointer: fine)').matches;
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
+  const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
+  const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
   const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
   let renderer = await createRenderer(false);
   viewport.append(renderer.canvas);
@@ -32,7 +34,7 @@ async function main() {
     viewportHeight: height,
     antialias: antialiasEnabled(),
     ...meshStats,
-  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.character.stats());
+  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats());
 
   function resize() {
     const nextWidth = viewport.clientWidth;
@@ -59,6 +61,33 @@ async function main() {
   let controlsReady = false;
   const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady);
   const controls = terrainControls(world, inputLocked, (message) => diagnostics.showStatus(message));
+
+  function syncRoster(simulation: PhysicsWorld) {
+    const { count, active } = simulation.characterStats();
+    roster.value = String(count);
+    activeCharacter.replaceChildren(...Array.from({ length: count }, (_, index) =>
+      new Option(String(index + 1), String(index), false, index === active)));
+    roster.disabled = false;
+    activeCharacter.disabled = count < 2;
+  }
+
+  roster.onchange = () => {
+    if (!physics) return;
+    const count = characterCounts.find((value) => value === Number(roster.value));
+    if (!inputLocked() && count !== undefined) {
+      characterInput.clear();
+      physics.setCharacterCount(count);
+    }
+    syncRoster(physics);
+  };
+  activeCharacter.onchange = () => {
+    if (!physics) return;
+    if (!inputLocked()) {
+      characterInput.clear();
+      physics.selectCharacter(Number(activeCharacter.value));
+    }
+    activeCharacter.value = String(physics.characterStats().active);
+  };
   function bindCanvas(canvas: HTMLCanvasElement) {
     bindCameraInput(canvas, camera, inputLocked, () => { follow.checked = false; });
     controls.bind(canvas);
@@ -74,6 +103,7 @@ async function main() {
         else {
           physics = simulation;
           controls.setPhysics(physics);
+          syncRoster(physics);
           controlsReady = true;
           characterInput.enable();
           follow.disabled = false;
