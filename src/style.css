@@ -5,16 +5,39 @@
   color: #eef4fc;
 }
 
-body { margin: 0; }
-#viewport { position: fixed; inset: 0; overflow: hidden; }
+body { margin: 0; overflow: hidden; }
+#game-shell {
+  --game-width: 100vw;
+  --game-height: 100dvh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--game-width);
+  height: var(--game-height);
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+#game-shell[data-rotated="true"] {
+  --safe-top: env(safe-area-inset-right, 0px);
+  --safe-right: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: env(safe-area-inset-left, 0px);
+  --safe-left: env(safe-area-inset-top, 0px);
+}
+
+#viewport { position: absolute; inset: 0; overflow: hidden; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
 
 .panel {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
+  position: absolute;
+  top: max(8px, var(--safe-top));
+  left: max(8px, var(--safe-left));
+  right: max(8px, var(--safe-right));
   width: fit-content;
   padding: 10px;
   border: 1px solid #49607a;
@@ -22,8 +45,8 @@ canvas:active { cursor: grabbing; }
   background: #141e2df2;
   font-size: 13px;
   box-sizing: border-box;
-  max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
-  max-height: calc(100dvh - 75px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-width: calc(100% - 16px - var(--safe-left) - var(--safe-right));
+  max-height: calc(var(--game-height) - 75px - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
 }
 
@@ -34,14 +57,14 @@ button, select { font: inherit; min-height: 36px; }
 
 .panel summary { cursor: pointer; font-weight: 600; }
 .panel[open] summary { margin-bottom: 8px; }
-#effects-metrics, #character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+#platform-metrics, #effects-metrics, #character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 
 #character-controls {
   display: none;
-  position: fixed;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
+  position: absolute;
+  bottom: max(8px, var(--safe-bottom));
+  left: max(8px, var(--safe-left));
+  right: max(8px, var(--safe-right));
   justify-content: space-between;
   gap: 8px;
   pointer-events: none;
@@ -69,8 +92,8 @@ button, select { font: inherit; min-height: 36px; }
 }
 
 #weapon-controls {
-  position: fixed;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  position: absolute;
+  bottom: max(8px, var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 16px);
@@ -83,34 +106,34 @@ button, select { font: inherit; min-height: 36px; }
   padding: 5px;
 }
 #weapon-controls button { touch-action: none; user-select: none; }
-#weapon-angle { width: clamp(50px, 17vw, 120px); }
-#weapon-power { width: clamp(33px, 13vw, 85px); }
+#weapon-angle { width: clamp(50px, calc(var(--game-width) * 0.17), 120px); }
+#weapon-power { width: clamp(33px, calc(var(--game-width) * 0.13), 85px); }
 @media (any-pointer: coarse) {
-  #weapon-controls { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 53px); }
+  #weapon-controls { bottom: calc(max(8px, var(--safe-bottom)) + 53px); }
   #weapon-controls button, #weapon-controls select { min-height: 36px; }
-  .panel { max-height: calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .panel { max-height: calc(var(--game-height) - 122px - var(--safe-top) - var(--safe-bottom)); }
 }
 
 #mode-control, #battle-hud, #battle-result {
-  position: fixed;
+  position: absolute;
   background: #141e2df2;
   border: 1px solid #49607a;
   border-radius: 8px;
   padding: 5px 8px;
 }
 #mode-control {
-  top: max(8px, env(safe-area-inset-top));
-  right: max(8px, env(safe-area-inset-right));
+  top: max(8px, var(--safe-top));
+  right: max(8px, var(--safe-right));
   z-index: 2;
   font-size: 12px;
 }
-.panel { top: calc(max(8px, env(safe-area-inset-top)) + 47px); }
+.panel { top: calc(max(8px, var(--safe-top)) + 47px); }
 body[data-mode="battle"] .sandbox-only { display: none; }
-body[data-mode="battle"] .panel { top: calc(max(8px, env(safe-area-inset-top)) + 91px); }
+body[data-mode="battle"] .panel { top: calc(max(8px, var(--safe-top)) + 91px); }
 #battle-hud:not([hidden]) {
-  top: max(8px, env(safe-area-inset-top));
-  left: max(8px, env(safe-area-inset-left));
-  max-width: calc(100vw - 155px);
+  top: max(8px, var(--safe-top));
+  left: max(8px, var(--safe-left));
+  max-width: calc(var(--game-width) - 155px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -120,7 +143,7 @@ body[data-mode="battle"] .panel { top: calc(max(8px, env(safe-area-inset-top)) +
 #battle-players { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 #turn-timer { font-weight: 700; font-variant-numeric: tabular-nums; }
 #end-turn { min-height: 27px; }
-#battle-overhead { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#battle-overhead { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fighter-label, .battle-damage {
   position: absolute;
   top: 0;
@@ -147,4 +170,9 @@ body[data-mode="battle"] .panel { top: calc(max(8px, env(safe-area-inset-top)) +
   padding: 14px;
 }
 
-#sound-volume { width: min(85px, 19vw); vertical-align: middle; }
+#sound-volume { width: min(85px, calc(var(--game-width) * 0.19)); vertical-align: middle; }
+
+#weapon-angle, #sound-volume { touch-action: none; }
+#game-shell[data-mobile="true"] #character-controls { display: flex; }
+#game-shell[data-mobile="true"] #weapon-controls { bottom: calc(max(8px, var(--safe-bottom)) + 53px); }
+#game-shell[data-mobile="true"] .panel { max-height: calc(var(--game-height) - 122px - var(--safe-top) - var(--safe-bottom)); }

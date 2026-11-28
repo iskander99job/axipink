@@ -12,10 +12,15 @@ import { createMap, createRenderer } from './renderer';
 import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import { bindWeaponInput } from './weapon-input';
+import { OrientationManager } from './platform/orientation-manager';
+import { bindViewportRange } from './viewport-range';
 import './style.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
+  const shell = document.querySelector<HTMLElement>('#game-shell')!;
+  let layoutChanged = () => {};
+  const orientation = new OrientationManager(shell, () => layoutChanged());
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
   mode.value = 'sandbox';
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
@@ -74,8 +79,8 @@ async function main() {
   diagnostics.antialias.checked = antialiasEnabled();
 
   function resize() {
-    const nextWidth = viewport.clientWidth;
-    const nextHeight = viewport.clientHeight;
+    const nextWidth = orientation.width;
+    const nextHeight = orientation.height;
     const nextDpr = Number(diagnostics.dpr.value);
     if (!nextWidth || !nextHeight) return;
     if (nextWidth === width && nextHeight === height && nextDpr === dpr) return;
@@ -91,7 +96,6 @@ async function main() {
     diagnostics.reset('Стресс-тест прерван из-за изменения размера экрана.');
   }
 
-  new ResizeObserver(resize).observe(viewport);
   diagnostics.dpr.onchange = resize;
   resize();
   const inputLocked = () => diagnostics.running || changingRenderer;
@@ -99,7 +103,7 @@ async function main() {
   const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady || battleLocked());
   const battleLocked = () => !!battle && !battle.canControl;
   const weaponInput = bindWeaponInput(() => inputLocked() || battleLocked());
-  const controls = terrainControls(world, () => inputLocked() || !!battle, (message) => diagnostics.showStatus(message));
+  const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => diagnostics.showStatus(message));
 
   function syncRoster(simulation: PhysicsWorld) {
     const { count, active } = simulation.characterStats();
@@ -129,6 +133,24 @@ async function main() {
     }
     activeCharacter.value = String(physics.characterStats().active);
   };
+  const rangeResets = ['#weapon-angle', '#sound-volume'].map((selector) =>
+    bindViewportRange(document.querySelector<HTMLInputElement>(selector)!, orientation, presentationInput.signal));
+  let cameraInput: ReturnType<typeof bindCameraInput> | undefined;
+  let mapInput: ReturnType<typeof controls.bind> | undefined;
+  function resetGestures() {
+    cameraInput?.reset();
+    mapInput?.reset();
+    characterInput.clear();
+    weaponInput.cancel();
+    for (const reset of rangeResets) reset();
+  }
+
+  layoutChanged = () => {
+    if (disposed) return;
+    resetGestures();
+    resize();
+  };
+
   function changeMode(duel: boolean) {
     if (!physics) return;
     diagnostics.setSandbox(!duel);
@@ -150,16 +172,20 @@ async function main() {
     }
     controls.resetTools();
     weaponInput.reset();
+    orientation.bridge.setBattleActive(duel);
   }
 
   mode.onchange = () => changeMode(mode.value === 'battle');
   restartBattle.onclick = () => { if (battle && !changingRenderer) changeMode(true); };
 
   function bindCanvas(canvas: HTMLCanvasElement) {
-    bindCameraInput(canvas, camera, inputLocked, () => { follow.checked = false; });
-    controls.bind(canvas);
+    cameraInput?.dispose();
+    mapInput?.dispose();
+    cameraInput = bindCameraInput(canvas, camera, orientation, inputLocked, () => { follow.checked = false; });
+    mapInput = controls.bind(canvas);
   }
   bindCanvas(renderer.canvas);
+  orientation.bridge.ready();
   void DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight)
     .then(async (terrain) => {
       if (disposed) return;
@@ -208,6 +234,7 @@ async function main() {
     effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
+    orientation.bridge.setBattleActive(!!battle && !battle.finished);
     diagnostics.frame(now, getZoom);
     if (shake.x || shake.y) {
       world.updateLocalTransform();
@@ -226,8 +253,7 @@ async function main() {
     lastFrame = undefined;
     audio.setVisible(!document.hidden);
     if (document.hidden) {
-      characterInput.clear();
-      weaponInput.cancel();
+      resetGestures();
       diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
     } else if (!changingRenderer && !disposed) {
       frameId = requestAnimationFrame(render);
@@ -275,6 +301,10 @@ async function main() {
     cancelAnimationFrame(frameId);
     battle?.dispose();
     physics?.dispose();
+    resetGestures();
+    cameraInput?.dispose();
+    mapInput?.dispose();
+    orientation.dispose();
     presentationInput.abort();
     effects.dispose();
     audio.dispose();

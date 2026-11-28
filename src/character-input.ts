@@ -35,7 +35,11 @@ export function bindCharacterInput(locked: () => boolean) {
 
   function clear() {
     keys.clear();
+    const held = [...pointers.keys()];
     pointers.clear();
+    for (const id of held) {
+      for (const button of buttons) if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+    }
     jump = undefined;
     syncButtons();
   }
@@ -69,7 +73,7 @@ export function bindCharacterInput(locked: () => boolean) {
       if (event.code === 'Space' && target.closest('button, summary, input')) return;
     }
     const action = keyAction(event.code);
-    if (!action) return;
+    if (!action || (event.repeat && !keys.has(event.code))) return;
     event.preventDefault();
     keys.add(event.code);
     if (!event.repeat) press(action);

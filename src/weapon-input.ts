@@ -16,7 +16,9 @@ export function bindWeaponInput(locked: () => boolean) {
   for (const [key, config] of choices) select.add(new Option(config.label, key));
 
   function cancel() {
+    const pointer = held;
     held = undefined;
+    if (typeof pointer === 'number' && fire.hasPointerCapture(pointer)) fire.releasePointerCapture(pointer);
     physics?.weapon.cancel();
   }
 
@@ -33,6 +35,7 @@ export function bindWeaponInput(locked: () => boolean) {
     if (!physics.command({ type: 'CHARGE' })) return;
     held = source;
     physics.weapon.hold(physics.character);
+    return true;
   }
 
   function release(source: number | 'key') {
@@ -57,8 +60,7 @@ export function bindWeaponInput(locked: () => boolean) {
   fire.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || locked()) return;
     event.preventDefault();
-    fire.setPointerCapture(event.pointerId);
-    press(event.pointerId);
+    if (press(event.pointerId)) fire.setPointerCapture(event.pointerId);
   }, options);
   fire.addEventListener('pointerup', (event) => release(event.pointerId), options);
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {

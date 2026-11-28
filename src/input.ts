@@ -1,3 +1,4 @@
+import type { OrientationManager } from './platform/orientation-manager';
 import type { Camera, Point } from './camera';
 
 const midpoint = (a: Point, b: Point): Point => ({
@@ -6,18 +7,23 @@ const midpoint = (a: Point, b: Point): Point => ({
 });
 const span = (a: Point, b: Point) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 
-export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locked: () => boolean, onManualMove: () => void) {
+export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, orientation: OrientationManager,
+  locked: () => boolean, onManualMove: () => void) {
   const pointers = new Map<number, Point>();
-  const position = (event: MouseEvent): Point => {
-    const rect = canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  };
+  const abort = new AbortController();
+  const options = { signal: abort.signal };
+  const position = (event: MouseEvent): Point => orientation.screenToViewport(event);
+  function reset() {
+    const ids = [...pointers.keys()];
+    pointers.clear();
+    for (const id of ids) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
 
   canvas.addEventListener('pointerdown', (event) => {
     if (locked() || pointers.size >= 2 || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, position(event));
-  });
+  }, options);
 
   canvas.addEventListener('pointermove', (event) => {
     const previous = pointers.get(event.pointerId);
@@ -37,12 +43,12 @@ export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locke
     } else {
       camera.gesture(previous, next);
     }
-  });
+  }, options);
 
   const remove = (event: PointerEvent) => { pointers.delete(event.pointerId); };
-  canvas.addEventListener('pointerup', remove);
-  canvas.addEventListener('pointercancel', remove);
-  canvas.addEventListener('lostpointercapture', remove);
+  canvas.addEventListener('pointerup', remove, options);
+  canvas.addEventListener('pointercancel', remove, options);
+  canvas.addEventListener('lostpointercapture', remove, options);
 
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
@@ -53,5 +59,7 @@ export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locke
     if (delta === 0) return;
     onManualMove();
     camera.gesture(point, point, Math.exp(-delta * 0.002));
-  }, { passive: false });
+  }, { ...options, passive: false });
+
+  return { reset, dispose() { reset(); abort.abort(); } };
 }
