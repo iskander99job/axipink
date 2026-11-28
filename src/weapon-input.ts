@@ -1,3 +1,4 @@
+import { minAimAngle, maxAimAngle } from './weapon-config';
 import type { PhysicsWorld } from './physics-world';
 
 const aimSpeed = 70; // Degrees per second, as in the reference controls.
@@ -143,7 +144,7 @@ export function bindWeaponInput(locked: () => boolean) {
           lowering ||= direction === -1;
         }
         const degrees = physics.weapon.aim.angle * 180 / Math.PI;
-        const next = Math.max(-70, Math.min(80, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
+        const next = Math.max(minAimAngle, Math.min(maxAimAngle, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
         if (next !== degrees && physics.command({ type: 'AIM', angle: next * Math.PI / 180 })) {
           physics.weapon.aim.setDegrees(next);
         }

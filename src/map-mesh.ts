@@ -12,21 +12,46 @@ const vertexPosition = `
   gl_Position = vec4(position.xy, 0.0, 1.0);
 `;
 
+// Only the character and its held bazooka need opacity animation.
+const opacityVertex = `
+#ifdef VECTOR_OPACITY
+  uniform vec4 uColor;
+  uniform vec4 uWorldColorAlpha;
+  out mediump float vOpacity;
+#endif
+`;
+const opacitySample = `
+#ifdef VECTOR_OPACITY
+    vOpacity = uColor.a * uWorldColorAlpha.a;
+#endif
+`;
+const opacityFragment = `
+#ifdef VECTOR_OPACITY
+  in mediump float vOpacity;
+#else
+  #define vOpacity 1.0
+#endif
+`;
+const withOpacity = (source: string, enabled: boolean) => enabled ? '#define VECTOR_OPACITY\n' + source : source;
+
 const colorVertex = `
   ${vertexHeader}
   in vec4 aColor;
   out mediump vec4 vColor;
+  ${opacityVertex}
   void main() {
     ${vertexPosition}
     vColor = aColor;
+    ${opacitySample}
   }
 `;
 
 const colorFragment = `
   in mediump vec4 vColor;
+  ${opacityFragment}
   out vec4 finalColor;
   void main() {
-    finalColor = vec4(vColor.rgb * vColor.a, vColor.a);
+    finalColor = vec4(vColor.rgb * vColor.a, vColor.a) * vOpacity;
   }
 `;
 
@@ -34,9 +59,11 @@ const radialVertex = `
   ${vertexHeader}
   in vec2 aGradientPosition;
   out mediump vec2 vGradientPosition;
+  ${opacityVertex}
   void main() {
     ${vertexPosition}
     vGradientPosition = aGradientPosition;
+    ${opacitySample}
   }
 `;
 
@@ -46,19 +73,20 @@ const radialFragment = `
   uniform vec4 uMiddleColor;
   uniform vec4 uLastColor;
   uniform vec4 uOffsets;
+  ${opacityFragment}
   out vec4 finalColor;
   void main() {
     float t = length(vGradientPosition);
     vec4 color = t < uOffsets.y
       ? mix(uFirstColor, uMiddleColor, clamp((t - uOffsets.x) / (uOffsets.y - uOffsets.x), 0.0, 1.0))
       : mix(uMiddleColor, uLastColor, clamp((t - uOffsets.y) / (uOffsets.z - uOffsets.y), 0.0, 1.0));
-    finalColor = vec4(color.rgb * color.a, color.a);
+    finalColor = vec4(color.rgb * color.a, color.a) * vOpacity;
   }
 `;
 
-function radialShader(uniforms: Float32Array) {
+function radialShader(uniforms: Float32Array, opacity: boolean) {
   return Shader.from({
-    gl: { vertex: radialVertex, fragment: radialFragment, name: 'svg-radial' },
+    gl: { vertex: withOpacity(radialVertex, opacity), fragment: withOpacity(radialFragment, opacity), name: 'svg-radial' },
     resources: {
       gradientUniforms: {
         uFirstColor: { type: 'vec4<f32>', value: uniforms.subarray(0, 4) },
@@ -78,13 +106,13 @@ export async function loadVectorLayer(url: string, label: string) {
     vertices: mesh.vertices, triangles: mesh.triangles };
 }
 
-export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0) {
+export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = false) {
   const view = new DataView(data);
   const width = view.getUint32(byteOffset, true);
   const height = view.getUint32(byteOffset + 4, true);
   const batchCount = view.getUint32(byteOffset + 8, true);
   const batches: { geometry: Geometry; shader: Shader }[] = [];
-  const colorShader = Shader.from({ gl: { vertex: colorVertex, fragment: colorFragment, name: 'svg-color' } });
+  const colorShader = Shader.from({ gl: { vertex: withOpacity(colorVertex, opacity), fragment: withOpacity(colorFragment, opacity), name: 'svg-color' } });
 
   let offset = byteOffset + 12;
   let vertices = 0;
@@ -94,7 +122,7 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0) {
     const indexCount = view.getUint32(offset + 4, true);
     const radial = view.getUint32(offset + 8, true) === 1;
     offset += 12;
-    const shader = radial ? radialShader(new Float32Array(data, offset, 16)) : colorShader;
+    const shader = radial ? radialShader(new Float32Array(data, offset, 16), opacity) : colorShader;
     if (radial) offset += 64;
     const positions = new Float32Array(data, offset, vertexCount * 2);
     offset += positions.byteLength;

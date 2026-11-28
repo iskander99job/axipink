@@ -12,7 +12,7 @@ export async function loadWeaponArt() {
     if (!response.ok) throw Error(`Ресурс ${name} недоступен: HTTP ${response.status}`);
     return [name, await response.arrayBuffer()] as const;
   })));
-  const meshes = new Map([...assets].map(([name, buffer]) => [name, decodeVectorLayer(buffer)] as const));
+  const meshes = new Map([...assets].map(([name, buffer]) => [name, decodeVectorLayer(buffer, 0, name === weapons.bazooka.held.art)] as const));
   return {
     instantiate(name: string) {
       const mesh = meshes.get(name)!;

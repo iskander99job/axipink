@@ -119,7 +119,7 @@ export class CharacterAnimator {
       dest.angle = mix(a.angle, b.angle, blend);
       dest.sx = mix(a.sx, b.sx, blend); dest.sy = mix(a.sy, b.sy, blend);
     }
-    this.renderer.apply(this.current, input.facing, this.roll);
+    this.renderer.apply(this.current, input.facing, this.roll, delta * 1000);
   }
 
   private sample(delta: number, input: AnimationFrame) {

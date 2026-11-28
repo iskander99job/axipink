@@ -1,3 +1,8 @@
+import bazooka from './assets/weapons/bazooka.config.json';
+
+export const minAimAngle = bazooka.minAimAngle;
+export const maxAimAngle = bazooka.maxAimAngle;
+
 // Distances and speeds use map units, time uses seconds.
 export interface Point { x: number; y: number }
 
@@ -11,7 +16,7 @@ export interface ExplosionConfig {
 
 export interface WeaponConfig {
   label: string;
-  held: { art: string; scale: number; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point };
+  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point };
   projectile: { art: string; width: number; pivot: Point; radius: number; gravityScale: number; restitution: number;
     mode: 'impact' | 'timer'; lifetime: number; orientToVelocity: boolean };
   minSpeed: number;
@@ -23,8 +28,9 @@ export interface WeaponConfig {
 export const weapons: Readonly<Record<string, WeaponConfig>> = {
   bazooka: {
     label: 'Базука',
-    held: { art: 'bazooka', scale: 8, pivot: { x: 20, y: 10 }, mount: { x: 245, y: 315 },
-      nearGrip: { x: 21, y: 7 }, farGrip: { x: 38, y: 7 }, muzzle: { x: 51, y: 0 } },
+    held: { art: bazooka.weaponId, scale: bazooka.scale, pivot: bazooka.pivot, mount: bazooka.offset,
+      nativeDirection: bazooka.nativeFacing === 'right' ? 1 : -1,
+      nearGrip: bazooka.grip_near, farGrip: bazooka.grip_far, muzzle: bazooka.muzzle },
     projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
       restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
     minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
