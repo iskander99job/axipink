@@ -4,7 +4,6 @@ import type { EmitCue } from './presentation-cue';
 import { BattleSession } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
-import { Diagnostics } from './diagnostics';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
@@ -83,28 +82,10 @@ async function main() {
   let physics: PhysicsWorld | undefined;
   let battle: BattleSession | undefined;
   let disposed = false;
-  const diagnostics = new Diagnostics(() => ({
-    dpr,
-    deviceDpr: window.devicePixelRatio,
-    viewportWidth: width,
-    viewportHeight: height,
-    canvasWidth: renderer.canvas.width,
-    canvasHeight: renderer.canvas.height,
-    canvasCssWidth: orientation.canvasWidth,
-    canvasCssHeight: orientation.canvasHeight,
-    resizeCount,
-    orientationMode: orientation.mode,
-    orientationAngle: orientation.angle,
-    antialias: antialiasEnabled(),
-    ...meshStats,
-  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats(), () => effects.stats(), () => orientation.describe());
-
-  diagnostics.antialias.checked = antialiasEnabled();
-
   function resize() {
     const nextWidth = orientation.width;
     const nextHeight = orientation.height;
-    const nextDpr = Number(diagnostics.dpr.value);
+    const nextDpr = 2;
     if (!nextWidth || !nextHeight) return;
     const canvasChanged = resizeCanvas(renderer, nextDpr);
     const modeChanged = currentMode !== orientation.mode;
@@ -121,16 +102,14 @@ async function main() {
       resizeBackground(width, height);
       camera.resize(width, height, initial);
     }
-    diagnostics.reset('Стресс-тест прерван из-за изменения размера экрана.');
   }
 
-  diagnostics.dpr.onchange = resize;
   resize();
-  const inputLocked = () => diagnostics.running || changingRenderer;
+  const inputLocked = () => changingRenderer;
   const gameplayLocked = () => inputLocked() || !physics || (battle ? !battle.canControl : physics.weapon.projectiles.count > 0);
   const characterInput = bindCharacterInput(gameplayLocked);
   const weaponInput = bindWeaponInput(gameplayLocked);
-  const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => diagnostics.showStatus(message));
+  const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => console.warn(message));
 
   function syncRoster(simulation: PhysicsWorld) {
     const { count, active } = simulation.characterStats();
@@ -179,7 +158,6 @@ async function main() {
 
   function changeMode(duel: boolean) {
     if (!physics) return;
-    diagnostics.setSandbox(!duel);
     characterInput.clear();
     weaponInput.cancel();
     battle?.dispose();
@@ -227,16 +205,18 @@ async function main() {
           changeMode(mode.value === 'battle');
         }
       } catch (error: unknown) {
-        diagnostics.showStatus('Не удалось загрузить Rapier2D.');
+        console.error('Не удалось загрузить Rapier2D.');
         console.error(error);
       }
     })
     .catch((error: unknown) => {
-      diagnostics.showStatus('Не удалось загрузить модуль разрушения грунта.');
+      console.error('Не удалось загрузить модуль разрушения грунта.');
       console.error(error);
     });
 
-  const getZoom = () => camera.zoom;
+  const fps = document.querySelector<HTMLOutputElement>('#fps')!;
+  let fpsStart: number | undefined;
+  let fpsFrames = 0;
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasGameplayLocked = true;
@@ -255,12 +235,20 @@ async function main() {
       wasGameplayLocked = locked;
     }
     const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
-    if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
+    if (target?.visible && follow.checked) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
     orientation.bridge.setBattleActive(!!battle && !battle.finished);
-    diagnostics.frame(now, getZoom);
+    if (fpsStart === undefined) fpsStart = now;
+    else fpsFrames++;
+    const elapsed = now - fpsStart;
+    if (elapsed >= 500) {
+      const text = `FPS: ${Math.round(fpsFrames * 1000 / elapsed)}`;
+      if (fps.textContent !== text) fps.textContent = text;
+      fpsStart = now;
+      fpsFrames = 0;
+    }
     orientationRoot.shake(shake);
     renderer.render(orientationRoot);
     frameId = requestAnimationFrame(render);
@@ -269,47 +257,15 @@ async function main() {
     cancelAnimationFrame(frameId);
     physics?.resetClock();
     lastFrame = undefined;
+    fpsStart = undefined;
+    fpsFrames = 0;
     audio.setVisible(!document.hidden);
     if (document.hidden) {
       resetGestures();
-      diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
     } else if (!changingRenderer && !disposed) {
       frameId = requestAnimationFrame(render);
     }
   }
-
-  diagnostics.antialias.onchange = async () => {
-    const requested = diagnostics.antialias.checked;
-    changingRenderer = true;
-    diagnostics.setRendererChanging(true);
-    cancelAnimationFrame(frameId);
-    try {
-      // WebGL context attributes are immutable. Reuse the prepared meshes in the new context.
-      const next = await createRenderer(requested);
-      if (next.gl.getContextAttributes()?.antialias !== requested) {
-        next.destroy({ removeView: true });
-        diagnostics.showStatus('Выбранный режим сглаживания недоступен в этом WebGL-контексте.');
-        return;
-      }
-      resizeCanvas(next, dpr);
-      const previous = renderer;
-      orientationRoot.disableRenderGroup();
-      renderer = next;
-      previous.canvas.replaceWith(next.canvas);
-      previous.destroy({ removeView: true });
-      bindCanvas(next.canvas);
-      diagnostics.showStatus(requested ? 'Сглаживание включено.' : 'Сглаживание выключено.');
-    } catch (error: unknown) {
-      diagnostics.showStatus('Не удалось переключить сглаживание.');
-      console.error(error);
-    } finally {
-      diagnostics.antialias.checked = antialiasEnabled();
-      diagnostics.reset('');
-      diagnostics.setRendererChanging(false);
-      changingRenderer = false;
-      syncVisibility();
-    }
-  };
 
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;

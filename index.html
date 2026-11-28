@@ -9,6 +9,7 @@
     <div id="game-shell">
       <main id="viewport" aria-label="Игровая карта"></main>
       <div id="ui-overlay">
+        <output id="fps">FPS: 60</output>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
@@ -22,8 +23,8 @@
           <strong id="battle-result-text" role="status"></strong>
           <button id="battle-restart" type="button">Новый бой</button>
         </section>
-        <details class="panel" id="debug-panel">
-          <summary title="Диагностика" aria-label="Диагностика">⚙</summary>
+        <details class="panel" id="debug-panel" hidden inert>
+          <summary title="Диагностика" aria-label="Диагностика">Диагностика</summary>
           <label id="mode-control">Режим
             <select id="app-mode" disabled aria-label="Режим игры">
               <option value="battle" selected>Duel</option><option value="sandbox">Sandbox</option>

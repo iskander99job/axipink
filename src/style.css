@@ -113,3 +113,16 @@ body[data-mode="battle"] .sandbox-only { display: none; }
 #sound-volume { width: min(85px, calc(var(--game-width) * 0.19)); vertical-align: middle; }
 
 #sound-volume { touch-action: none; }
+
+#debug-panel { display: none; }
+#fps {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font: 11px/1.2 system-ui, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
