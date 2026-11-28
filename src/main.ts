@@ -17,6 +17,7 @@ import './style.css';
 import './game-hud.css';
 
 async function main() {
+  document.querySelector<HTMLElement>('#main-menu')?.setAttribute('hidden', '');
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const shell = document.querySelector<HTMLElement>('#game-shell')!;
   let layoutChanged = () => {};

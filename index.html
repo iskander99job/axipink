@@ -6,9 +6,79 @@
     <title>Wormix</title>
   </head>
   <body>
-    <div id="game-shell">
+    <div id="game-shell" class="menu-open">
       <main id="viewport" aria-label="Игровая карта"></main>
       <div id="ui-overlay">
+        <nav id="main-menu" aria-label="Игровые режимы">
+          <div class="menu-panel">
+            <section id="menu-home" aria-labelledby="menu-home-title">
+              <header class="menu-header"><h1 id="menu-home-title" tabindex="-1">Wormix</h1></header>
+              <div class="menu-options">
+                <button class="menu-card" type="button" data-screen="missions">
+                  <span class="menu-art menu-art-missions" aria-hidden="true">
+                    <svg viewBox="0 0 72 72" fill="none">
+                      <path d="m12 20 16-6 16 6 16-6v39l-16 6-16-6-16 6z" fill="#f7d88a" stroke="#573a2a" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="M28 15v38m16-33v38" stroke="#c59051" stroke-width="2"/>
+                      <path d="m20 43 10-10 9 9 11-14" stroke="#a14436" stroke-width="3" stroke-dasharray="3 4" stroke-linecap="round"/>
+                      <path d="m47 25 7 7m0-7-7 7" stroke="#a14436" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span class="menu-card-label">Миссии</span>
+                </button>
+                <button class="menu-card" type="button" data-screen="duels">
+                  <span class="menu-art menu-art-duels" aria-hidden="true">
+                    <svg viewBox="0 0 72 72" fill="none">
+                      <path d="m15 14 14 4 28 29-10 10-29-28z" fill="#ece8d2" stroke="#26334b" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="m57 14-14 4-28 29 10 10 29-28z" fill="#f7d88a" stroke="#26334b" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="m10 44 18 18m34-18L44 62" stroke="#26334b" stroke-width="6" stroke-linecap="round"/>
+                      <path d="m10 44 18 18m34-18L44 62" stroke="#c68151" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span class="menu-card-label">Поединки</span>
+                </button>
+              </div>
+            </section>
+            <section id="menu-missions" aria-labelledby="menu-missions-title" hidden>
+              <header class="menu-header">
+                <button class="menu-back" type="button" data-screen="home">← Назад</button>
+                <h1 id="menu-missions-title" tabindex="-1">Миссии</h1>
+              </header>
+              <div class="menu-options">
+                <button class="menu-card" type="button" disabled>
+                  <span class="menu-card-label">Против бота <span class="menu-soon">Скоро</span></span>
+                </button>
+              </div>
+            </section>
+            <section id="menu-duels" aria-labelledby="menu-duels-title" hidden>
+              <header class="menu-header">
+                <button class="menu-back" type="button" data-screen="home">← Назад</button>
+                <h1 id="menu-duels-title" tabindex="-1">Поединки</h1>
+              </header>
+              <div class="menu-options">
+                <button class="menu-card" type="button" disabled>
+                  <span class="menu-card-label">Случайный подбор <span class="menu-soon">Скоро</span></span>
+                </button>
+                <button class="menu-card" type="button" data-screen="invite">
+                  <span class="menu-card-label">Приглашение по ссылке <span aria-hidden="true">→</span></span>
+                </button>
+              </div>
+            </section>
+            <section id="menu-invite" aria-labelledby="menu-invite-title" hidden>
+              <header class="menu-header">
+                <button class="menu-back" type="button" data-screen="duels">← Назад</button>
+                <h1 id="menu-invite-title" tabindex="-1">Приглашение по ссылке</h1>
+              </header>
+              <div class="menu-options">
+                <button class="menu-card" type="button" disabled>
+                  <span class="menu-card-label">Обычный онлайн <span class="menu-soon">Скоро</span></span>
+                </button>
+                <button class="menu-card" type="button" disabled>
+                  <span class="menu-card-label">Асинхронный онлайн <span class="menu-soon">Скоро</span></span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </nav>
         <output id="fps">FPS: 60</output>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
@@ -91,6 +161,6 @@
         </div>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main-menu.ts"></script>
   </body>
 </html>
