@@ -20,6 +20,7 @@ const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
 const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
+const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
 // Reserve one membership bit for fighters and exclude it from their contact mask.
 const fighterGroup = 1;
 const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
@@ -55,7 +56,7 @@ export class CharacterController {
   private renderedWalkDistance = 0;
   private direction: -1 | 1 = 1;
   private grounded = false;
-  private groundNormal?: Rapier.Vector;
+  private supportNormal?: Rapier.Vector;
   private airborne?: Jump;
   private flipDirection = 1;
   private flipTime = 0;
@@ -104,7 +105,7 @@ export class CharacterController {
     const input = readInput();
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
-    if (this.grounded && input.jump) {
+    if (input.jump && (this.grounded || (this.supportNormal && !this.blastTime))) {
       const flip = input.jump === 'backflip';
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
       this.vy = -(flip ? config.backflipSpeed : config.jumpSpeed);
@@ -113,7 +114,7 @@ export class CharacterController {
       this.flipDirection = -this.direction;
       this.flipTime = 0;
       this.grounded = false;
-      this.groundNormal = undefined;
+      this.supportNormal = undefined;
     } else if (this.grounded) {
       if (!this.blastTime) {
         this.walkDirection = input.direction;
@@ -121,25 +122,36 @@ export class CharacterController {
       }
       this.vy = config.groundStickSpeed;
     } else {
-      if (input.direction) this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
+      if (input.direction) {
+        // Let the player reverse immediately down a steep face. Keep gravity
+        // and the existing air acceleration during jumps and explosion flight.
+        if (!this.blastTime && this.supportNormal && input.direction * this.supportNormal.x > 0) {
+          this.vx = input.direction * config.walkSpeed;
+        } else {
+          this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
+        }
+      }
       this.vy = Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
     }
 
+    const normal = this.supportNormal;
     let vx = this.vx;
     let vy = this.vy;
-    const normal = this.groundNormal;
     if (this.walkDirection && normal) {
-      vx = -normal.y * this.vx;
-      vy = normal.x * this.vx + config.walkGroundBias;
+      // Follow the downhill tangent. For uphill motion, let Rapier project
+      // horizontal intent onto the face it actually hits at this position.
+      const downhill = normal.x * vx;
+      if (downhill > 0) vx *= -normal.y;
+      vy = Math.max(0, downhill) + config.walkGroundBias;
     }
 
     let movement = this.computeMovement(vx, vy, dt, this.movement);
-    if (this.walkDirection && normal &&
+    if (this.walkDirection &&
       movement.x * this.walkDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
-      // A change in surface direction at a seam can block the old tangent.
-      // Let Rapier resolve a fresh horizontal intent against the new face.
-      const retry = this.computeMovement(this.vx, config.walkGroundBias, dt, this.retryMovement);
-      if ((retry.x - movement.x) * this.walkDirection >= 0) movement = retry;
+      // Remove the downward bias when it pins the capsule in a corner.
+      // Both candidates are swept from the same position with all obstacles enabled.
+      const retry = this.computeMovement(this.vx, 0, dt, this.retryMovement);
+      if ((retry.x - movement.x) * this.walkDirection > 0) movement = retry;
     }
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
@@ -161,34 +173,32 @@ export class CharacterController {
 
   private probeGround(pos: Rapier.Vector) {
     const centerY = pos.y + config.halfSegment / scale;
-    const ground = this.world.castShape(
-      { x: pos.x, y: centerY + config.groundProbeInset / scale },
-      0, down, this.probe, 0, config.groundReach / scale, true,
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.collider, undefined, this.characterObstacle,
-    );
-    if (ground && -ground.normal1.y >= minGroundNormal) return ground.normal1;
-    if (!ground && !this.grounded) return undefined;
-
-    // At contour endpoints the shape cast can return a corner normal.
-    // Sample the adjacent faces and accept only support within the foot's reach.
     const radius = config.radius / scale;
     const reach = config.groundReach / scale;
-    const offset = config.groundSeamProbeOffset / scale;
-    let bestDistance = Infinity;
-    let bestNormal: Rapier.Vector | undefined;
-    for (const dx of [-offset, offset]) {
-      const ray = new this.api.Ray({ x: pos.x + dx, y: centerY }, down);
-      const hit = this.world.castRayAndGetNormal(ray, radius + reach, true,
-        this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS,
-        undefined, this.collider, undefined, this.characterObstacle);
-      if (!hit || -hit.normal.y < minGroundNormal) continue;
-      const distance = -dx * hit.normal.x - hit.timeOfImpact * hit.normal.y;
-      if (distance >= radius - reach && distance <= radius + reach * -hit.normal.y && distance < bestDistance) {
-        bestDistance = distance;
-        bestNormal = hit.normal;
+    const inset = config.groundProbeInset / scale;
+    const ground = this.world.castShape(
+      { x: pos.x, y: centerY }, 0, down, this.probe, inset, reach, true,
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.collider, undefined, this.characterObstacle,
+    );
+    let normal = ground && -ground.normal1.y >= minJumpSupportNormal ? ground.normal1 : undefined;
+    if ((!ground && !this.supportNormal) || normal?.y === -1) return normal;
+
+    // A shape cast reports only its first hit. At a corner this can be a side
+    // face, so also look for upward-facing support at actual points under the cap.
+    const ray = new this.api.Ray({ x: pos.x, y: centerY }, down);
+    for (const fraction of config.groundProbeFractions) {
+      const dx = radius * fraction;
+      ray.origin.x = pos.x + dx;
+      const foot = radius * Math.sqrt(1 - fraction * fraction);
+      const hit = this.world.castRayAndGetNormal(ray, foot + reach, false,
+        this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups,
+        this.collider, undefined, this.characterObstacle);
+      if (hit && hit.timeOfImpact >= foot - inset &&
+        -hit.normal.y >= minJumpSupportNormal && hit.normal.y < (normal?.y ?? 0)) {
+        normal = hit.normal;
       }
     }
-    return bestNormal;
+    return normal;
   }
 
   afterStep(dt: number) {
@@ -208,8 +218,8 @@ export class CharacterController {
     this.current.y = y;
 
     const wasGrounded = this.grounded;
-    this.groundNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
-    this.grounded = this.groundNormal !== undefined;
+    this.supportNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
+    this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
     this.previousWalkDistance = this.walkDistance;
     if (this.grounded && this.walkDirection) {
       this.walkDistance += Math.max(0, (x - this.previous.x) * this.walkDirection);
@@ -233,7 +243,7 @@ export class CharacterController {
     if (this.dead) return;
     this.terrainDirty = true;
     this.grounded = false;
-    this.groundNormal = undefined;
+    this.supportNormal = undefined;
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation(pos);
     if (restored) {
@@ -262,7 +272,7 @@ export class CharacterController {
     this.resetInterpolation();
     this.vx = this.vy = this.motionX = this.motionY = 0;
     this.grounded = false;
-    this.groundNormal = undefined;
+    this.supportNormal = undefined;
     this.airborne = undefined;
     this.flipTime = 0;
     this.blastTime = 0;
@@ -341,7 +351,7 @@ export class CharacterController {
   stats() {
     const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
       : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
-    const normal = this.groundNormal;
+    const normal = this.supportNormal;
     const angle = normal && Math.atan2(normal.x, -normal.y) * 180 / Math.PI;
     return { grounded: this.grounded, state, animation: this.animator.animation, angle, x: this.current.x, y: this.current.y,
       vx: this.motionX, vy: this.motionY };
