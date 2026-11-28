@@ -93,13 +93,13 @@
   color: #344c24;
 }
 
-.menu-card-medium:disabled {
+.menu-card-medium.menu-card {
   background: #f8dfb9;
   border-color: #c48749;
   color: #65401e;
 }
 
-.menu-card-hard:disabled {
+.menu-card-hard.menu-card {
   background: #f4d5cf;
   border-color: #b96b5e;
   color: #682f2a;

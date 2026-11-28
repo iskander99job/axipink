@@ -44,14 +44,14 @@
                 <h1 id="menu-missions-title" tabindex="-1">Миссии</h1>
               </header>
               <div class="menu-options menu-difficulties" role="group" aria-label="Сложность бота">
-                <button class="menu-card menu-card-easy" id="mission-easy" type="button">
+                <button class="menu-card menu-card-easy" data-difficulty="easy" type="button">
                   <span class="menu-card-label">Лёгкий</span>
                 </button>
-                <button class="menu-card menu-card-medium" type="button" disabled>
-                  <span class="menu-card-label">Средний <span class="menu-soon">Скоро</span></span>
+                <button class="menu-card menu-card-medium" data-difficulty="medium" type="button">
+                  <span class="menu-card-label">Средний</span>
                 </button>
-                <button class="menu-card menu-card-hard" type="button" disabled>
-                  <span class="menu-card-label">Сложный <span class="menu-soon">Скоро</span></span>
+                <button class="menu-card menu-card-hard" data-difficulty="hard" type="button">
+                  <span class="menu-card-label">Сложный</span>
                 </button>
               </div>
               <p id="mission-status" role="status" hidden></p>

@@ -1,3 +1,4 @@
+import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
 import './style.css';
 import './main-menu.css';
@@ -24,17 +25,18 @@ for (const button of menu.querySelectorAll<HTMLButtonElement>('[data-screen]')) 
 const orientation = new OrientationManager(shell, viewport, overlay, null, () => {});
 orientation.bridge.ready();
 
-const easy = document.querySelector<HTMLButtonElement>('#mission-easy')!;
+const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 const back = menu.querySelector<HTMLButtonElement>('#menu-missions .menu-back')!;
 const status = document.querySelector<HTMLElement>('#mission-status')!;
 
-easy.addEventListener('click', async () => {
-  easy.disabled = back.disabled = true;
+async function playMission(difficulty: BotDifficulty) {
+  back.disabled = true;
+  for (const button of missions) button.disabled = true;
   status.hidden = false;
   status.textContent = 'Загрузка боя…';
   try {
     const { startMission } = await import('./main');
-    await startMission(orientation, () => {
+    await startMission(orientation, difficulty, () => {
       shell.classList.add('menu-open');
       menu.hidden = false;
       showScreen(home);
@@ -46,6 +48,11 @@ easy.addEventListener('click', async () => {
     status.textContent = 'Не удалось запустить бой. Попробуйте ещё раз.';
     console.error(error);
   } finally {
-    easy.disabled = back.disabled = false;
+    back.disabled = false;
+    for (const button of missions) button.disabled = false;
   }
-});
+}
+for (const button of missions) {
+  const difficulty = button.dataset.difficulty as BotDifficulty;
+  button.addEventListener('click', () => void playMission(difficulty));
+}

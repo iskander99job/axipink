@@ -5,7 +5,8 @@ import type { BattlePort } from './battle-port';
 import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent } from './battle/battle-manager';
 import { BotController } from './battle/bot-controller';
-import { easyBot } from './battle/bot-config';
+import { botProfiles } from './battle/bot-config';
+import type { BotDifficulty } from './battle/bot-config';
 import { weapons } from './weapon-config';
 import { duelConfig } from './battle/battle-config';
 import type { DamagePoint, DamageProfile } from './battle/damage-system';
@@ -44,22 +45,28 @@ export class BattleSession implements BattlePort {
   private readonly scores: FighterLabel[] = [];
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
-  constructor(private readonly physics: PhysicsWorld, private readonly world: Container, private readonly locked: () => boolean, private readonly emit: EmitCue, againstBot = false) {
-    this.core = new BattleManager(againstBot
+  constructor(private readonly physics: PhysicsWorld, private readonly world: Container, private readonly locked: () => boolean, private readonly emit: EmitCue, difficulty?: BotDifficulty) {
+    this.core = new BattleManager(difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
       : duelConfig, () => crypto.randomUUID());
     const { players, fighters } = this.core.participants;
-    if (againstBot) {
+    if (difficulty) {
       this.botId = players[1].id;
       const weapon = weapons.bazooka;
-      this.bot = new BotController(easyBot, {
+      this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
         get target() { return physics.fighterAt(0).position; },
+        get facing() { return physics.character.facing; },
+        get grounded() { return physics.character.onGround; },
         get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
         get power() { return physics.weapon.power; },
         weapon,
         gravity: physics.gravity * weapon.projectile.gravityScale,
+        width: physics.arenaWidth,
+        height: physics.arenaHeight,
+        destination: (direction, kind) => physics.botDestination(direction, kind),
+        projectileHit: (from, to) => physics.projectileTerrainHit(from, to, weapon.projectile.radius),
         canWalk: (direction) => physics.canWalk(direction),
         ray: (angle, facing) => {
           const { muzzle, direction } = physics.character.renderer.weaponRay(weapon.held, angle, facing);

@@ -208,6 +208,8 @@ export class PhysicsWorld {
         2 * radius + collisionOffset, Math.random);
   }
 
+  get arenaWidth() { return this.width; }
+  get arenaHeight() { return this.height; }
   get gravity() { return this.world.gravity.y * unitsPerMeter; }
 
   terrainHit(from: Point, to: Point): Point | undefined {
@@ -235,6 +237,67 @@ export class PhysicsWorld {
       return probeX >= radius && probeX <= this.width - radius && to.y > from.y &&
         this.terrainHit(from, to) !== undefined;
     });
+  }
+
+  projectileTerrainHit(from: Point, to: Point, radius: number): Point | undefined {
+    const result = this.botSweep(from, to, new this.api.Ball(radius / unitsPerMeter));
+    return result?.position;
+  }
+
+  botDestination(direction: -1 | 1, kind: 'walk' | 'jump' | 'backflip'): Point | undefined {
+    const config = characterConfig;
+    const shape = new this.api.Capsule(config.halfSegment / unitsPerMeter, config.radius / unitsPerMeter);
+    const origin = this.character.position;
+    if (!this.character.onGround) return;
+    const inBounds = ({ x, y }: Point) =>
+      x >= config.radius * 2 && x <= this.width - config.radius * 2 && y < this.height - config.radius * 2;
+    const slope = Math.cos(config.maxSlopeDegrees * Math.PI / 180);
+    const landable = (position: Point, normalY: number) =>
+      -normalY >= slope && inBounds(position) && !this.characters.some((actor) =>
+        actor !== this.character && actor.blocksSpawn(position.x, position.y, config.radius));
+
+    if (kind === 'walk') {
+      if (!this.canWalk(direction)) return;
+      let position = origin;
+      for (let step = 0; step < 3; step++) {
+        const next = { x: position.x + direction * 16, y: position.y - config.stepHeight };
+        const top = { x: position.x, y: next.y };
+        if (!inBounds(next) || this.botSweep(position, top, shape) || this.botSweep(top, next, shape)) break;
+        const surface = this.botSweep(next, { x: next.x, y: position.y + config.stepHeight }, shape);
+        if (!surface || !landable(surface.position, surface.normalY)) break;
+        position = surface.position;
+      }
+      return position !== origin ? position : undefined;
+    }
+
+    const speed = kind === 'backflip' ? config.backflipBackwardSpeed : config.jumpForwardSpeed;
+    const rise = kind === 'backflip' ? config.backflipSpeed : config.jumpSpeed;
+    let from = origin;
+    // Conservative capsule sweep of the normal launch arc, with no air steering.
+    for (let step = 1; step <= 16; step++) {
+      const t = step * 0.0625;
+      const to = { x: origin.x + direction * speed * t, y: origin.y - rise * t + config.gravity * t * t / 2 };
+      const surface = this.botSweep(from, to, shape);
+      if (surface) {
+        if (to.y >= from.y && Math.abs(surface.position.x - origin.x) > config.radius * 2 &&
+            landable(surface.position, surface.normalY)) return surface.position;
+        return;
+      }
+      if (!inBounds(to)) return;
+      from = to;
+    }
+  }
+
+  private botSweep(from: Point, to: Point, shape: Rapier.Shape) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    if (dx === 0 && dy === 0) return;
+    const hit = this.world.castShape({ x: from.x / unitsPerMeter, y: from.y / unitsPerMeter }, 0,
+      { x: dx / unitsPerMeter, y: dy / unitsPerMeter }, shape, 0, 1, false,
+      this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS);
+    if (hit) return {
+      position: { x: from.x + dx * hit.time_of_impact, y: from.y + dy * hit.time_of_impact },
+      normalY: hit.normal1.y,
+    };
   }
 
   fighterAt(slot: number) { return this.characters[slot]; }

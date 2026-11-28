@@ -1,6 +1,7 @@
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
+import type { BotDifficulty } from './battle/bot-config';
 import { BattleSession } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
@@ -16,7 +17,7 @@ import { bindViewportRange } from './viewport-range';
 import './style.css';
 import './game-hud.css';
 
-export async function startMission(orientation: OrientationManager, returnToMenu: () => void) {
+export async function startMission(orientation: OrientationManager, difficulty: BotDifficulty, returnToMenu: () => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
@@ -179,7 +180,7 @@ export async function startMission(orientation: OrientationManager, returnToMenu
       panel.open = false;
       follow.checked = true;
       physics.setDebug(false);
-      battle = new BattleSession(physics, world, inputLocked, emit, true);
+      battle = new BattleSession(physics, world, inputLocked, emit, difficulty);
     } else {
       physics.resetScenario(1);
       syncRoster(physics);
