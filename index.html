@@ -9,6 +9,7 @@
     <main id="viewport" aria-label="Игровая карта"></main>
     <aside class="panel" aria-label="Диагностика рендера">
       <output id="metrics">Загрузка карты…</output>
+      <output id="physics-metrics" hidden></output>
       <div class="controls">
         <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option>2</option></select></label>
         <label><input type="checkbox" id="antialias" disabled> Сглаживание</label>
@@ -16,6 +17,16 @@
         <button id="export" disabled>Экспорт JSON</button>
         <label><input type="checkbox" id="terrain-mode" disabled> Пробный вырез</label>
         <button id="terrain-reset" disabled>Восстановить грунт</button>
+        <label>Создать тело
+          <select id="body-mode" disabled>
+            <option value="">Выключено</option>
+            <option value="circle">Окружность</option>
+            <option value="box">Прямоугольник</option>
+            <option value="capsule">Капсула</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
+        <button id="bodies-clear" disabled>Убрать тела</button>
       </div>
       <p id="status" role="status" hidden></p>
     </aside>

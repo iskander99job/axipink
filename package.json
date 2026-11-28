@@ -12,6 +12,7 @@
     "prebuild": "node scripts/compile-map.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
     "clipper2-wasm": "^0.4.0",
     "earcut": "^3.2.4",
     "pixi.js": "^8.23.0"

@@ -13,7 +13,20 @@ interface SolidSource {
 
 type StencilMesh = ReturnType<typeof createStencilMesh>;
 
-interface Chunk {
+export interface SolidChunk {
+  readonly column: number;
+  readonly row: number;
+  readonly remaining: readonly Ring[];
+}
+
+export interface TerrainChange {
+  chunks: readonly SolidChunk[];
+  restored: boolean;
+  differenceMs: number;
+  triangulationMs: number;
+}
+
+interface Chunk extends SolidChunk {
   initial: readonly Ring[];
   remaining: readonly Ring[];
   mesh?: StencilMesh;
@@ -28,11 +41,12 @@ function destroyMesh(mesh: StencilMesh) {
 
 export class DestructibleTerrain {
   private readonly chunks = new Map<number, Chunk>();
+  private readonly listeners = new Set<(change: TerrainChange) => void>();
   private readonly changed = new Set<Chunk>();
   private readonly stencil = new Container({ label: 'terrain-cuts', eventMode: 'none' });
-  private readonly columns: number;
-  private readonly rows: number;
-  private readonly chunkSize: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly chunkSize: number;
 
   private constructor(
     private readonly world: Container,
@@ -45,7 +59,7 @@ export class DestructibleTerrain {
     this.rows = Math.ceil(source.height / this.chunkSize);
     for (const { column, row, rings } of source.chunks) {
       const initial = rings.map(ringFromWorld);
-      this.chunks.set(row * this.columns + column, { initial, remaining: initial });
+      this.chunks.set(row * this.columns + column, { column, row, initial, remaining: initial });
     }
   }
 
@@ -55,6 +69,18 @@ export class DestructibleTerrain {
     const source = await response.json() as SolidSource;
     if (source.width !== width || source.height !== height) throw Error('Размеры геометрии грунта различаются.');
     return new DestructibleTerrain(world, visual, polygons, source);
+  }
+
+  solidChunks(): Iterable<SolidChunk> { return this.chunks.values(); }
+
+  solidChunk(column: number, row: number): SolidChunk | undefined {
+    if (column < 0 || column >= this.columns || row < 0 || row >= this.rows) return;
+    return this.chunks.get(row * this.columns + column);
+  }
+
+  onChange(listener: (change: TerrainChange) => void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   }
 
   cut(x: number, y: number, radius: number) {
@@ -76,14 +102,21 @@ export class DestructibleTerrain {
     const crater = ringFromWorld(points);
     const updates: { chunk: Chunk; remaining: Ring[]; mesh: StencilMesh }[] = [];
 
+    let differenceMs = 0;
+    let triangulationMs = 0;
     try {
       for (let row = firstRow; row <= lastRow; row++) {
         for (let column = firstColumn; column <= lastColumn; column++) {
           const chunk = this.chunks.get(row * this.columns + column);
           if (!chunk?.remaining.length) continue;
+          const start = performance.now();
           const remaining = this.polygons.difference(chunk.remaining, crater);
+          differenceMs += performance.now() - start;
           if (!remaining) continue;
-          const { positions, indices } = this.polygons.removedMesh(chunk.initial, remaining);
+          const result = this.polygons.removedMesh(chunk.initial, remaining);
+          const { positions, indices } = result;
+          differenceMs += result.differenceMs;
+          triangulationMs += result.triangulationMs;
           if (!indices.length) throw Error('Не удалось триангулировать область выреза.');
           updates.push({ chunk, remaining, mesh: createStencilMesh(positions, indices) });
         }
@@ -105,6 +138,8 @@ export class DestructibleTerrain {
       chunk.mesh = this.stencil.addChild(mesh);
       this.changed.add(chunk);
     }
+    const change = { chunks: updates.map(({ chunk }) => chunk), restored: false, differenceMs, triangulationMs };
+    for (const listener of this.listeners) listener(change);
     return updates.length;
   }
 
@@ -117,6 +152,8 @@ export class DestructibleTerrain {
       chunk.remaining = chunk.initial;
     }
     this.stencil.removeFromParent();
+    const change = { chunks: [...this.changed], restored: true, differenceMs: 0, triangulationMs: 0 };
     this.changed.clear();
+    for (const listener of this.listeners) listener(change);
   }
 }

@@ -1,5 +1,6 @@
 import type { Container } from 'pixi.js';
 import type { DestructibleTerrain } from './destructible-terrain';
+import type { PhysicsWorld, TestShape } from './physics-world';
 
 const radius = 36;
 const tapSlop = 6;
@@ -7,7 +8,17 @@ const tapSlop = 6;
 export function terrainControls(world: Container, locked: () => boolean, showStatus: (message: string) => void) {
   const toggle = document.querySelector<HTMLInputElement>('#terrain-mode')!;
   const reset = document.querySelector<HTMLButtonElement>('#terrain-reset')!;
+  const shape = document.querySelector<HTMLSelectElement>('#body-mode')!;
+  const debug = document.querySelector<HTMLInputElement>('#physics-debug')!;
+  const clear = document.querySelector<HTMLButtonElement>('#bodies-clear')!;
   let terrain: DestructibleTerrain | undefined;
+  let physics: PhysicsWorld | undefined;
+
+  const mode = () => toggle.checked ? 'cut' : shape.value as TestShape | '';
+  toggle.onchange = () => { if (toggle.checked) shape.value = ''; };
+  shape.onchange = () => { if (shape.value) toggle.checked = false; };
+  debug.onchange = () => physics?.setDebug(debug.checked);
+  clear.onclick = () => { if (!locked()) physics?.clearBodies(); };
 
   reset.onclick = () => {
     if (!terrain || locked()) return;
@@ -20,15 +31,22 @@ export function terrainControls(world: Container, locked: () => boolean, showSta
       terrain = value;
       toggle.disabled = false;
     },
+    setPhysics(value: PhysicsWorld) {
+      physics = value;
+      shape.disabled = false;
+      debug.disabled = false;
+      clear.disabled = false;
+    },
     bind(canvas: HTMLCanvasElement) {
       const down = new Set<number>();
-      let tap: { id: number; x: number; y: number } | undefined;
+      let tap: { id: number; x: number; y: number; action: Exclude<ReturnType<typeof mode>, ''> } | undefined;
 
       canvas.addEventListener('pointerdown', (event) => {
         down.add(event.pointerId);
+        const action = mode();
         tap = down.size === 1 && event.isPrimary && event.button === 0 &&
-          toggle.checked && terrain && !locked()
-          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+          action && (action === 'cut' ? terrain : physics) && !locked()
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY, action }
           : undefined;
       });
       canvas.addEventListener('pointermove', (event) => {
@@ -47,7 +65,7 @@ export function terrainControls(world: Container, locked: () => boolean, showSta
       canvas.addEventListener('pointerup', (event) => {
         const origin = tap?.id === event.pointerId ? tap : undefined;
         cancel(event);
-        if (!origin || !toggle.checked || locked() || !terrain ||
+        if (!origin || origin.action !== mode() || locked() ||
           Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > tapSlop) return;
 
         const rect = canvas.getBoundingClientRect();
@@ -55,11 +73,14 @@ export function terrainControls(world: Container, locked: () => boolean, showSta
           event.clientY < rect.top || event.clientY >= rect.bottom) return;
         const point = world.toLocal({ x: event.clientX - rect.left, y: event.clientY - rect.top });
         try {
-          if (terrain.cut(point.x, point.y, radius)) {
-            reset.disabled = false;
+          if (origin.action === 'cut') {
+            if (terrain?.cut(point.x, point.y, radius)) reset.disabled = false;
+          } else {
+            const message = physics?.spawn(origin.action, point.x, point.y);
+            if (message) showStatus(message);
           }
         } catch (error: unknown) {
-          showStatus('Не удалось обновить геометрию грунта.');
+          showStatus('Не удалось применить действие на карте.');
           console.error(error);
         }
       });

@@ -3,6 +3,7 @@ import { Diagnostics } from './diagnostics';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
+import { PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import './style.css';
 
@@ -18,6 +19,8 @@ async function main() {
   let changingRenderer = false;
   const antialiasEnabled = () => renderer.gl.getContextAttributes()?.antialias === true;
 
+  let physics: PhysicsWorld | undefined;
+  let disposed = false;
   const diagnostics = new Diagnostics(() => ({
     dpr,
     deviceDpr: window.devicePixelRatio,
@@ -25,7 +28,7 @@ async function main() {
     viewportHeight: height,
     antialias: antialiasEnabled(),
     ...meshStats,
-  }), (progress) => camera.stress(progress));
+  }), (progress) => camera.stress(progress), () => physics?.stats());
 
   function resize() {
     const nextWidth = viewport.clientWidth;
@@ -56,7 +59,21 @@ async function main() {
   }
   bindCanvas(renderer.canvas);
   void DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight)
-    .then((terrain) => controls.setTerrain(terrain))
+    .then(async (terrain) => {
+      if (disposed) return;
+      controls.setTerrain(terrain);
+      try {
+        const simulation = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight);
+        if (disposed) simulation.dispose();
+        else {
+          physics = simulation;
+          controls.setPhysics(physics);
+        }
+      } catch (error: unknown) {
+        diagnostics.showStatus('Не удалось загрузить Rapier2D.');
+        console.error(error);
+      }
+    })
     .catch((error: unknown) => {
       diagnostics.showStatus('Не удалось загрузить модуль разрушения грунта.');
       console.error(error);
@@ -65,15 +82,17 @@ async function main() {
   const getZoom = () => camera.zoom;
   let frameId = 0;
   function render(now: number) {
+    physics?.frame(now);
     diagnostics.frame(now, getZoom);
     renderer.render(world);
     frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
+    physics?.resetClock();
     if (document.hidden) {
       diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
-    } else if (!changingRenderer) {
+    } else if (!changingRenderer && !disposed) {
       frameId = requestAnimationFrame(render);
     }
   }
@@ -111,6 +130,13 @@ async function main() {
     }
   };
 
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return;
+    disposed = true;
+    cancelAnimationFrame(frameId);
+    physics?.dispose();
+    physics = undefined;
+  });
   document.addEventListener('visibilitychange', syncVisibility);
   syncVisibility();
 }

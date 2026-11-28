@@ -1,0 +1,329 @@
+import { Container, Graphics } from 'pixi.js';
+import type * as Rapier from '@dimforge/rapier2d-compat';
+import type { DestructibleTerrain, SolidChunk, TerrainChange } from './destructible-terrain';
+import { containsSolid, exposedEdges } from './terrain-boundary';
+import type { Segment } from './terrain-boundary';
+import { polygonScale } from './terrain-polygons';
+
+const unitsPerMeter = 32;
+const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
+const timestep = 1 / 60;
+const maxSubsteps = 4;
+const bodyLimit = 64;
+const friction = 0.7;
+
+export type TestShape = 'circle' | 'box' | 'capsule';
+
+const shapes = {
+  circle: { halfWidth: 11, halfHeight: 11, radius: 11, clearance: 11 },
+  box: { halfWidth: 13, halfHeight: 9, radius: 0, clearance: Math.hypot(13, 9) },
+  capsule: { halfWidth: 8, halfHeight: 17, radius: 8, clearance: 17 },
+} satisfies Record<TestShape, { halfWidth: number; halfHeight: number; radius: number; clearance: number }>;
+
+interface Pose { x: number; y: number; angle: number }
+
+interface TestBody {
+  rigid: Rapier.RigidBody;
+  visual: Container;
+  outline: Graphics;
+  radius: number;
+  previous: Pose;
+  current: Pose;
+}
+
+interface Boundary {
+  edges: Segment[];
+  collider: Rapier.Collider;
+}
+
+export interface PhysicsStats {
+  stepMs: number;
+  bodies: number;
+  colliders: number;
+  active: number;
+  sleeping: number;
+  terrainMs: number;
+  changedChunks: number;
+  differenceMs: number;
+  triangulationMs: number;
+}
+
+function sameEdges(a: Segment[], b: Segment[]) {
+  return a.length === b.length && a.every((edge, i) => edge.every((value, j) => value === b[i][j]));
+}
+
+function distanceSquared([ax, ay, bx, by]: Segment, x: number, y: number) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+}
+
+function drawShape(graphics: Graphics, kind: TestShape) {
+  const { halfWidth: w, halfHeight: h, radius } = shapes[kind];
+  if (kind === 'circle') graphics.circle(0, 0, radius);
+  else if (kind === 'box') graphics.rect(-w, -h, w * 2, h * 2);
+  else graphics.roundRect(-w, -h, w * 2, h * 2, radius);
+  return graphics;
+}
+
+export class PhysicsWorld {
+  private readonly world: Rapier.World;
+  private readonly layer = new Container({ label: 'physics', eventMode: 'none' });
+  private readonly outlines = new Graphics({ label: 'terrain-collider-overlay' });
+  private readonly boundaries = new Map<SolidChunk, Boundary>();
+  private readonly bodies = new Set<TestBody>();
+  private readonly unsubscribe: () => void;
+  private accumulator = 0;
+  private lastFrame?: number;
+  private debug = false;
+  private stepMs = 0;
+  private terrainMs = 0;
+  private changedChunks = 0;
+  private differenceMs = 0;
+  private triangulationMs = 0;
+
+  static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number) {
+    const api = await import('@dimforge/rapier2d-compat');
+    await api.init();
+    return new PhysicsWorld(api, scene, terrain, width, height);
+  }
+
+  private constructor(
+    private readonly api: typeof Rapier,
+    scene: Container,
+    private readonly terrain: DestructibleTerrain,
+    private readonly width: number,
+    private readonly height: number,
+  ) {
+    this.world = new api.World({ x: 0, y: 9.81 });
+    this.world.timestep = timestep;
+    this.world.maxCcdSubsteps = 2;
+    try {
+      const start = performance.now();
+      for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
+      this.terrainMs = performance.now() - start;
+    } catch (error) {
+      this.world.free();
+      this.layer.destroy({ children: true });
+      this.outlines.destroy();
+      throw error;
+    }
+    this.outlines.visible = false;
+    this.layer.addChild(this.outlines);
+    scene.addChild(this.layer);
+    this.unsubscribe = terrain.onChange((change) => this.updateTerrain(change));
+  }
+
+  private updateBoundary(chunk: SolidChunk) {
+    const edges = exposedEdges(this.terrain, chunk);
+    const previous = this.boundaries.get(chunk);
+    if (previous && sameEdges(previous.edges, edges)) return;
+
+    if (edges.length) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const vertices = new Map<string, number>();
+      function vertex(x: number, y: number) {
+        const px = Math.fround(x / polygonUnitsPerMeter);
+        const py = Math.fround(y / polygonUnitsPerMeter);
+        const key = `${px},${py}`;
+        const existing = vertices.get(key);
+        if (existing !== undefined) return existing;
+        const index = positions.length / 2;
+        vertices.set(key, index);
+        positions.push(px, py);
+        return index;
+      }
+      for (const [ax, ay, bx, by] of edges) {
+        const a = vertex(ax, ay), b = vertex(bx, by);
+        // Clipper can preserve edges shorter than Rapier's Float32 resolution.
+        if (a !== b) indices.push(a, b);
+      }
+      if (indices.length) {
+        const collider = this.world.createCollider(this.api.ColliderDesc.polyline(
+          new Float32Array(positions), new Uint32Array(indices), this.api.PolylineFlags.ORIENTED,
+        ).setFriction(friction));
+        this.boundaries.set(chunk, { edges, collider });
+        if (previous) this.world.removeCollider(previous.collider, true);
+        return;
+      }
+    }
+    this.boundaries.delete(chunk);
+    if (previous) this.world.removeCollider(previous.collider, true);
+  }
+
+  private updateTerrain(change: TerrainChange) {
+    const start = performance.now();
+    const affected = new Set(change.chunks);
+    for (const { column, row } of change.chunks) {
+      // A cut can reveal the neighboring side of a seam without changing its solid polygon.
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const neighbor = this.terrain.solidChunk(column + dx, row + dy);
+        if (neighbor) affected.add(neighbor);
+      }
+    }
+    for (const chunk of affected) this.updateBoundary(chunk);
+    this.terrainMs = performance.now() - start;
+
+    const size = this.terrain.chunkSize;
+    for (const body of this.bodies) {
+      const translation = body.rigid.translation();
+      const x = translation.x * unitsPerMeter, y = translation.y * unitsPerMeter;
+      if (!change.chunks.some(({ column, row }) =>
+        x + body.radius >= column * size && x - body.radius <= (column + 1) * size &&
+        y + body.radius >= row * size && y - body.radius <= (row + 1) * size,
+      )) continue;
+      if (change.restored && change.chunks.some((chunk) =>
+        containsSolid(chunk, x * polygonScale, y * polygonScale),
+      )) this.removeBody(body);
+      else body.rigid.wakeUp();
+    }
+    this.changedChunks = change.chunks.length;
+    this.differenceMs = change.differenceMs;
+    this.triangulationMs = change.triangulationMs;
+    if (this.debug) this.drawOutlines();
+  }
+
+  private overlapsSolid(x: number, y: number, radius: number) {
+    const size = this.terrain.chunkSize;
+    for (let row = Math.floor((y - radius) / size); row <= Math.floor((y + radius) / size); row++) {
+      for (let column = Math.floor((x - radius) / size); column <= Math.floor((x + radius) / size); column++) {
+        const chunk = this.terrain.solidChunk(column, row);
+        if (!chunk) continue;
+        const px = x * polygonScale, py = y * polygonScale;
+        if (containsSolid(chunk, px, py)) return true;
+        const boundary = this.boundaries.get(chunk);
+        if (boundary?.edges.some((edge) => distanceSquared(edge, px, py) <= (radius * polygonScale) ** 2)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  spawn(kind: TestShape, x: number, y: number): string | undefined {
+    if (x < 0 || x > this.width || y < 0 || y > this.height) return 'Выберите точку внутри карты.';
+    if (this.bodies.size >= bodyLimit) return `Достигнут лимит тестовых тел (${bodyLimit}).`;
+    const { halfWidth, halfHeight, radius, clearance } = shapes[kind];
+    if (this.overlapsSolid(x, y, clearance)) return 'Выберите свободное место над грунтом или в вырезе.';
+    const collider = kind === 'circle' ? this.api.ColliderDesc.ball(radius / unitsPerMeter)
+      : kind === 'box' ? this.api.ColliderDesc.cuboid(halfWidth / unitsPerMeter, halfHeight / unitsPerMeter)
+      : this.api.ColliderDesc.capsule((halfHeight - radius) / unitsPerMeter, radius / unitsPerMeter);
+    const current = { x: x / unitsPerMeter, y: y / unitsPerMeter, angle: 0 };
+    for (const body of this.bodies) {
+      const pose = body.current;
+      if (Math.hypot(current.x - pose.x, current.y - pose.y) * unitsPerMeter < clearance + body.radius) {
+        return 'В этой точке уже есть тестовое тело.';
+      }
+    }
+    const rigid = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic()
+      .setTranslation(current.x, current.y).setCcdEnabled(true));
+    try {
+      this.world.createCollider(collider.setFriction(friction).setRestitution(0.3)
+        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), rigid);
+    } catch (error) {
+      this.world.removeRigidBody(rigid);
+      throw error;
+    }
+    const visual = new Container();
+    visual.addChild(drawShape(new Graphics(), kind).fill({ color: 0x73d3ff }).stroke({ color: 0x234158, width: 1 }));
+    visual.position.set(x, y);
+    const outline = drawShape(new Graphics(), kind).stroke({ color: 0xffe88d, width: 1.5 });
+    outline.visible = this.debug;
+    visual.addChild(outline);
+    this.layer.addChild(visual);
+    this.bodies.add({ rigid, visual, outline, radius: clearance, previous: { ...current }, current });
+  }
+
+  frame(now: number) {
+    const delta = this.lastFrame === undefined ? 0 : (now - this.lastFrame) / 1000;
+    this.lastFrame = now;
+    if (!this.bodies.size) {
+      this.accumulator = 0;
+      this.stepMs = 0;
+      return;
+    }
+
+    this.accumulator = Math.min(this.accumulator + delta, timestep * maxSubsteps);
+    let steps = 0, elapsed = 0;
+    while (steps < maxSubsteps && this.accumulator >= timestep) {
+      const start = performance.now();
+      this.world.step();
+      elapsed += performance.now() - start;
+      this.accumulator -= timestep;
+      steps++;
+      for (const body of this.bodies) {
+        const { x, y } = body.rigid.translation();
+        if (x * unitsPerMeter < -128 || x * unitsPerMeter > this.width + 128 ||
+          y * unitsPerMeter > this.height + 128) {
+          this.removeBody(body);
+          continue;
+        }
+        Object.assign(body.previous, body.current);
+        body.current.x = x;
+        body.current.y = y;
+        body.current.angle = body.rigid.rotation();
+      }
+    }
+    if (steps) this.stepMs = elapsed / steps;
+    const alpha = this.accumulator / timestep;
+    for (const { previous, current, visual } of this.bodies) {
+      visual.position.set(
+        (previous.x + (current.x - previous.x) * alpha) * unitsPerMeter,
+        (previous.y + (current.y - previous.y) * alpha) * unitsPerMeter,
+      );
+      const angle = current.angle - previous.angle;
+      visual.rotation = previous.angle + Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
+    }
+  }
+
+  resetClock() {
+    this.lastFrame = undefined;
+    this.accumulator = 0;
+    for (const body of this.bodies) Object.assign(body.previous, body.current);
+  }
+
+  private removeBody(body: TestBody) {
+    this.world.removeRigidBody(body.rigid);
+    body.visual.destroy({ children: true });
+    this.bodies.delete(body);
+  }
+
+  clearBodies() {
+    for (const body of this.bodies) this.removeBody(body);
+  }
+
+  setDebug(enabled: boolean) {
+    this.debug = enabled;
+    this.outlines.visible = enabled;
+    if (enabled) this.drawOutlines();
+    else this.outlines.clear();
+    for (const { outline } of this.bodies) outline.visible = enabled;
+  }
+
+  private drawOutlines() {
+    this.outlines.clear();
+    for (const { edges } of this.boundaries.values()) {
+      for (const [ax, ay, bx, by] of edges) {
+        this.outlines.moveTo(ax / polygonScale, ay / polygonScale).lineTo(bx / polygonScale, by / polygonScale);
+      }
+    }
+    this.outlines.stroke({ color: 0x72f7a3, width: 1.25, alpha: 0.9 });
+  }
+
+  stats(): PhysicsStats {
+    let sleeping = 0;
+    for (const { rigid } of this.bodies) if (rigid.isSleeping()) sleeping++;
+    return { stepMs: this.stepMs, bodies: this.world.bodies.len(), colliders: this.world.colliders.len(),
+      active: this.bodies.size - sleeping, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
+      differenceMs: this.differenceMs, triangulationMs: this.triangulationMs };
+  }
+
+  dispose() {
+    this.unsubscribe();
+    this.clearBodies();
+    this.layer.destroy({ children: true });
+    this.world.free();
+    this.boundaries.clear();
+  }
+}

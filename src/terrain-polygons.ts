@@ -2,15 +2,15 @@ import type { MainModule, Path64, Paths64, PolyPath64 } from 'clipper2-wasm/dist
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
 import earcut from 'earcut';
 
-const scale = 100_000;
+export const polygonScale = 100_000;
 export type Ring = BigInt64Array;
 
 export function ringFromWorld(coordinates: number[]): Ring {
   // The Z-enabled Clipper binding stores x, y, z triples.
   const ring = new BigInt64Array(coordinates.length / 2 * 3);
   for (let i = 0, j = 0; i < coordinates.length; i += 2, j += 3) {
-    ring[j] = BigInt(Math.round(coordinates[i] * scale));
-    ring[j + 1] = BigInt(Math.round(coordinates[i + 1] * scale));
+    ring[j] = BigInt(Math.round(coordinates[i] * polygonScale));
+    ring[j + 1] = BigInt(Math.round(coordinates[i + 1] * polygonScale));
   }
   return ring;
 }
@@ -54,9 +54,13 @@ export class TerrainPolygons {
       try {
         const removed = new this.clipper.PolyPath64();
         try {
+          const differenceStart = performance.now();
           this.clipper.BooleanOpOut64(this.clipper.ClipType.Difference,
             this.clipper.FillRule.NonZero, subject, clip, removed);
-          return this.triangulate(removed);
+          const differenceMs = performance.now() - differenceStart;
+          const triangulationStart = performance.now();
+          const mesh = this.triangulate(removed);
+          return { ...mesh, differenceMs, triangulationMs: performance.now() - triangulationStart };
         } finally {
           removed.delete();
         }
@@ -101,7 +105,7 @@ export class TerrainPolygons {
     const append = (node: PolyPath64) => this.readPath(node.polygon(), (path) => {
       const values = path.view();
       for (let i = 0; i < values.length; i += 3) {
-        positions.push(Number(values[i]) / scale, Number(values[i + 1]) / scale);
+        positions.push(Number(values[i]) / polygonScale, Number(values[i + 1]) / polygonScale);
       }
     });
 

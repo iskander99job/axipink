@@ -23,7 +23,7 @@ canvas:active { cursor: grabbing; }
   font-size: 13px;
 }
 
-#metrics { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+#metrics, #physics-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 button, select { font: inherit; min-height: 36px; }
 #status { margin: 8px 0 0; }

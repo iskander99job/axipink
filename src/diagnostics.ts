@@ -1,3 +1,5 @@
+import type { PhysicsStats } from './physics-world';
+
 const durationMs = 30_000;
 
 function summarize(samples: number[]) {
@@ -29,6 +31,7 @@ interface Result {
 
 export class Diagnostics {
   private readonly metrics = document.querySelector<HTMLOutputElement>('#metrics')!;
+  private readonly physics = document.querySelector<HTMLOutputElement>('#physics-metrics')!;
   private readonly status = document.querySelector<HTMLParagraphElement>('#status')!;
   private readonly run = document.querySelector<HTMLButtonElement>('#run')!;
   private readonly download = document.querySelector<HTMLButtonElement>('#export')!;
@@ -49,6 +52,7 @@ export class Diagnostics {
   constructor(
     private readonly getSettings: () => Settings,
     private readonly animate: (progress: number) => void,
+    private readonly getPhysics: () => PhysicsStats | undefined,
   ) {
     this.antialias.disabled = false;
     this.run.disabled = false;
@@ -123,6 +127,20 @@ export class Diagnostics {
       `DPR ${dpr}`, `zoom ${getZoom().toFixed(2)}×`,
       `${vertices.toLocaleString('ru')} вершин`, `${triangles.toLocaleString('ru')} треугольников`,
     ].join(' · ');
+    const physics = this.getPhysics();
+    if (physics) {
+      this.physics.hidden = false;
+      const ms = (time: number) => `${time.toFixed(2)} мс`;
+      this.physics.textContent = [
+        `Шаг физики ${ms(physics.stepMs)}`,
+        `Тела ${physics.bodies} (активные ${physics.active}, спящие ${physics.sleeping})`,
+        `Коллайдеры ${physics.colliders}`,
+        `Обновление коллайдеров ${ms(physics.terrainMs)}`,
+        `Чанки ${physics.changedChunks}`,
+        `Difference ${ms(physics.differenceMs)}`,
+        `Триангуляция ${ms(physics.triangulationMs)}`,
+      ].join(' · ');
+    }
     this.interval = [];
     this.lastUpdate = now;
     if (this.test?.firstFrame !== undefined) {
