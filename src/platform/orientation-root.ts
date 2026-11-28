@@ -8,7 +8,10 @@ export class OrientationRoot extends Container {
     this.addChild(this.cameraOffset);
   }
 
-  mount(world: Container) { this.cameraOffset.addChild(world); }
+  mount(background: Container, world: Container) {
+    this.addChildAt(background, 0);
+    this.cameraOffset.addChild(world);
+  }
 
   orient(angle: 0 | 90, width: number) {
     this.rotation = angle === 90 ? Math.PI / 2 : 0;

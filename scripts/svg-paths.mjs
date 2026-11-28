@@ -69,6 +69,47 @@ function flatten(points, output, tolerance, depth = 0) {
   flatten(right.reverse(), output, tolerance, depth+1);
 }
 
+function flattenArc({ x0, y0, x, y, rx, ry, xAxisRotation, largeArc, sweep }, output, tolerance) {
+  if (x0 === x && y0 === y) return;
+  if (!rx || !ry) {
+    output.push([x, y]);
+    return;
+  }
+
+  // SVG endpoint-to-center conversion in the ellipse's local axes.
+  const rotation = xAxisRotation * Math.PI / 180;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const dx = (x0 - x) / 2;
+  const dy = (y0 - y) / 2;
+  const localX = cos * dx + sin * dy;
+  const localY = -sin * dx + cos * dy;
+  const radiusScale = Math.max(1, Math.hypot(localX / rx, localY / ry));
+  rx = Math.abs(rx) * radiusScale;
+  ry = Math.abs(ry) * radiusScale;
+  const u = localX / rx;
+  const v = localY / ry;
+  const length = u*u + v*v;
+  const factor = (largeArc === sweep ? -1 : 1) * Math.sqrt(Math.max(0, 1 / length - 1));
+  const cx = factor * v;
+  const cy = -factor * u;
+  const start = Math.atan2(v - cy, u - cx);
+  const end = Math.atan2(-v - cy, -u - cx);
+  let span = end - start;
+  if (sweep && span < 0) span += 2 * Math.PI;
+  if (!sweep && span > 0) span -= 2 * Math.PI;
+
+  const step = 2 * Math.acos(1 - Math.min(1, tolerance / Math.max(rx, ry)));
+  const segments = Math.ceil(Math.abs(span) / step);
+  for (let i = 1; i < segments; i++) {
+    const angle = start + span * i / segments;
+    const px = rx * (cx + Math.cos(angle));
+    const py = ry * (cy + Math.sin(angle));
+    output.push([(x0 + x) / 2 + cos*px - sin*py, (y0 + y) / 2 + sin*px + cos*py]);
+  }
+  output.push([x, y]);
+}
+
 function pathContours(data, tolerance) {
   const contours = [];
   let contour;
@@ -92,6 +133,7 @@ function pathContours(data, tolerance) {
         flatten([start, quadraticControl, end], contour.points, tolerance);
         break;
       case 'C': flatten([start, [x1, y1], [x2, y2], end], contour.points, tolerance); break;
+      case 'A': flattenArc(command, contour.points, tolerance); break;
       case 'Z': contour.closed = true; break;
       default: throw Error(`Unsupported path command: ${code}`);
     }
@@ -122,9 +164,10 @@ export function shapeContours(element, tolerance) {
       }
       return [{ points: [[x, y], [x+w, y], [x+w, y+h], [x, y+h]], closed: true }];
     }
+    case 'circle':
     case 'ellipse': {
-      const rx = num('rx');
-      const ry = num('ry');
+      const rx = num(element.localName === 'circle' ? 'r' : 'rx');
+      const ry = num(element.localName === 'circle' ? 'r' : 'ry');
       const cx = num('cx');
       const cy = num('cy');
       const step = 2 * Math.acos(1 - Math.min(1, tolerance / Math.max(rx, ry)));

@@ -3,6 +3,7 @@ import { Container, Graphics } from 'pixi.js';
 import { CharacterAnimator } from './character-animator';
 import type { CharacterArt, CharacterRenderer } from './character-renderer';
 import type * as Rapier from '@dimforge/rapier2d-compat';
+import mapConfig from './assets/geometry-map/map_config.json';
 import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 
@@ -12,6 +13,8 @@ export interface CharacterCommand {
   jump?: Jump;
 }
 
+// The ground ray resolves the actual foot height after terrain destruction.
+const spawnColumns = mapConfig.spawnPoints.map(({ x }) => x);
 const up = { x: 0, y: -1 };
 const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
@@ -179,8 +182,8 @@ export class CharacterController {
   }
 
   private respawn() {
-    const preferred = config.spawnColumns.map((column) => this.width * column);
-    if (this.index > 0) preferred.unshift(this.width * (0.16 + (this.index * 7 % 17) / 17 * 0.64));
+    const start = this.index % spawnColumns.length;
+    const preferred = [...spawnColumns.slice(start), ...spawnColumns.slice(0, start)];
     let spawn = this.findSpawn(preferred);
     if (!spawn) {
       const columns = Math.ceil(this.width / config.spawnScanStride);

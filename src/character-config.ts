@@ -23,5 +23,4 @@ export const characterConfig = {
   spawnClearance: 9,
   spawnScanStride: 20,
   respawnMargin: 48,
-  spawnColumns: [0.36, 0.52, 0.67, 0.25, 0.80, 0.14],
 } as const;

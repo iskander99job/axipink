@@ -5,7 +5,7 @@ import { fillPolygon, intersect, polygonPaths, strokePolygon, triangulate } from
 import { addTriangles, paint, reference } from './svg-paint.mjs';
 import { compileSolidChunks } from './solid-chunks.mjs';
 
-const assetDir = new URL('../src/assets/house-of-cards/', import.meta.url);
+const assetDir = new URL('../src/assets/geometry-map/', import.meta.url);
 const outputDir = new URL('../src/generated/', import.meta.url);
 const mapTolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
 const appearance = ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap'];
@@ -16,6 +16,7 @@ const attributes = {
   path: [...shared, 'd', 'clip-rule'],
   rect: [...shared, 'x', 'y', 'width', 'height', 'rx', 'ry'],
   ellipse: [...shared, 'cx', 'cy', 'rx', 'ry'],
+  circle: [...shared, 'cx', 'cy', 'r'],
   defs: ['id'],
   clipPath: ['id', 'clipPathUnits'],
   linearGradient: ['id', 'gradientUnits', 'x1', 'y1', 'x2', 'y2'],
@@ -49,7 +50,8 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
   const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
   const definitions = new Map();
   validate(root, definitions);
-  const [x, y, width, height] = numbers(root.getAttribute('viewBox'));
+  const viewBox = root.getAttribute('viewBox');
+  const [x, y, width, height] = numbers(viewBox);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isInteger(width) || !Number.isInteger(height) ||
     width <= 0 || height <= 0 || width !== Number(root.getAttribute('width')) || height !== Number(root.getAttribute('height'))) {
     throw Error('Expected matching integer SVG width, height and a valid viewBox');
@@ -123,7 +125,7 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
       if (brush) emit(polygon, brush);
     }
   }
-  const result = () => ({ width, height, solidPaths, batches: batches.filter(({ indices }) => indices.length) });
+  const result = () => ({ width, height, viewBox, solidPaths, batches: batches.filter(({ indices }) => indices.length) });
   if (!partNames) {
     draw(root, identity, {}, viewport);
     return [result()];
@@ -203,20 +205,31 @@ function encode({ width, height, batches }) {
   return Buffer.concat(chunks);
 }
 
+const map = JSON.parse(await readFile(new URL('map_config.json', assetDir), 'utf8'));
+const { scale, offsetX, offsetY } = map.terrainTransform;
+if (map.worldWidth !== map.svgWidth || map.worldHeight !== map.svgHeight ||
+    scale !== 1 || offsetX !== 0 || offsetY !== 0) {
+  throw Error('Geometry Map requires identical SVG and world coordinates');
+}
+
 await mkdir(outputDir, { recursive: true });
 for (const name of ['background', 'terrain']) {
   try {
-    const [layer] = compile(await readFile(new URL(`${name}.svg`, assetDir), 'utf8'), name === 'terrain');
+    const source = await readFile(new URL(`${name}.svg`, assetDir), 'utf8');
+    const [layer] = compile(source, name === 'terrain');
+    if (layer.width !== map.svgWidth || layer.height !== map.svgHeight || layer.viewBox !== map.viewBox) {
+      throw Error('SVG canvas differs from map_config.json');
+    }
     if (name === 'terrain') {
       const solid = compileSolidChunks(layer.solidPaths, layer.width, layer.height);
       await writeFile(new URL('terrain-solid.json', outputDir), JSON.stringify(solid));
-      console.log(`House of Cards terrain: ${solid.chunks.length} solid chunks`);
+      console.log(`Geometry Map terrain: ${solid.chunks.length} solid chunks`);
     }
     const bytes = encode(layer);
     await writeFile(new URL(`${name}.bin`, outputDir), bytes);
-    console.log(`House of Cards ${name}: ${bytes.readUInt32LE(8)} mesh batches, ${bytes.length} bytes`);
+    console.log(`Geometry Map ${name}: ${bytes.readUInt32LE(8)} mesh batches, ${bytes.length} bytes`);
   } catch (cause) {
-    throw Error(`Failed to compile House of Cards ${name}.svg`, { cause });
+    throw Error(`Failed to compile Geometry Map ${name}.svg`, { cause });
   }
 }
 

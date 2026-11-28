@@ -31,8 +31,8 @@ async function main() {
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
-  const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
-  orientationRoot.mount(world);
+  const { world, backgroundLayer, resizeBackground, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
+  orientationRoot.mount(backgroundLayer, world);
   let renderer = await createRenderer(true);
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
@@ -117,7 +117,10 @@ async function main() {
     height = nextHeight;
     dpr = nextDpr;
 
-    if (dimensionsChanged) camera.resize(width, height, initial);
+    if (dimensionsChanged) {
+      resizeBackground(width, height);
+      camera.resize(width, height, initial);
+    }
     diagnostics.reset('Стресс-тест прерван из-за изменения размера экрана.');
   }
 
