@@ -33,6 +33,7 @@ export class Diagnostics {
   private readonly metrics = document.querySelector<HTMLOutputElement>('#metrics')!;
   private readonly physics = document.querySelector<HTMLOutputElement>('#physics-metrics')!;
   private readonly character = document.querySelector<HTMLOutputElement>('#character-metrics')!;
+  private readonly effects = document.querySelector<HTMLOutputElement>('#effects-metrics')!;
   private readonly status = document.querySelector<HTMLParagraphElement>('#status')!;
   private readonly run = document.querySelector<HTMLButtonElement>('#run')!;
   private readonly download = document.querySelector<HTMLButtonElement>('#export')!;
@@ -43,6 +44,7 @@ export class Diagnostics {
   private lastFrame = 0;
   private interval: number[] = [];
   private lastUpdate = 0;
+  private lastEffectsUpdate = -Infinity;
   private result?: Result;
   private test?: {
     startedAt: string;
@@ -56,6 +58,7 @@ export class Diagnostics {
     private readonly animate: (progress: number) => void,
     private readonly getPhysics: () => PhysicsStats | undefined,
     private readonly getCharacter: () => ReturnType<PhysicsWorld['characterStats']> | undefined,
+    private readonly getEffects: () => { particles: number; effects: number },
   ) {
     this.antialias.disabled = false;
     this.run.disabled = false;
@@ -127,6 +130,12 @@ export class Diagnostics {
       }
     }
 
+    if (now - this.lastEffectsUpdate >= 100) {
+      const { particles, effects } = this.getEffects();
+      const value = `Частицы ${particles} · Эффекты ${effects}`;
+      if (this.effects.textContent !== value) this.effects.textContent = value;
+      this.lastEffectsUpdate = now;
+    }
     if (delta > 0) this.interval.push(delta);
     if (now - this.lastUpdate < 1000 || !this.interval.length) return;
     const { fps, meanMs, p95Ms, p99Ms } = summarize(this.interval);

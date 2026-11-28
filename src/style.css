@@ -34,7 +34,7 @@ button, select { font: inherit; min-height: 36px; }
 
 .panel summary { cursor: pointer; font-weight: 600; }
 .panel[open] summary { margin-bottom: 8px; }
-#character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+#effects-metrics, #character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 
 #character-controls {
   display: none;
@@ -146,3 +146,5 @@ body[data-mode="battle"] .panel { top: calc(max(8px, env(safe-area-inset-top)) +
   min-width: 145px;
   padding: 14px;
 }
+
+#sound-volume { width: min(85px, 19vw); vertical-align: middle; }

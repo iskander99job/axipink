@@ -1,3 +1,4 @@
+import type { EmitCue } from './presentation-cue';
 import { Container, Graphics } from 'pixi.js';
 import { CharacterAnimator } from './character-animator';
 import type { CharacterArt, CharacterRenderer } from './character-renderer';
@@ -26,6 +27,7 @@ export class CharacterController {
   private readonly animator: CharacterAnimator;
   readonly renderer: CharacterRenderer;
   private blastTime = 0;
+  private dustCooldown = 0;
   private dead = false;
   private readonly outline = new Graphics();
   private readonly body: Rapier.RigidBody;
@@ -60,6 +62,7 @@ export class CharacterController {
     private readonly occupiedSpawn: (x: number, y: number) => boolean,
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
     private readonly onFall: () => boolean,
+    private readonly emit: EmitCue,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -91,6 +94,7 @@ export class CharacterController {
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
       this.vy = -(flip ? config.backflipSpeed : config.jumpSpeed);
       this.airborne = input.jump;
+      this.emit({ type: 'jump' });
       this.flipDirection = -this.direction;
       this.flipTime = 0;
       this.grounded = false;
@@ -141,8 +145,17 @@ export class CharacterController {
     ) : null;
     const normal = ground?.normal1;
     this.surfaceAngle = normal && normal.y < 0 ? Math.atan2(normal.x, -normal.y) * 180 / Math.PI : undefined;
+    const wasGrounded = this.grounded;
     this.grounded = !!normal && -normal.y >= minGroundNormal;
+    this.dustCooldown = Math.max(0, this.dustCooldown - dt);
     if (this.grounded) {
+      if (!wasGrounded && this.vy > 34) {
+        this.emit({ type: 'land', x, y: y + height });
+        this.dustCooldown = 0.12;
+      } else if (Math.abs(this.motionX) > 20 && this.dustCooldown === 0) {
+        this.emit({ type: 'footstep', x, y: y + height });
+        this.dustCooldown = 0.09;
+      }
       this.vy = 0;
       this.airborne = undefined;
     }

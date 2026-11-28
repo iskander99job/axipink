@@ -1,3 +1,4 @@
+import type { EmitCue } from './presentation-cue';
 import type { DestructibleTerrain } from './destructible-terrain';
 import type { ExplosionConfig, Point } from './weapon-config';
 
@@ -10,14 +11,16 @@ export class ExplosionSystem {
   lastMs = 0;
 
   constructor(private readonly terrain: DestructibleTerrain, private readonly targets: () => Iterable<ExplosionTarget>,
-    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void) {}
+    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void,
+    private readonly emit: EmitCue) {}
 
   detonate(id: string, position: Point, config: ExplosionConfig) {
     const start = performance.now();
+    let terrainHit = false;
     try {
       this.onDamage(id, position, config);
       try {
-        this.terrain.cut(position.x, position.y, config.cutRadius);
+        terrainHit = this.terrain.cut(position.x, position.y, config.cutRadius) > 0;
       } catch (error: unknown) {
         console.error('Не удалось вырезать кратер.', error);
       }
@@ -32,5 +35,6 @@ export class ExplosionSystem {
     } finally {
       this.lastMs = performance.now() - start;
     }
+    this.emit({ type: 'explosion', x: position.x, y: position.y, radius: config.cutRadius, terrainHit });
   }
 }

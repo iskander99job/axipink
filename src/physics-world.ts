@@ -1,3 +1,4 @@
+import type { EmitCue } from './presentation-cue';
 import type { BattleAction } from './battle/battle-manager';
 import type { BattlePort } from './battle-port';
 import { Container, Graphics } from 'pixi.js';
@@ -106,13 +107,13 @@ export class PhysicsWorld {
   private differenceMs = 0;
   private triangulationMs = 0;
 
-  static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number) {
+  static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number, emit: EmitCue) {
     const api = await import('@dimforge/rapier2d-compat');
     await api.init();
     const art = await loadCharacterArt();
     try {
       const weaponArt = await loadWeaponArt();
-      return new PhysicsWorld(api, scene, terrain, width, height, art, weaponArt);
+      return new PhysicsWorld(api, scene, terrain, width, height, art, weaponArt, emit);
     } catch (error) {
       art.dispose();
       throw error;
@@ -127,13 +128,14 @@ export class PhysicsWorld {
     private readonly height: number,
     private readonly art: CharacterArt,
     weaponArt: WeaponArt,
+    private readonly emit: EmitCue,
   ) {
     this.world = new api.World({ x: 0, y: 9.81 });
     this.world.timestep = timestep;
     this.world.maxCcdSubsteps = 2;
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
-      (id, position, config) => this.battle?.explosion(id, position, config));
-    const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height);
+      (id, position, config) => this.battle?.explosion(id, position, config), emit);
+    const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height, emit);
     this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer, (action) => this.command(action));
     try {
       const start = performance.now();
@@ -183,7 +185,7 @@ export class PhysicsWorld {
           if (!this.battle) return false;
           this.battle.fall(index);
           return true;
-        });
+        }, this.emit);
       character.setDebug(this.debug);
       this.characters.push(character);
       this.layer.addChild(character.view);

@@ -15,10 +15,12 @@
     "@dimforge/rapier2d-compat": "^0.21.0",
     "clipper2-wasm": "^0.4.0",
     "earcut": "^3.2.4",
+    "howler": "^2.2.4",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "@types/earcut": "^3.0.0",
+    "@types/howler": "^2.2.13",
     "@xmldom/xmldom": "^0.9.12",
     "clipper-lib": "^6.4.2",
     "svg-path-parser": "^1.1.0",

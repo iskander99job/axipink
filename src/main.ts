@@ -1,3 +1,7 @@
+import { Matrix } from 'pixi.js';
+import { AudioManager } from './audio-manager';
+import { EffectsManager } from './effects-manager';
+import type { EmitCue } from './presentation-cue';
 import { BattleSession } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
@@ -24,6 +28,31 @@ async function main() {
   let renderer = await createRenderer(true);
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
+  const effects = new EffectsManager(world);
+  const audio = new AudioManager();
+  const presentationInput = new AbortController();
+  const fxControl = document.querySelector<HTMLInputElement>('#effects-enabled')!;
+  const shakeControl = document.querySelector<HTMLInputElement>('#shake-enabled')!;
+  const soundControl = document.querySelector<HTMLInputElement>('#sound-enabled')!;
+  const volume = document.querySelector<HTMLInputElement>('#sound-volume')!;
+  const applyPresentationSettings = () => {
+    effects.setEnabled(fxControl.checked);
+    effects.setShake(shakeControl.checked);
+    audio.setEnabled(soundControl.checked);
+    audio.setVolume(volume.valueAsNumber);
+  };
+  for (const input of [fxControl, shakeControl, soundControl, volume]) {
+    input.addEventListener('input', applyPresentationSettings, { signal: presentationInput.signal });
+  }
+  applyPresentationSettings();
+  const unlockAudio = (event: Event) => { if (event.isTrusted) audio.unlock(); };
+  const unlockOptions = { capture: true, signal: presentationInput.signal };
+  document.addEventListener('pointerup', unlockAudio, unlockOptions);
+  document.addEventListener('keydown', unlockAudio, unlockOptions);
+  const emit: EmitCue = (cue) => {
+    try { effects.receive(cue); } catch (error: unknown) { console.error(error); }
+    try { audio.receive(cue); } catch (error: unknown) { console.error(error); }
+  };
   let width = 0;
   let height = 0;
   let dpr = 2;
@@ -40,7 +69,7 @@ async function main() {
     viewportHeight: height,
     antialias: antialiasEnabled(),
     ...meshStats,
-  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats());
+  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats(), () => effects.stats());
 
   diagnostics.antialias.checked = antialiasEnabled();
 
@@ -107,12 +136,14 @@ async function main() {
     weaponInput.cancel();
     battle?.dispose();
     battle = undefined;
+    effects.clear();
+    audio.clear();
     document.body.dataset.mode = duel ? 'battle' : 'sandbox';
     if (duel) {
       panel.open = false;
       follow.checked = true;
       physics.setDebug(false);
-      battle = new BattleSession(physics, world, inputLocked);
+      battle = new BattleSession(physics, world, inputLocked, emit);
     } else {
       physics.resetScenario(1);
       syncRoster(physics);
@@ -134,7 +165,7 @@ async function main() {
       if (disposed) return;
       controls.setTerrain(terrain);
       try {
-        const simulation = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight);
+        const simulation = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight, emit);
         if (disposed) simulation.dispose();
         else {
           physics = simulation;
@@ -160,6 +191,7 @@ async function main() {
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasBattleLocked = false;
+  const shakenTransform = new Matrix();
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
@@ -173,15 +205,26 @@ async function main() {
     physics?.frame(now, characterInput.read);
     const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
     if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
-    battle?.render(now);
+    effects.frame(delta);
+    const shake = effects.offset;
+    battle?.render(now, shake);
     diagnostics.frame(now, getZoom);
-    renderer.render(world);
+    if (shake.x || shake.y) {
+      world.updateLocalTransform();
+      shakenTransform.copyFrom(world.localTransform);
+      shakenTransform.tx += shake.x;
+      shakenTransform.ty += shake.y;
+      renderer.render({ container: world, transform: shakenTransform });
+    } else {
+      renderer.render(world);
+    }
     frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
     physics?.resetClock();
     lastFrame = undefined;
+    audio.setVisible(!document.hidden);
     if (document.hidden) {
       characterInput.clear();
       weaponInput.cancel();
@@ -232,6 +275,9 @@ async function main() {
     cancelAnimationFrame(frameId);
     battle?.dispose();
     physics?.dispose();
+    presentationInput.abort();
+    effects.dispose();
+    audio.dispose();
     physics = undefined;
   });
   document.addEventListener('visibilitychange', syncVisibility);

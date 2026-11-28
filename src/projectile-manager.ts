@@ -1,3 +1,4 @@
+import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
@@ -16,6 +17,9 @@ interface Projectile {
   previous: Point;
   angle: number;
   age: number;
+  lastBounce: number;
+  speedBeforeStep: number;
+  nextTrail: number;
 }
 
 const capacity = 16;
@@ -36,6 +40,7 @@ export class ProjectileManager {
     private readonly explosions: ExplosionSystem,
     private readonly width: number,
     private readonly height: number,
+    private readonly emit: EmitCue,
   ) {
     this.events = new api.EventQueue(true);
   }
@@ -59,6 +64,9 @@ export class ProjectileManager {
     if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
+    const angle = Math.atan2(direction.y, direction.x);
+    if (projectile.mode === 'impact') this.emit({ type: 'rocket-shot', x: muzzle.x, y: muzzle.y, angle });
+    else this.emit({ type: 'grenade-throw' });
     const radius = characterConfig.radius + projectile.radius + 0.6;
     const clear = (distance: number) => {
       const x = muzzle.x - origin.x + direction.x * distance;
@@ -91,7 +99,6 @@ export class ProjectileManager {
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
     const speed = (config.minSpeed + (config.maxSpeed - config.minSpeed) * charge) / scale;
-    const angle = Math.atan2(direction.y, direction.x);
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
       .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
@@ -106,10 +113,11 @@ export class ProjectileManager {
       node.scale.set(projectile.width / width);
       node.position.set(x * scale, y * scale);
       node.rotation = angle;
-      const entry = { id, body, collider, node, owner, config, previous: { x, y }, angle, age: 0 };
+      const entry = { id, body, collider, node, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.layer.addChild(node);
       this.projectiles.set(collider.handle, entry);
       this.latest = entry;
+      if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
       this.world.removeRigidBody(body);
       throw error;
@@ -122,6 +130,10 @@ export class ProjectileManager {
       const position = projectile.body.translation();
       projectile.previous.x = position.x;
       projectile.previous.y = position.y;
+      if (projectile.config.projectile.mode === 'timer') {
+        const velocity = projectile.body.linvel();
+        projectile.speedBeforeStep = Math.hypot(velocity.x, velocity.y) * scale;
+      }
     }
     this.world.step(this.events, this.hooks);
   }
@@ -130,10 +142,14 @@ export class ProjectileManager {
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (!projectile || projectile.config.projectile.mode !== 'impact') return;
+      if (!projectile) return;
       const other = projectile.collider.handle === a ? b : a;
       if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
-        this.impacts.add(projectile);
+        if (projectile.config.projectile.mode === 'impact') this.impacts.add(projectile);
+        else if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
+          projectile.lastBounce = projectile.age;
+          this.emit({ type: 'grenade-bounce' });
+        }
       }
     });
     for (const entry of this.projectiles.values()) {
@@ -146,6 +162,10 @@ export class ProjectileManager {
       if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
         this.remove(entry);
         if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+      } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
+        Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
+        entry.nextTrail = entry.age + 0.038;
+        this.emit({ type: 'rocket-trail', x: entry.previous.x * scale, y: entry.previous.y * scale });
       }
     }
     this.impacts.clear();
@@ -172,6 +192,7 @@ export class ProjectileManager {
 
   private remove(entry: Projectile) {
     this.projectiles.delete(entry.collider.handle);
+    if (entry.config.projectile.mode === 'impact') this.emit({ type: 'rocket-stop', id: entry.id });
     this.world.removeRigidBody(entry.body);
     entry.node.destroy({ children: true });
     if (this.latest === entry) {
