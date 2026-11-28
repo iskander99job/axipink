@@ -15,7 +15,7 @@ const phaseLabels = {
   BATTLE_START: 'Начало боя',
   TURN_START: 'Начало хода',
   PLAYER_CONTROL: 'Ход',
-  ATTACK: 'Атака',
+  RETREAT: 'Отход',
   PROJECTILE_FLIGHT: 'Снаряд в полёте',
   PHYSICS_SETTLING: 'Ожидание остановки',
   TURN_END: 'Конец хода',
@@ -57,6 +57,7 @@ export class BattleSession implements BattlePort {
         get position() { return physics.character.position; },
         get target() { return physics.fighterAt(0).position; },
         get facing() { return physics.character.facing; },
+        get terrainRevision() { return physics.botTerrainRevision; },
         get grounded() { return physics.character.onGround; },
         get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
@@ -65,7 +66,7 @@ export class BattleSession implements BattlePort {
         gravity: physics.gravity * weapon.projectile.gravityScale,
         width: physics.arenaWidth,
         height: physics.arenaHeight,
-        destination: (direction, kind) => physics.botDestination(direction, kind),
+        destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
         projectileHit: (from, to) => physics.projectileTerrainHit(from, to, weapon.projectile.radius),
         canWalk: (direction) => physics.canWalk(direction),
         ray: (angle, facing) => {
@@ -140,9 +141,13 @@ export class BattleSession implements BattlePort {
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
   get canControl() { return this.core.canControl && !this.botTurn; }
   get canAct() { return this.core.canControl; }
+  get canMove() { return this.core.canMove && !this.botTurn; }
+  get retreating() { return this.core.turn.phase === 'RETREAT'; }
 
   botInput(seconds: number) {
-    return this.botTurn && this.canAct ? this.bot?.step(seconds) : undefined;
+    if (!this.botTurn || !this.bot) return;
+    if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining);
+    if (this.canAct) return this.bot.step(seconds);
   }
   get finished() { return this.core.result !== undefined; }
 
@@ -208,7 +213,7 @@ export class BattleSession implements BattlePort {
     const active = players.find(({ id }) => id === this.core.turn.playerId);
     const status = [active?.name, phaseLabels[this.core.turn.phase]].filter(Boolean).join(' · ');
     if (this.status.textContent !== status) this.status.textContent = status;
-    const timer = `${Math.ceil(this.core.turn.remaining)} с`;
+    const timer = `${Math.ceil(this.core.turn.remaining - 1e-9)} с`;
     if (this.timer.textContent !== timer) this.timer.textContent = timer;
     const endDisabled = !this.canControl || this.locked();
     if (this.end.disabled !== endDisabled) this.end.disabled = endDisabled;

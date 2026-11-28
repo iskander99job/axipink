@@ -109,6 +109,7 @@ export class PhysicsWorld {
   private debug = false;
   private stepMs = 0;
   private terrainMs = 0;
+  private terrainRevision = 0;
   private changedChunks = 0;
   private differenceMs = 0;
   private triangulationMs = 0;
@@ -244,7 +245,9 @@ export class PhysicsWorld {
     return result?.position;
   }
 
-  botDestination(direction: -1 | 1, kind: 'walk' | 'jump' | 'backflip'): Point | undefined {
+  get botTerrainRevision() { return this.terrainRevision; }
+
+  botDestination(direction: -1 | 1, kind: 'walk' | 'jump' | 'backflip', walkSteps = 3): Point | undefined {
     const config = characterConfig;
     const shape = new this.api.Capsule(config.halfSegment / unitsPerMeter, config.radius / unitsPerMeter);
     const origin = this.character.position;
@@ -259,7 +262,7 @@ export class PhysicsWorld {
     if (kind === 'walk') {
       if (!this.canWalk(direction)) return;
       let position = origin;
-      for (let step = 0; step < 3; step++) {
+      for (let step = 0; step < walkSteps; step++) {
         const next = { x: position.x + direction * 16, y: position.y - config.stepHeight };
         const top = { x: position.x, y: next.y };
         if (!inBounds(next) || this.botSweep(position, top, shape) || this.botSweep(top, next, shape)) break;
@@ -399,6 +402,7 @@ export class PhysicsWorld {
   }
 
   private updateTerrain(change: TerrainChange) {
+    this.terrainRevision++;
     const start = performance.now();
     const affected = new Set(change.chunks);
     for (const { column, row } of change.chunks) {

@@ -9,6 +9,7 @@ export interface BotConfig {
   trajectorySegments: number;
   actionLimit: number;
   search?: BotSearchConfig;
+  retreat: 'simple' | 'direct' | 'ballistic';
 }
 
 export const easyBot: BotConfig = {
@@ -21,6 +22,7 @@ export const easyBot: BotConfig = {
   shotAngles: [12, 20, 28, 36, 44, 52, 60, 68, 76, 4, -8, -20, -32],
   trajectorySegments: 24,
   actionLimit: 7,
+  retreat: 'simple',
 };
 
 export interface BotSearchConfig {
@@ -44,6 +46,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     shotAngles: Array.from({ length: 23 }, (_, i) => 78 - i * 5),
     trajectorySegments: 28,
     actionLimit: 12,
+    retreat: 'direct',
     search: {
       minDamage: 10, stayScore: 33, movementCost: 7, blastMargin: 5,
       aimOffsets: [0, -18], moves: ['walk', 'jump'], knockbackBonus: 0,
@@ -58,6 +61,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     shotAngles: Array.from({ length: 39 }, (_, i) => 82 - i * 3),
     trajectorySegments: 34,
     actionLimit: 18,
+    retreat: 'ballistic',
     search: {
       minDamage: 8, stayScore: 45, movementCost: 8, blastMargin: 12,
       aimOffsets: [0, -25, 25], moves: ['walk', 'jump', 'backflip'], knockbackBonus: 46,

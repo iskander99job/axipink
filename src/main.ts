@@ -117,9 +117,11 @@ export async function startMission(orientation: OrientationManager, difficulty: 
 
   resize();
   const inputLocked = () => disposed;
-  const gameplayLocked = () => inputLocked() || !physics || (battle ? !battle.canControl : physics.weapon.projectiles.count > 0);
-  const characterInput = bindCharacterInput(gameplayLocked);
-  const weaponInput = bindWeaponInput(gameplayLocked, () => !battle?.botTurn);
+  const controlsLocked = () => inputLocked() || !physics;
+  const movementLocked = () => controlsLocked() || (battle ? !battle.canMove : !!physics?.weapon.projectiles.count);
+  const weaponLocked = () => controlsLocked() || (battle ? !battle.canControl : !!physics?.weapon.projectiles.count);
+  const characterInput = bindCharacterInput(movementLocked);
+  const weaponInput = bindWeaponInput(weaponLocked, () => !battle?.botTurn);
   const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => console.warn(message));
 
   function syncRoster(simulation: PhysicsWorld) {
@@ -210,22 +212,20 @@ export async function startMission(orientation: OrientationManager, difficulty: 
   let fpsFrames = 0;
   let frameId = 0;
   let lastFrame: number | undefined;
-  let wasGameplayLocked = true;
+  let wasMovementLocked = true;
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
-    const locked = gameplayLocked();
-    if (locked !== wasGameplayLocked) {
-      if (locked) {
-        characterInput.clear();
-        weaponInput.cancel();
-      }
+    const locked = movementLocked();
+    if (locked !== wasMovementLocked) {
+      if (locked) characterInput.clear();
       characterInput.setEnabled(!locked);
-      wasGameplayLocked = locked;
+      wasMovementLocked = locked;
     }
-    const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
+    const actor = physics?.character.view;
+    const target = battle?.retreating ? actor : physics?.weapon.projectiles.followTarget ?? actor;
     if (target?.visible && follow.checked) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;

@@ -22,11 +22,14 @@ export class BattleManager {
   readonly participants: PlayerManager;
   readonly turn: TurnManager;
   readonly health: HealthSystem;
+  private readonly firstPlayerId?: string;
   private readonly damage = new DamageSystem();
   result?: BattleResult;
 
-  constructor(private readonly config: BattleConfig, createId: () => string) {
+  constructor(private readonly config: BattleConfig, createId: () => string, random = Math.random) {
     this.participants = new PlayerManager(config.participants, createId);
+    const { players } = this.participants;
+    this.firstPlayerId = players[Math.floor(random() * players.length)]?.id;
     this.health = new HealthSystem(this.participants.fighters.map(({ id }) => id), config.maxHp);
     this.turn = new TurnManager(config);
   }
@@ -37,8 +40,12 @@ export class BattleManager {
 
   get canControl() { return this.turn.phase === 'PLAYER_CONTROL' && this.activeFighter !== undefined; }
 
+  get canMove() { return (this.turn.phase === 'PLAYER_CONTROL' || this.turn.phase === 'RETREAT') && this.activeFighter !== undefined; }
+
   dispatch(command: BattleCommand) {
-    if (!this.canControl || command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
+    if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
+    if (command.type === 'MOVE') return this.canMove;
+    if (!this.canControl) return false;
     if (command.type === 'ATTACK') this.turn.attack();
     else if (command.type === 'END_TURN') this.turn.settle();
     return true;
@@ -68,7 +75,10 @@ export class BattleManager {
         this.result = winnerId === undefined ? { draw: true } : { winnerId };
         this.turn.finish();
       } else {
-        const next = this.participants.nextEligible(this.turn.playerId, (id) => alive.has(id));
+        const first = this.turn.phase === 'BATTLE_START' && this.firstPlayerId;
+        const next = first && alive.has(first)
+          ? first
+          : this.participants.nextEligible(this.turn.playerId, (id) => alive.has(id));
         if (next) {
           this.turn.begin(next);
         }

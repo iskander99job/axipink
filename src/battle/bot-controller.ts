@@ -1,30 +1,38 @@
 import type { CharacterCommand } from '../character-controller';
 import { maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
+import { findCover } from './bot-cover-search';
+import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
 import { BotShotSearch } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
 
-type Facing = -1 | 1;
-type MoveKind = 'walk' | 'jump' | 'backflip';
-interface BotMove { kind: MoveKind; direction: Facing; destination: Point }
 interface BotPlan { shot?: Shot; move?: BotMove }
 
-interface BotControls extends ShotWorld {
+interface BotControls extends ShotWorld, CoverWorld {
   readonly position: Point;
   readonly target: Point;
   readonly facing: Facing;
+  readonly terrainRevision: number;
   readonly grounded: boolean;
   readonly ready: boolean;
   readonly aimDegrees: number;
   readonly power: number;
   canWalk(direction: Facing): boolean;
-  destination(direction: Facing, kind: MoveKind): Point | undefined;
   face(direction: Facing): boolean;
   aim(degrees: number): boolean;
   charge(): boolean;
   fire(): void;
   end(): void;
+}
+
+interface RetreatPlan {
+  revision: number;
+  origin: Point;
+  target: Point;
+  search?: ReturnType<typeof findCover>;
+  move?: BotMove;
+  jumpUntil?: number;
 }
 
 const idle: CharacterCommand = { direction: 0 };
@@ -41,6 +49,8 @@ export class BotController {
   private search?: Generator<void, BotPlan, void>;
   private move?: BotMove;
   private moved = false;
+  private cover?: RetreatPlan;
+  private coverAttempts = 0;
 
   constructor(private readonly config: BotConfig, private readonly controls: BotControls,
     private readonly random = Math.random) {
@@ -55,6 +65,8 @@ export class BotController {
     this.search = undefined;
     this.move = undefined;
     this.moved = false;
+    this.cover = undefined;
+    this.coverAttempts = 0;
   }
 
   step(seconds: number): CharacterCommand {
@@ -139,6 +151,49 @@ export class BotController {
     return idle;
   }
 
+  retreat(remaining: number): CharacterCommand {
+    const controls = this.controls;
+    const tactic = this.config.retreat;
+    let plan = this.cover;
+    // Let a jump finish without steering, using the same flight as the landing probe.
+    if (plan?.jumpUntil !== undefined && remaining > plan.jumpUntil) return idle;
+    if (!controls.grounded) return idle;
+
+    const outdated = plan && (plan.revision !== controls.terrainRevision ||
+      Math.hypot(controls.target.x - plan.target.x, controls.target.y - plan.target.y) > 32);
+    const displaced = plan?.search &&
+      Math.hypot(controls.position.x - plan.origin.x, controls.position.y - plan.origin.y) > 8;
+    if (!plan || outdated || displaced) {
+      if (remaining < 0.4 || this.coverAttempts >= (tactic === 'simple' ? 1 : 3)) return idle;
+      const origin = { ...controls.position };
+      const target = { ...controls.target };
+      plan = { origin, target, revision: controls.terrainRevision,
+        search: findCover(controls, tactic, origin, target, remaining) };
+      this.cover = plan;
+      this.coverAttempts++;
+    }
+
+    if (plan.search) {
+      const result = plan.search.next();
+      if (!result.done) return idle;
+      plan.search = undefined;
+      plan.move = result.value;
+      if (plan.move && plan.move.kind !== 'walk') {
+        const move = plan.move;
+        plan.move = undefined;
+        if (remaining < 1.1) return idle;
+        plan.jumpUntil = remaining - 0.2;
+        return this.jumpCommand(move);
+      }
+    }
+
+    const move = plan.move;
+    if (move && (move.destination.x - controls.position.x) * move.direction > 2 &&
+        controls.canWalk(move.direction)) return { direction: move.direction };
+    plan.move = undefined;
+    return idle;
+  }
+
   private *planPositions(origin: Point, target: Point, allowMove: boolean): Generator<void, BotPlan, void> {
     const config = this.config.search!;
     let best: BotPlan = {};
@@ -181,8 +236,12 @@ export class BotController {
     this.phase = 'relocate';
     this.walkUntil = this.elapsed + 1.5;
     if (move.kind === 'walk') return this.relocate();
-    const direction = move.kind === 'backflip' ? (move.direction === 1 ? -1 : 1) : move.direction;
-    return { direction, jump: move.kind };
+    return this.jumpCommand(move);
+  }
+
+  private jumpCommand({ kind, direction }: BotMove): CharacterCommand {
+    if (kind === 'backflip') return { direction: direction === 1 ? -1 : 1, jump: kind };
+    return { direction, jump: kind === 'jump' ? kind : undefined };
   }
 
   private relocate(): CharacterCommand {

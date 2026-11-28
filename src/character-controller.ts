@@ -324,7 +324,7 @@ export class CharacterController {
   get canAim() { return this.view.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
 
   get moving() {
-    return !this.dead && (this.pendingSpawn || !this.grounded || Math.hypot(this.motionX, this.motionY) > 5);
+    return !this.dead && (this.pendingSpawn || Math.hypot(this.motionX, this.motionY) > 5);
   }
   get enabled() { return !this.dead; }
 
