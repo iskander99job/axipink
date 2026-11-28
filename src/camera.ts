@@ -1,0 +1,76 @@
+import type { Container } from 'pixi.js';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
+export class Camera {
+  private x = 0;
+  private y = 0;
+  private width = 1;
+  private height = 1;
+  private scale = 1;
+  private minZoom = 1;
+
+  constructor(
+    private readonly world: Container,
+    private readonly mapWidth: number,
+    private readonly mapHeight: number,
+  ) {}
+
+  get zoom() { return this.scale; }
+  get maxZoom() { return Math.max(this.minZoom * 6, 2); }
+
+  resize(width: number, height: number, initial: boolean) {
+    const center = this.toWorld({ x: this.width / 2, y: this.height / 2 });
+    this.width = width;
+    this.height = height;
+    this.minZoom = Math.min(width / this.mapWidth, height / this.mapHeight);
+    this.focus(
+      initial ? { x: this.mapWidth / 2, y: this.mapHeight / 2 } : center,
+      initial ? this.minZoom : this.scale,
+    );
+  }
+
+  gesture(from: Point, to: Point, factor = 1) {
+    const anchor = this.toWorld(from);
+    this.scale = clamp(this.scale * factor, this.minZoom, this.maxZoom);
+    this.x = to.x - anchor.x * this.scale;
+    this.y = to.y - anchor.y * this.scale;
+    this.apply();
+  }
+
+  focus(center: Point, zoom: number) {
+    this.scale = clamp(zoom, this.minZoom, this.maxZoom);
+    this.x = this.width / 2 - center.x * this.scale;
+    this.y = this.height / 2 - center.y * this.scale;
+    this.apply();
+  }
+
+  stress(progress: number) {
+    const phase = progress * 2 * Math.PI;
+    const zoom = this.minZoom + (this.maxZoom - this.minZoom) *
+      (0.5 - 0.5 * Math.cos(phase * 7));
+    this.focus({
+      x: this.mapWidth * (0.5 + 0.39 * Math.sin(phase * 11)),
+      y: this.mapHeight * (0.5 + 0.39 * Math.sin(phase * 13)),
+    }, zoom);
+  }
+
+  private toWorld(point: Point): Point {
+    return { x: (point.x - this.x) / this.scale, y: (point.y - this.y) / this.scale };
+  }
+
+  private apply() {
+    const freeX = this.width - this.mapWidth * this.scale;
+    const freeY = this.height - this.mapHeight * this.scale;
+    this.x = freeX >= 0 ? freeX / 2 : clamp(this.x, freeX, 0);
+    this.y = freeY >= 0 ? freeY / 2 : clamp(this.y, freeY, 0);
+    this.world.position.set(this.x, this.y);
+    this.world.scale.set(this.scale);
+  }
+}

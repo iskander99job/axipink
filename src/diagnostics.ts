@@ -1,0 +1,137 @@
+const durationMs = 30_000;
+
+function summarize(samples: number[]) {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const mean = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+  const percentile = (p: number) => sorted[Math.ceil(p * sorted.length) - 1];
+  return { fps: 1000 / mean, meanMs: mean, p95Ms: percentile(0.95), p99Ms: percentile(0.99) };
+}
+
+interface Settings {
+  dpr: number;
+  deviceDpr: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}
+
+interface Result {
+  startedAt: string;
+  targetDurationMs: number;
+  elapsedMs: number;
+  settings: Settings;
+  frameCount: number;
+  summary: ReturnType<typeof summarize>;
+  frameTimesMs: number[];
+}
+
+export class Diagnostics {
+  private readonly metrics = document.querySelector<HTMLOutputElement>('#metrics')!;
+  private readonly status = document.querySelector<HTMLParagraphElement>('#status')!;
+  private readonly run = document.querySelector<HTMLButtonElement>('#run')!;
+  private readonly download = document.querySelector<HTMLButtonElement>('#export')!;
+  readonly dpr = document.querySelector<HTMLSelectElement>('#dpr')!;
+
+  private lastFrame = 0;
+  private interval: number[] = [];
+  private lastUpdate = 0;
+  private result?: Result;
+  private test?: {
+    startedAt: string;
+    firstFrame?: number;
+    settings: Settings;
+    samples: number[];
+  };
+
+  constructor(
+    getSettings: () => Settings,
+    private readonly animate: (progress: number) => void,
+  ) {
+    this.run.disabled = false;
+    this.dpr.disabled = false;
+    this.run.onclick = () => {
+      if (document.hidden) return;
+      this.test = { startedAt: new Date().toISOString(), settings: getSettings(), samples: [] };
+      this.setRunning(true);
+      this.showStatus('Стресс-тест · 30 с');
+    };
+    this.download.onclick = () => {
+      if (!this.result) return;
+      const blob = new Blob([JSON.stringify(this.result, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'camera-stress.json';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  }
+
+  get running() { return this.test !== undefined; }
+
+  reset(reason: string) {
+    this.lastFrame = 0;
+    this.interval = [];
+    this.lastUpdate = 0;
+    if (!this.test) return;
+    this.test = undefined;
+    this.setRunning(false);
+    this.showStatus(reason);
+  }
+
+  frame(now: number, dpr: number, getZoom: () => number) {
+    const delta = this.lastFrame ? now - this.lastFrame : 0;
+    this.lastFrame = now;
+
+    const test = this.test;
+    if (test) {
+      if (test.firstFrame === undefined) {
+        test.firstFrame = now;
+        this.animate(0);
+      } else {
+        if (delta > 0) test.samples.push(delta);
+        const elapsedMs = now - test.firstFrame;
+        this.animate(Math.min(1, elapsedMs / durationMs));
+        if (elapsedMs >= durationMs) {
+          this.result = {
+            startedAt: test.startedAt,
+            targetDurationMs: durationMs,
+            elapsedMs,
+            settings: test.settings,
+            frameCount: test.samples.length,
+            summary: summarize(test.samples),
+            frameTimesMs: test.samples,
+          };
+          this.test = undefined;
+          this.setRunning(false);
+          this.showStatus(`Готово · ${test.samples.length} кадров`);
+        }
+      }
+    }
+
+    if (delta > 0) this.interval.push(delta);
+    if (now - this.lastUpdate < 1000 || !this.interval.length) return;
+    const { fps, meanMs, p95Ms, p99Ms } = summarize(this.interval);
+    this.metrics.textContent = [
+      `${fps.toFixed(1)} FPS`, `${meanMs.toFixed(1)} мс`,
+      `p95 ${p95Ms.toFixed(1)} мс`, `p99 ${p99Ms.toFixed(1)} мс`,
+      `DPR ${dpr}`, `zoom ${getZoom().toFixed(2)}×`,
+    ].join(' · ');
+    this.interval = [];
+    this.lastUpdate = now;
+    if (this.test?.firstFrame !== undefined) {
+      const remaining = Math.ceil((durationMs - (now - this.test.firstFrame)) / 1000);
+      this.showStatus(`Стресс-тест · ${remaining} с`);
+    }
+  }
+
+  private setRunning(running: boolean) {
+    this.run.disabled = running;
+    this.dpr.disabled = running;
+    this.download.disabled = running || !this.result;
+  }
+
+  private showStatus(message: string) {
+    this.status.hidden = false;
+    this.status.textContent = message;
+  }
+}

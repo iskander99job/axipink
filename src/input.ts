@@ -1,0 +1,54 @@
+import type { Camera, Point } from './camera';
+
+const midpoint = (a: Point, b: Point): Point => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+});
+const span = (a: Point, b: Point) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+
+export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locked: () => boolean) {
+  const pointers = new Map<number, Point>();
+  const position = (event: MouseEvent): Point => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (locked() || pointers.size >= 2 || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, position(event));
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    const next = position(event);
+    pointers.set(event.pointerId, next);
+    if (locked()) return;
+
+    let other: Point | undefined;
+    for (const [id, point] of pointers) {
+      if (id !== event.pointerId) other = point;
+    }
+    if (other) {
+      camera.gesture(midpoint(previous, other), midpoint(next, other),
+        span(next, other) / span(previous, other));
+    } else {
+      camera.gesture(previous, next);
+    }
+  });
+
+  const remove = (event: PointerEvent) => { pointers.delete(event.pointerId); };
+  canvas.addEventListener('pointerup', remove);
+  canvas.addEventListener('pointercancel', remove);
+  canvas.addEventListener('lostpointercapture', remove);
+
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    if (locked()) return;
+    const point = position(event);
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+    const delta = Math.max(-500, Math.min(500, event.deltaY * unit));
+    camera.gesture(point, point, Math.exp(-delta * 0.002));
+  }, { passive: false });
+}

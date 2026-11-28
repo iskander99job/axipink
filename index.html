@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Renderer &amp; Camera</title>
+  </head>
+  <body>
+    <main id="viewport" aria-label="Игровая карта"></main>
+    <aside class="panel" aria-label="Диагностика рендера">
+      <output id="metrics">Загрузка карты…</output>
+      <div class="controls">
+        <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option>2</option></select></label>
+        <button id="run" disabled>Стресс-тест · 30 с</button>
+        <button id="export" disabled>Экспорт JSON</button>
+      </div>
+      <p id="status" role="status" hidden></p>
+    </aside>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
