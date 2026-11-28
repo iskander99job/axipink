@@ -225,15 +225,42 @@
 }
 #turn-timer { font-size: clamp(15px, 2.4cqw, 25px); font-variant-numeric: tabular-nums; }
 #turn-wind { color: #d8efff; font-variant-numeric: tabular-nums; }
-#end-turn {
-  min-height: 32px;
+#surrender-open,
+.surrender-actions button {
+  min-height: 36px;
   border: 1px solid #ecf8ff80;
   border-radius: 6px;
-  background: #172c39b8;
+  background: #172c39;
   color: #fff;
   pointer-events: auto;
 }
-#end-turn:disabled { opacity: .5; }
+#surrender-open {
+  position: absolute;
+  right: max(10px, var(--safe-right));
+  top: calc(max(10px, var(--safe-top)) + clamp(34px, 5.4cqw, 62px) + 6px);
+  width: 36px;
+}
+#surrender-dialog:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: #101b2bb8;
+  pointer-events: auto;
+}
+.surrender-panel {
+  box-sizing: border-box;
+  width: min(300px, 90%);
+  padding: 16px;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+  background: #141e2d;
+  text-align: center;
+}
+.surrender-panel p { margin: 0 0 14px; }
+.surrender-actions { display: flex; justify-content: center; gap: 10px; }
+.surrender-actions button { padding-inline: 12px; }
 @container (max-width: 420px) {
   .direction-pad { margin-inline-start: 0; }
   .fighter { width: 32%; }

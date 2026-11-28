@@ -79,9 +79,22 @@
             <span id="turn-timer" aria-label="Осталось времени"></span>
             <span id="turn-wind" aria-label="Ветер">Штиль</span>
             <div id="battle-status" role="status"></div>
-            <button id="end-turn" type="button" disabled>Завершить ход</button>
           </div>
+          <button id="surrender-open" type="button" aria-label="Сдаться">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </section>
+        <div id="surrender-dialog" role="dialog" aria-modal="true" aria-labelledby="surrender-question" hidden>
+          <div class="surrender-panel">
+            <p id="surrender-question">Вы действительно хотите сдаться?</p>
+            <div class="surrender-actions">
+              <button id="surrender-confirm" type="button">Сдаться</button>
+              <button id="surrender-cancel" type="button">Отмена</button>
+            </div>
+          </div>
+        </div>
         <div id="battle-overhead" aria-hidden="true" hidden></div>
         <section id="battle-result" aria-label="Результат боя" hidden>
           <strong id="battle-result-text" role="status"></strong>

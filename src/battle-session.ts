@@ -38,7 +38,10 @@ export class BattleSession implements BattlePort {
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
-  private readonly end = document.querySelector<HTMLButtonElement>('#end-turn')!;
+  private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
+  private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
+  private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
+  private readonly surrenderCancel = document.querySelector<HTMLButtonElement>('#surrender-cancel')!;
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
   private readonly resultText = document.querySelector<HTMLElement>('#battle-result-text')!;
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
@@ -91,10 +94,7 @@ export class BattleSession implements BattlePort {
         },
         charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
         fire: () => physics.weapon.release(),
-        end: () => {
-          physics.weapon.cancel();
-          this.command({ type: 'END_TURN' });
-        },
+        cancelCharge: () => physics.weapon.cancel(),
       });
     }
     this.overhead.replaceChildren();
@@ -137,16 +137,43 @@ export class BattleSession implements BattlePort {
     }
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
-    this.end.disabled = true;
-    this.end.onclick = () => { if (this.canControl && !this.locked()) this.command({ type: 'END_TURN' }); };
+    this.surrenderButton.hidden = false;
+    this.surrenderDialog.hidden = true;
+    this.surrenderButton.onclick = () => {
+      if (this.finished || this.locked()) return;
+      this.surrenderDialog.hidden = false;
+      if (!this.botTurn) physics.weapon.cancel();
+      this.surrenderCancel.focus();
+    };
+    const cancel = () => {
+      this.surrenderDialog.hidden = true;
+      this.surrenderButton.focus();
+    };
+    this.surrenderCancel.onclick = cancel;
+    this.surrenderConfirm.onclick = () => {
+      if (!this.core.surrender(players[0].id)) return;
+      this.surrenderDialog.hidden = true;
+      physics.weapon.cancel();
+      physics.weapon.projectiles.clear();
+      this.emit({ type: 'defeat' });
+    };
+    this.surrenderDialog.onkeydown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancel();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        (document.activeElement === this.surrenderCancel ? this.surrenderConfirm : this.surrenderCancel).focus();
+      }
+    };
     this.physics.resetScenario(fighters.length, this);
   }
 
   get wind() { return this.core.turn.wind; }
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
-  get canControl() { return this.core.canControl && !this.botTurn; }
+  get canControl() { return this.core.canControl && !this.botTurn && this.surrenderDialog.hidden; }
   get canAct() { return this.core.canControl; }
-  get canMove() { return this.core.canMove && !this.botTurn; }
+  get canMove() { return this.core.canMove && !this.botTurn && this.surrenderDialog.hidden; }
   get retreating() { return this.core.turn.phase === 'RETREAT'; }
 
   botInput(seconds: number) {
@@ -199,6 +226,7 @@ export class BattleSession implements BattlePort {
     const previous = this.core.turn.playerId;
     const phase = this.core.turn.phase;
     this.core.tick(seconds, projectiles, moving);
+    if (phase === 'PLAYER_CONTROL' && this.core.turn.phase === 'PHYSICS_SETTLING') this.physics.weapon.cancel();
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
       if (this.botTurn) this.bot?.reset();
       this.emit({ type: 'turn-start' });
@@ -222,8 +250,6 @@ export class BattleSession implements BattlePort {
     if (this.timer.textContent !== timer) this.timer.textContent = timer;
     const wind = this.wind === 0 ? 'Штиль' : `${this.wind < 0 ? '←' : '→'} ${Math.abs(this.wind)}`;
     if (this.windIndicator.textContent !== wind) this.windIndicator.textContent = wind;
-    const endDisabled = !this.canControl || this.locked();
-    if (this.end.disabled !== endDisabled) this.end.disabled = endDisabled;
 
     this.world.updateLocalTransform();
     fighters.forEach((fighter, slot) => {
@@ -263,6 +289,7 @@ export class BattleSession implements BattlePort {
     }
     const result = this.core.result;
     if (result && this.result.hidden) {
+      this.surrenderButton.hidden = this.surrenderDialog.hidden = true;
       if ('draw' in result) {
         this.resultText.textContent = 'Ничья';
       } else if (this.botId) {
@@ -273,11 +300,14 @@ export class BattleSession implements BattlePort {
         this.resultText.textContent = `Победа — ${winner.name}\nПоражение — ${loser.name}`;
       }
       this.result.hidden = false;
+      this.result.querySelector('button')?.focus();
     }
   }
 
   dispose() {
-    this.end.onclick = null;
+    this.surrenderButton.onclick = this.surrenderConfirm.onclick = this.surrenderCancel.onclick = null;
+    this.surrenderDialog.onkeydown = null;
+    this.surrenderDialog.hidden = true;
     this.hud.hidden = this.overhead.hidden = this.result.hidden = true;
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();

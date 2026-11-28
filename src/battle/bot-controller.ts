@@ -24,7 +24,7 @@ interface BotControls extends ShotWorld, CoverWorld {
   aim(degrees: number): boolean;
   charge(): boolean;
   fire(): void;
-  end(): void;
+  cancelCharge(): void;
 }
 
 interface RetreatPlan {
@@ -70,11 +70,16 @@ export class BotController {
     this.coverAttempts = 0;
   }
 
+  private retry() {
+    this.controls.cancelCharge();
+    this.reset();
+  }
+
   step(seconds: number): CharacterCommand {
     const controls = this.controls;
     this.elapsed += seconds;
     if (this.elapsed >= this.config.actionLimit || this.phase === 'fired') {
-      controls.end();
+      this.retry();
       return idle;
     }
     if (this.elapsed < this.delay) return idle;
@@ -90,7 +95,7 @@ export class BotController {
       const { shot, move } = plan.value;
       if (move) return this.startMove(move);
       if (!shot) {
-        controls.end();
+        this.retry();
         return idle;
       }
       this.shot = shot;
@@ -122,7 +127,7 @@ export class BotController {
     if (this.phase === 'plan') {
       const shot = this.shot ?? this.planShot(facing);
       if (!shot || !controls.face(facing)) {
-        controls.end();
+        this.retry();
         return idle;
       }
       this.shot = {
@@ -136,14 +141,14 @@ export class BotController {
       const difference = shot.angle - controls.aimDegrees;
       const increment = seconds * this.config.aimDegreesPerSecond;
       if (!controls.aim(controls.aimDegrees + clamp(difference, -increment, increment))) {
-        controls.end();
+        this.retry();
       } else if (Math.abs(difference) <= increment) {
         if (controls.charge()) this.phase = 'charge';
-        else controls.end();
+        else this.retry();
       }
     } else if (controls.power >= shot.power) {
       if (this.config.search && !this.safeToFire(shot, controls.power)) {
-        controls.end();
+        this.retry();
       } else {
         controls.fire();
         this.phase = 'fired';
@@ -219,16 +224,18 @@ export class BotController {
     const toward = target.x < origin.x ? -1 : 1;
     const away = toward === 1 ? -1 : 1;
     // Evaluate only every other angle at hypothetical positions. Replan after moving.
+    let advance: BotMove | undefined;
     const coarseAngles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
     for (const kind of config.moves) {
       for (const direction of [toward, away] as const) {
         const destination = this.controls.destination(direction, kind);
         yield;
         if (!destination) continue;
+        advance ??= { kind, direction, destination };
         yield* evaluate(findShots(destination), coarseAngles, { kind, direction, destination });
       }
     }
-    return best;
+    return best.shot || !advance ? best : { move: advance };
   }
 
   private startMove(move: BotMove): CharacterCommand {

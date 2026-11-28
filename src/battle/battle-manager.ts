@@ -11,8 +11,7 @@ export type BattleAction =
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |
-  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number } |
-  { type: 'END_TURN' };
+  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
 export type BattleEvent = { id: string; damage: number; dead: boolean };
@@ -47,7 +46,15 @@ export class BattleManager {
     if (command.type === 'MOVE') return this.canMove;
     if (!this.canControl) return false;
     if (command.type === 'ATTACK') this.turn.attack();
-    else if (command.type === 'END_TURN') this.turn.settle();
+    return true;
+  }
+
+  surrender(playerId: string) {
+    if (this.result || !this.participants.players.some(({ id }) => id === playerId)) return false;
+    const opponent = this.participants.players.find(({ id }) => id !== playerId);
+    if (!opponent) return false;
+    this.result = { winnerId: opponent.id };
+    this.turn.finish();
     return true;
   }
 
