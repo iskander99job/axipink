@@ -96,7 +96,7 @@ export class CharacterRenderer {
   setWeapon(node?: Container, held?: WeaponConfig['held'], angle = 0) {
     if (this.equipped?.node !== node) {
       this.equipped?.node.removeFromParent();
-      if (node) this.mirror.addChildAt(node, 0);
+      if (node) this.mirror.addChild(node);
     }
     this.equipped = node && held ? { node, held, angle } : undefined;
   }

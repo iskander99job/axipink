@@ -20,6 +20,9 @@ const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
 const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
+// Reserve one membership bit for fighters and exclude it from their contact mask.
+const fighterGroup = 1;
+const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
 
 function approach(value: number, target: number, amount: number) {
   return value + Math.max(-amount, Math.min(amount, target - value));
@@ -74,7 +77,10 @@ export class CharacterController {
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
-    this.collider = world.createCollider(api.ColliderDesc.capsule(config.halfSegment / scale, config.radius / scale), this.body);
+    this.collider = world.createCollider(
+      api.ColliderDesc.capsule(config.halfSegment / scale, config.radius / scale)
+        .setCollisionGroups(fighterCollisionGroups), this.body,
+    );
     this.controller = world.createCharacterController(config.collisionOffset / scale);
     this.controller.setUp(up);
     this.controller.setMaxSlopeClimbAngle(slopeAngle);
@@ -149,7 +155,7 @@ export class CharacterController {
 
   private computeMovement(vx: number, vy: number, dt: number, out: Rapier.Vector) {
     this.controller.computeColliderMovement(this.collider, { x: vx * dt / scale, y: vy * dt / scale },
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.characterObstacle);
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.characterObstacle);
     return this.controller.computedMovement(out);
   }
 
@@ -158,7 +164,7 @@ export class CharacterController {
     const ground = this.world.castShape(
       { x: pos.x, y: centerY + config.groundProbeInset / scale },
       0, down, this.probe, 0, config.groundReach / scale, true,
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider, undefined, this.characterObstacle,
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.collider, undefined, this.characterObstacle,
     );
     if (ground && -ground.normal1.y >= minGroundNormal) return ground.normal1;
     if (!ground && !this.grounded) return undefined;

@@ -94,6 +94,7 @@ export class PhysicsWorld {
   get character() { return this.characters[this.activeIndex]; }
   private readonly world: Rapier.World;
   private readonly layer = new Container({ label: 'physics', eventMode: 'none' });
+  private readonly characterLayer = new Container({ label: 'fighters' });
   private readonly outlines = new Graphics({ label: 'terrain-collider-overlay' });
   private readonly boundaries = new Map<SolidChunk, Boundary>();
   private readonly bodies = new Set<TestBody>();
@@ -137,6 +138,7 @@ export class PhysicsWorld {
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
     const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height, emit);
     this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer, (action) => this.command(action));
+    this.layer.addChild(this.characterLayer);
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
@@ -188,14 +190,20 @@ export class PhysicsWorld {
         }, this.emit);
       character.setDebug(this.debug);
       this.characters.push(character);
-      this.layer.addChild(character.view);
+      this.characterLayer.addChild(character.view);
     }
+    if (this.character) this.bringActiveCharacterToFront();
+  }
+
+  private bringActiveCharacterToFront() {
+    this.characterLayer.setChildIndex(this.character.view, this.characterLayer.children.length - 1);
   }
 
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
       this.weapon.detach();
       this.activeIndex = index;
+      this.bringActiveCharacterToFront();
     }
   }
 

@@ -3,7 +3,7 @@ export const characterConfig = {
   radius: 7,
   halfSegment: 7,
   collisionOffset: 0.45,
-  walkSpeed: 73.5,
+  walkSpeed: 66.15,
   walkGroundBias: 8,
   walkMinProgressRatio: 0.25,
   walkAnimationMinSpeed: 1,
