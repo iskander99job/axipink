@@ -58,6 +58,7 @@ export class OrientationManager {
     private readonly overlay: HTMLElement,
     private root: OrientationRoot | null,
     private onLayout: () => void,
+    onBridgeChange?: (bridge: MaxBridge) => void,
   ) {
     const options = { signal: this.abort.signal };
     this.preference.addEventListener('change', () => {
@@ -99,7 +100,9 @@ export class OrientationManager {
     window.visualViewport?.addEventListener('resize', this.refresh, options);
     window.visualViewport?.addEventListener('scroll', this.refresh, options);
     this.bridge = new MaxBridge(() => queueMicrotask(() => {
-      if (!this.disposed) this.refresh();
+      if (this.disposed) return;
+      this.refresh();
+      onBridgeChange?.(this.bridge);
     }));
     this.refresh();
   }

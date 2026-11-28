@@ -1,5 +1,6 @@
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
+import type { UserProfile } from './platform/user-profile';
 import './style.css';
 import './main-menu.css';
 
@@ -22,7 +23,43 @@ for (const button of menu.querySelectorAll<HTMLButtonElement>('[data-screen]')) 
   button.addEventListener('click', () => showScreen(nextScreen));
 }
 
-const orientation = new OrientationManager(shell, viewport, overlay, null, () => {});
+const profileName = menu.querySelector<HTMLElement>('#menu-profile-name')!;
+const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials')!;
+let avatar: HTMLImageElement | undefined;
+
+function showProfile(profile: UserProfile) {
+  const names = [profile.firstName, profile.lastName].filter((part) => part !== undefined);
+  const name = names.join(' ') || profile.username ||
+    (profile.source === 'guest' ? 'Гость' : 'Пользователь MAX');
+  profileName.textContent = name;
+  profileInitials.textContent = (names.length ? names : [name])
+    .map((part) => Array.from(part)[0] ?? '').join('').toUpperCase();
+
+  avatar?.remove();
+  avatar = undefined;
+  profileInitials.hidden = false;
+  if (!profile.photoUrl) return;
+  const photo = document.createElement('img');
+  photo.alt = '';
+  photo.hidden = true;
+  photo.referrerPolicy = 'no-referrer';
+  photo.addEventListener('load', () => {
+    if (avatar !== photo) return;
+    photo.hidden = false;
+    profileInitials.hidden = true;
+  }, { once: true });
+  photo.addEventListener('error', () => {
+    photo.remove();
+    if (avatar === photo) profileInitials.hidden = false;
+  }, { once: true });
+  profileInitials.after(photo);
+  avatar = photo;
+  photo.src = profile.photoUrl;
+}
+
+const orientation = new OrientationManager(
+  shell, viewport, overlay, null, () => {}, (bridge) => showProfile(bridge.profile),
+);
 orientation.bridge.ready();
 
 const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
