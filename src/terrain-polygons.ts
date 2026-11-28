@@ -1,5 +1,4 @@
 import type { MainModule, Path64, Paths64, PolyPath64 } from 'clipper2-wasm/dist/clipper2z';
-import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
 import earcut from 'earcut';
 
 export const polygonScale = 100_000;
@@ -13,11 +12,6 @@ export function ringFromWorld(coordinates: number[]): Ring {
     ring[j + 1] = BigInt(Math.round(coordinates[i + 1] * polygonScale));
   }
   return ring;
-}
-
-export async function loadClipper() {
-  const { default: createClipper } = await import('clipper2-wasm/dist/es/clipper2z.js');
-  return new TerrainPolygons(await createClipper({ locateFile: () => wasmUrl }));
 }
 
 export class TerrainPolygons {

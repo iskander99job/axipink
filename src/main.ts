@@ -14,10 +14,21 @@ import { bindWeaponInput } from './weapon-input';
 import type { OrientationManager } from './platform/orientation-manager';
 import { OrientationRoot } from './platform/orientation-root';
 import { bindViewportRange } from './viewport-range';
+import type { LanClient } from './network/lan-client';
+import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
-export async function startMission(orientation: OrientationManager, difficulty: BotDifficulty, returnToMenu: () => void) {
+export function startMission(orientation: OrientationManager, difficulty: BotDifficulty, returnToMenu: () => void) {
+  return startBattle(orientation, returnToMenu, difficulty);
+}
+
+export function startLanBattle(orientation: OrientationManager, network: LanClient, signal: AbortSignal, returnToMenu: () => void) {
+  return startBattle(orientation, returnToMenu, undefined, { network, signal });
+}
+
+async function startBattle(orientation: OrientationManager, returnToMenu: () => void, difficulty?: BotDifficulty,
+  lan?: { network: LanClient; signal: AbortSignal }) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
@@ -41,6 +52,7 @@ export async function startMission(orientation: OrientationManager, difficulty: 
   });
   let terrain: DestructibleTerrain | undefined;
   let physics: PhysicsWorld | undefined;
+  let remote: RemoteBattle | undefined;
   const effects = new EffectsManager(world);
   const audio = new AudioManager();
   const emit: EmitCue = (cue) => {
@@ -49,7 +61,12 @@ export async function startMission(orientation: OrientationManager, difficulty: 
   };
   try {
     terrain = await DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight);
-    physics = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight, emit);
+    if (import.meta.env.DEV && lan) {
+      const { RemoteBattle } = await import('./network/remote-battle');
+      remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
+    } else {
+      physics = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight, emit);
+    }
   } catch (error) {
     terrain?.dispose();
     effects.dispose();
@@ -117,12 +134,13 @@ export async function startMission(orientation: OrientationManager, difficulty: 
 
   resize();
   const inputLocked = () => disposed;
-  const controlsLocked = () => inputLocked() || !physics;
-  const movementLocked = () => controlsLocked() || (battle ? !battle.canMove : !!physics?.weapon.projectiles.count);
-  const weaponLocked = () => controlsLocked() || (battle ? !battle.canControl : !!physics?.weapon.projectiles.count);
+  const controlsLocked = () => inputLocked() || (!physics && !remote);
+  const session = () => remote ?? battle;
+  const movementLocked = () => controlsLocked() || !(session()?.canMove ?? !physics?.weapon.projectiles.count);
+  const weaponLocked = () => controlsLocked() || !(session()?.canControl ?? !physics?.weapon.projectiles.count);
   const characterInput = bindCharacterInput(movementLocked);
   const weaponInput = bindWeaponInput(weaponLocked, () => !battle?.botTurn);
-  const controls = terrainControls(world, orientation, () => inputLocked() || !!battle, (message) => console.warn(message));
+  const controls = terrainControls(world, orientation, () => inputLocked() || !!(remote ?? battle), (message) => console.warn(message));
 
   function syncRoster(simulation: PhysicsWorld) {
     const { count, active } = simulation.characterStats();
@@ -160,6 +178,7 @@ export async function startMission(orientation: OrientationManager, difficulty: 
     mapInput?.reset();
     characterInput.clear();
     weaponInput.cancel();
+    remote?.stopInput();
     resetVolume();
   }
 
@@ -201,11 +220,30 @@ export async function startMission(orientation: OrientationManager, difficulty: 
     mapInput = controls.bind(canvas);
   }
   bindCanvas(renderer.canvas);
-  controls.setTerrain(terrain);
-  controls.setPhysics(physics);
-  weaponInput.enable(physics);
+  const local = physics;
+  if (local) {
+    controls.setTerrain(terrain);
+    controls.setPhysics(local);
+    local.weapon.aim.setDegrees(12);
+    weaponInput.enable({
+      get angle() { return local.weapon.aim.angle; },
+      get power() { return local.weapon.power; },
+      get canAim() { return local.character.canAim; },
+      startCharge: () => local.command({ type: 'CHARGE' }) && local.weapon.hold(local.character),
+      release: () => local.weapon.release(),
+      cancel: () => local.weapon.cancel(),
+      setAim: (degrees) => {
+        if (local.command({ type: 'AIM', angle: degrees * Math.PI / 180 })) local.weapon.aim.setDegrees(degrees);
+      },
+    });
+  }
+  if (remote) {
+    weaponInput.enable(remote);
+    remote.bindInput(characterInput.read);
+  }
   follow.disabled = false;
-  mode.disabled = false;
+  mode.disabled = !!remote;
+  restartBattle.hidden = !!remote;
 
   const fps = document.querySelector<HTMLOutputElement>('#fps')!;
   let fpsStart: number | undefined;
@@ -225,12 +263,16 @@ export async function startMission(orientation: OrientationManager, difficulty: 
       wasMovementLocked = locked;
     }
     const actor = physics?.character.view;
-    const target = battle?.retreating ? actor : physics?.weapon.projectiles.followTarget ?? actor;
+    const target = remote
+      ? remote.renderScene(now, Math.min(delta, 0.1))
+      : battle?.retreating ? actor : physics?.followTarget ?? actor;
     if (target?.visible && follow.checked) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
-    orientation.bridge.setBattleActive(!!battle && !battle.finished);
+    remote?.renderHud(now, shake);
+    const current = session();
+    orientation.bridge.setBattleActive(!!current && !current.finished);
     if (fpsStart === undefined) fpsStart = now;
     else fpsFrames++;
     const elapsed = now - fpsStart;
@@ -267,6 +309,8 @@ export async function startMission(orientation: OrientationManager, difficulty: 
     weaponInput.dispose();
     battle?.dispose();
     battle = undefined;
+    remote?.dispose();
+    remote = undefined;
     physics?.dispose();
     physics = undefined;
     cameraInput?.dispose();
@@ -280,11 +324,12 @@ export async function startMission(orientation: OrientationManager, difficulty: 
     disposeMap();
     renderer.destroy({ removeView: true });
     menuButton.onclick = restartBattle.onclick = mode.onchange = roster.onchange = activeCharacter.onchange = null;
+    restartBattle.hidden = false;
     delete document.body.dataset.mode;
   }
 
   menuButton.onclick = () => {
-    if (!battle?.finished) return;
+    if (!(remote ?? battle)?.finished) return;
     dispose();
     returnToMenu();
   };
@@ -294,7 +339,14 @@ export async function startMission(orientation: OrientationManager, difficulty: 
   window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
   document.addEventListener('visibilitychange', syncVisibility, { signal: presentationInput.signal });
   try {
-    changeMode(true);
+    if (remote) {
+      panel.open = false;
+      follow.checked = true;
+      document.body.dataset.mode = 'battle';
+      orientation.bridge.setBattleActive(!remote.finished);
+    } else {
+      changeMode(true);
+    }
   } catch (error) {
     dispose();
     throw error;

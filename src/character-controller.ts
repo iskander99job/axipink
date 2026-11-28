@@ -1,7 +1,6 @@
+import { weaponRay, neutralBody } from './weapon-pose';
+import type { WeaponConfig } from './weapon-config';
 import type { EmitCue } from './presentation-cue';
-import { Container, Graphics } from 'pixi.js';
-import { CharacterAnimator } from './character-animator';
-import type { CharacterArt, CharacterRenderer } from './character-renderer';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import mapConfig from './assets/geometry-map/map_config.json';
 import { characterConfig as config } from './character-config';
@@ -30,13 +29,10 @@ function approach(value: number, target: number, amount: number) {
 }
 
 export class CharacterController {
-  readonly view = new Container({ label: 'character', eventMode: 'none', visible: false });
-  private readonly animator: CharacterAnimator;
-  readonly renderer: CharacterRenderer;
+  visible = false;
   private blastTime = 0;
   private dustCooldown = 0;
   private dead = false;
-  private readonly outline = new Graphics();
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
   private readonly controller: Rapier.KinematicCharacterController;
@@ -69,7 +65,6 @@ export class CharacterController {
     private readonly width: number,
     private readonly mapHeight: number,
     private readonly overlapsSolid: (x: number, y: number, radius: number) => boolean,
-    art: CharacterArt,
     private readonly index: number,
     private readonly occupiedSpawn: (x: number, y: number) => boolean,
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
@@ -91,12 +86,6 @@ export class CharacterController {
     this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
     this.collision = new api.CharacterCollision();
 
-    const renderer = this.renderer = art.instantiate();
-    this.animator = new CharacterAnimator(renderer, index);
-    this.outline.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
-      .stroke({ color: 0x9df6ff, width: 1.2 });
-    this.outline.visible = false;
-    this.view.addChild(renderer.view, this.outline);
   }
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
@@ -281,7 +270,7 @@ export class CharacterController {
     this.flipTime = 0;
     this.blastTime = 0;
     this.pendingSpawn = this.terrainDirty = false;
-    this.view.visible = true;
+    this.visible = true;
   }
 
   private findSpawn(columns: readonly number[]) {
@@ -295,16 +284,18 @@ export class CharacterController {
     }
   }
 
-  render(alpha: number, delta: number, step: number, active: boolean) {
-    this.view.position.set(
-      this.previous.x + (this.current.x - this.previous.x) * alpha,
-      this.previous.y + (this.current.y - this.previous.y) * alpha,
-    );
-    if (!this.view.visible) return;
+  interpolatedPosition(alpha: number) {
+    return {
+      x: this.previous.x + (this.current.x - this.previous.x) * alpha,
+      y: this.previous.y + (this.current.y - this.previous.y) * alpha,
+    };
+  }
+
+  animationFrame(alpha: number, step: number, active: boolean) {
     const distance = this.previousWalkDistance + (this.walkDistance - this.previousWalkDistance) * alpha;
     const walkDelta = distance - this.renderedWalkDistance;
     this.renderedWalkDistance = distance;
-    this.animator.update(delta, {
+    return {
       grounded: this.grounded,
       facing: this.direction,
       walking: active && this.grounded && this.walkDirection * this.motionX > config.walkAnimationMinSpeed,
@@ -314,14 +305,18 @@ export class CharacterController {
         ? Math.min(1, Math.max(0, this.flipTime - (1 - alpha) * step) / config.backflipDuration)
         : undefined,
       flipDirection: this.flipDirection,
-    });
+    };
+  }
+
+  weaponRay(held: WeaponConfig['held'], aim: number, facing: number) {
+    return weaponRay(held, aim, facing, neutralBody, 0, 1, 0);
   }
 
   get position() { return this.current; }
   get facing() { return this.direction; }
   get colliderHandle() { return this.collider.handle; }
   get onGround() { return this.grounded; }
-  get canAim() { return this.view.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
+  get canAim() { return this.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
 
   get moving() {
     return !this.dead && (this.pendingSpawn || Math.hypot(this.motionX, this.motionY) > 5);
@@ -330,7 +325,7 @@ export class CharacterController {
 
   kill() {
     this.dead = true;
-    this.view.visible = false;
+    this.visible = false;
     this.body.setEnabled(false);
   }
 
@@ -347,10 +342,9 @@ export class CharacterController {
     Object.assign(this.previous, this.current);
     this.previousWalkDistance = this.renderedWalkDistance = this.walkDistance;
   }
-  setDebug(enabled: boolean) { this.outline.visible = enabled; }
 
   blocksSpawn(x: number, y: number, radius: number) {
-    return this.view.visible && Math.hypot(x - this.current.x, y - this.current.y) < radius + height;
+    return this.visible && Math.hypot(x - this.current.x, y - this.current.y) < radius + height;
   }
 
   stats() {
@@ -358,13 +352,12 @@ export class CharacterController {
       : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
     const normal = this.supportNormal;
     const angle = normal && Math.atan2(normal.x, -normal.y) * 180 / Math.PI;
-    return { grounded: this.grounded, state, animation: this.animator.animation, angle, x: this.current.x, y: this.current.y,
+    return { grounded: this.grounded, state, angle, x: this.current.x, y: this.current.y,
       vx: this.motionX, vy: this.motionY };
   }
 
   dispose() {
     this.world.removeCharacterController(this.controller);
     this.world.removeRigidBody(this.body);
-    this.view.destroy({ children: true });
   }
 }

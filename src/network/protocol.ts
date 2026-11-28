@@ -1,0 +1,67 @@
+import type { BattleResult } from '../battle/battle-manager';
+import type { Player, Fighter } from '../battle/player-manager';
+import type { TurnPhase } from '../battle/turn-manager';
+import type { CharacterCommand, CharacterController } from '../character-controller';
+import type { ProjectilePose } from '../projectile-manager';
+import type { PresentationCue } from '../presentation-cue';
+
+export const duelRoom = 'lan-duel';
+export const lanPort = 2567;
+export const snapshotIntervalMs = 50;
+
+export type TerrainRevision = number;
+export type TerrainHash = string;
+
+export interface TerrainChunk {
+  column: number;
+  row: number;
+  rings: number[][];
+}
+
+export interface TerrainUpdate {
+  revision: TerrainRevision;
+  hash: TerrainHash;
+  chunks: TerrainChunk[];
+  full: boolean;
+}
+
+export interface MatchInfo {
+  slot: number;
+  players: readonly Player[];
+  fighters: readonly Fighter[];
+  maxHp: number;
+}
+
+export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
+  x: number;
+  y: number;
+  visible: boolean;
+  canAim: boolean;
+  hp: number;
+};
+
+export interface BattleSnapshot {
+  tick: number;
+  turn: number;
+  activeSlot: number;
+  phase: TurnPhase;
+  remaining: number;
+  wind: number;
+  result?: BattleResult;
+  canMove: boolean;
+  canAim: boolean;
+  angle: number;
+  power: number;
+  fighters: FighterPose[];
+  projectiles: ProjectilePose[];
+  terrainRevision: TerrainRevision;
+  terrainHash: TerrainHash;
+  cues: PresentationCue[];
+}
+
+export type Control =
+  { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
+  { type: 'aim' | 'release'; angle: number } |
+  { type: 'charge' | 'cancel' | 'surrender' };
+
+export type InputCommand = Control & { turn: number; characterId: string };

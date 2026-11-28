@@ -93,3 +93,52 @@ for (const button of missions) {
   const difficulty = button.dataset.difficulty as BotDifficulty;
   button.addEventListener('click', () => void playMission(difficulty));
 }
+
+if (import.meta.env.DEV) {
+  const match = menu.querySelector<HTMLButtonElement>('#lan-match')!;
+  const matchLabel = menu.querySelector<HTMLElement>('#lan-match-label')!;
+  const matchStatus = menu.querySelector<HTMLElement>('#lan-status')!;
+  const duels = menu.querySelector<HTMLElement>('#menu-duels')!;
+  let pending: AbortController | undefined;
+  match.disabled = false;
+  menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
+  duels.querySelector('.menu-back')?.addEventListener('click', () => pending?.abort());
+
+  async function playLan() {
+    if (pending) {
+      pending.abort();
+      return;
+    }
+    const attempt = pending = new AbortController();
+    const { signal } = attempt;
+    matchLabel.textContent = 'Отменить поиск';
+    matchStatus.hidden = false;
+    matchStatus.textContent = 'Подключение к локальному серверу…';
+    let network: Awaited<ReturnType<typeof import('./network/lan-client')['joinLan']>> | undefined;
+    try {
+      const { joinLan } = await import('./network/lan-client');
+      network = await joinLan(signal);
+      matchStatus.textContent = 'Ожидание второго игрока…';
+      const { startLanBattle } = await import('./main');
+      await startLanBattle(orientation, network, signal, () => {
+        shell.classList.add('menu-open');
+        menu.hidden = false;
+        showScreen(duels);
+      });
+      shell.classList.remove('menu-open');
+      menu.hidden = true;
+      matchStatus.hidden = true;
+    } catch (error) {
+      network?.dispose();
+      matchStatus.hidden = signal.aborted;
+      if (!signal.aborted) {
+        matchStatus.textContent = 'Не удалось начать бой. Проверьте локальный сервер и попробуйте снова.';
+        console.error(error);
+      }
+    } finally {
+      pending = undefined;
+      matchLabel.textContent = 'Случайный подбор';
+    }
+  }
+  match.addEventListener('click', () => void playLan());
+}

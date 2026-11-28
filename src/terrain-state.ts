@@ -1,0 +1,129 @@
+import { ringFromWorld } from './terrain-polygons';
+import type { Ring, TerrainPolygons } from './terrain-polygons';
+
+export interface SolidSource {
+  width: number;
+  height: number;
+  chunkSize: number;
+  chunks: { column: number; row: number; rings: number[][] }[];
+}
+
+export interface SolidChunk {
+  readonly column: number;
+  readonly row: number;
+  readonly remaining: readonly Ring[];
+}
+
+export interface TerrainChange {
+  chunks: readonly SolidChunk[];
+  restored: boolean;
+  differenceMs: number;
+  triangulationMs: number;
+}
+
+export interface Chunk extends SolidChunk {
+  initial: readonly Ring[];
+  remaining: readonly Ring[];
+}
+
+export class TerrainState {
+  private readonly chunks = new Map<number, Chunk>();
+  private readonly listeners = new Set<(change: TerrainChange) => void>();
+  private readonly changed = new Set<Chunk>();
+  readonly columns: number;
+  readonly rows: number;
+  readonly chunkSize: number;
+
+  constructor(
+    protected readonly polygons: TerrainPolygons,
+    source: SolidSource,
+  ) {
+    this.chunkSize = source.chunkSize;
+    this.columns = Math.ceil(source.width / this.chunkSize);
+    this.rows = Math.ceil(source.height / this.chunkSize);
+    for (const { column, row, rings } of source.chunks) {
+      const initial = rings.map(ringFromWorld);
+      this.chunks.set(row * this.columns + column, { column, row, initial, remaining: initial });
+    }
+  }
+
+  solidChunks(): Iterable<SolidChunk> { return this.chunks.values(); }
+
+  solidChunk(column: number, row: number): Chunk | undefined {
+    if (column < 0 || column >= this.columns || row < 0 || row >= this.rows) return;
+    return this.chunks.get(row * this.columns + column);
+  }
+
+  onChange(listener: (change: TerrainChange) => void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  cut(x: number, y: number, radius: number) {
+    if (![x, y, radius].every(Number.isFinite) || radius <= 0) return 0;
+    const firstColumn = Math.max(0, Math.floor((x - radius) / this.chunkSize));
+    const lastColumn = Math.min(this.columns - 1, Math.floor((x + radius) / this.chunkSize));
+    const firstRow = Math.max(0, Math.floor((y - radius) / this.chunkSize));
+    const lastRow = Math.min(this.rows - 1, Math.floor((y + radius) / this.chunkSize));
+    if (firstColumn > lastColumn || firstRow > lastRow) return 0;
+
+    // Same circle polygon in every affected chunk, with a subpixel approximation at max zoom.
+    const step = 2 * Math.acos(1 - Math.min(1, 0.0125 / radius));
+    const segments = Math.max(12, Math.ceil(2 * Math.PI / step / 4) * 4);
+    const points: number[] = [];
+    for (let i = 0; i < segments; i++) {
+      const angle = i * 2 * Math.PI / segments;
+      points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+    }
+    const crater = ringFromWorld(points);
+    const updates: { chunk: Chunk; remaining: readonly Ring[] }[] = [];
+    let differenceMs = 0;
+    for (let row = firstRow; row <= lastRow; row++) {
+      for (let column = firstColumn; column <= lastColumn; column++) {
+        const chunk = this.chunks.get(row * this.columns + column);
+        if (!chunk?.remaining.length) continue;
+        const start = performance.now();
+        const remaining = this.polygons.difference(chunk.remaining, crater);
+        differenceMs += performance.now() - start;
+        if (remaining) updates.push({ chunk, remaining });
+      }
+    }
+    return this.commit(updates, false, differenceMs);
+  }
+
+  applyChunks(chunks: Iterable<SolidChunk>) {
+    const updates = Array.from(chunks, ({ column, row, remaining }) => {
+      const chunk = this.solidChunk(column, row);
+      if (!chunk) throw Error('Неизвестный чанк грунта.');
+      return { chunk, remaining };
+    });
+    return this.commit(updates, false, 0);
+  }
+
+  protected prepare(_updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {
+    return { differenceMs: 0, triangulationMs: 0 };
+  }
+
+  private commit(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[], restored: boolean, cutMs: number) {
+    if (!updates.length) return 0;
+    const { differenceMs, triangulationMs } = this.prepare(updates);
+    for (const { chunk, remaining } of updates) {
+      chunk.remaining = remaining;
+      if (remaining === chunk.initial) this.changed.delete(chunk);
+      else this.changed.add(chunk);
+    }
+    const change = { chunks: updates.map(({ chunk }) => chunk), restored,
+      differenceMs: differenceMs + cutMs, triangulationMs };
+    for (const listener of this.listeners) listener(change);
+    return updates.length;
+  }
+
+  dispose() {
+    this.reset();
+    this.listeners.clear();
+  }
+
+  reset() {
+    this.commit(Array.from(this.changed, (chunk) => ({ chunk, remaining: chunk.initial })), true, 0);
+  }
+}

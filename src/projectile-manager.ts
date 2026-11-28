@@ -1,10 +1,8 @@
 import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
-import type { Container } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
-import type { WeaponArt } from './weapon-art';
 import type { Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
@@ -12,7 +10,6 @@ interface Projectile {
   id: string;
   body: Rapier.RigidBody;
   collider: Rapier.Collider;
-  node: Container;
   owner: number;
   config: WeaponConfig;
   previous: Point;
@@ -23,6 +20,14 @@ interface Projectile {
   nextTrail: number;
 }
 
+export interface ProjectilePose extends Point {
+  id: string;
+  art: string;
+  angle: number;
+  pivot: Point;
+  width: number;
+}
+
 const capacity = 16;
 const ownerGrace = 0.16;
 
@@ -30,14 +35,11 @@ export class ProjectileManager {
   private readonly projectiles = new Map<number, Projectile>();
   private readonly impacts = new Set<Projectile>();
   private readonly events: Rapier.EventQueue;
-  private latest?: Projectile;
   private serial = 0;
 
   constructor(
     private readonly api: typeof Rapier,
     private readonly world: Rapier.World,
-    private readonly layer: Container,
-    private readonly art: WeaponArt,
     private readonly explosions: ExplosionSystem,
     private readonly width: number,
     private readonly height: number,
@@ -47,7 +49,6 @@ export class ProjectileManager {
   }
 
   get count() { return this.projectiles.size; }
-  get followTarget() { return this.latest?.node; }
   ignores(collider: Rapier.Collider) { return this.projectiles.has(collider.handle); }
 
   private readonly hooks: Rapier.PhysicsHooks = {
@@ -112,15 +113,8 @@ export class ProjectileManager {
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
-      const { node, width } = this.art.instantiate(projectile.art);
-      node.pivot.set(projectile.pivot.x, projectile.pivot.y);
-      node.scale.set(projectile.width / width);
-      node.position.set(x * scale, y * scale);
-      node.rotation = angle;
-      const entry = { id, body, collider, node, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
-      this.layer.addChild(node);
+      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.projectiles.set(collider.handle, entry);
-      this.latest = entry;
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
       this.world.removeRigidBody(body);
@@ -179,18 +173,19 @@ export class ProjectileManager {
     for (const entry of this.projectiles.values()) entry.previous = entry.body.translation();
   }
 
-  render(alpha: number) {
+  *poses(alpha: number): Iterable<ProjectilePose> {
     for (const entry of this.projectiles.values()) {
       const position = entry.body.translation();
-      entry.node.position.set((entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
-        (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale);
       if (entry.config.projectile.orientToVelocity) {
         const velocity = entry.body.linvel();
         if (velocity.x || velocity.y) entry.angle = Math.atan2(velocity.y, velocity.x);
-        entry.node.rotation = entry.angle;
       } else {
-        entry.node.rotation = entry.body.rotation();
+        entry.angle = entry.body.rotation();
       }
+      yield { id: entry.id, art: entry.config.projectile.art,
+        x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
+        y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
+        pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };
     }
   }
 
@@ -198,11 +193,6 @@ export class ProjectileManager {
     this.projectiles.delete(entry.collider.handle);
     if (entry.config.projectile.mode === 'impact') this.emit({ type: 'rocket-stop', id: entry.id });
     this.world.removeRigidBody(entry.body);
-    entry.node.destroy({ children: true });
-    if (this.latest === entry) {
-      this.latest = undefined;
-      for (const remaining of this.projectiles.values()) this.latest = remaining;
-    }
   }
 
   clear() {

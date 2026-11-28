@@ -66,16 +66,18 @@
                 <h1 id="menu-duels-title" tabindex="-1">Поединки</h1>
               </header>
               <div class="menu-options">
-                <button class="menu-card" type="button" disabled>
-                  <span class="menu-card-label">Случайный подбор <span class="menu-soon">Скоро</span></span>
+                <button class="menu-card" id="lan-match" type="button" disabled>
+                  <span class="menu-card-label"><span id="lan-match-label">Случайный подбор</span> <span class="menu-soon" id="lan-soon">Скоро</span></span>
                 </button>
                 <button class="menu-card" type="button" disabled>
                   <span class="menu-card-label">Приглашение по ссылке <span class="menu-soon">Скоро</span></span>
                 </button>
               </div>
+              <p id="lan-status" role="status" hidden></p>
             </section>
           </div>
         </nav>
+        <output id="terrain-sync" aria-label="Версия геометрии грунта" hidden></output>
         <output id="fps">FPS: 60</output>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>

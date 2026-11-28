@@ -265,3 +265,17 @@
   .direction-pad { margin-inline-start: 0; }
   .fighter { width: 32%; }
 }
+
+#terrain-sync {
+  position: absolute;
+  bottom: max(24px, calc(var(--safe-bottom) + 16px));
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  background: #101b2bd9;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font: 11px/1.2 monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
