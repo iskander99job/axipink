@@ -90,3 +90,59 @@ button, select { font: inherit; min-height: 36px; }
   #weapon-controls button, #weapon-controls select { min-height: 36px; }
   .panel { max-height: calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+
+#mode-control, #battle-hud, #battle-result {
+  position: fixed;
+  background: #141e2df2;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+#mode-control {
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 2;
+  font-size: 12px;
+}
+.panel { top: calc(max(8px, env(safe-area-inset-top)) + 47px); }
+body[data-mode="battle"] .sandbox-only { display: none; }
+body[data-mode="battle"] .panel { top: calc(max(8px, env(safe-area-inset-top)) + 91px); }
+#battle-hud:not([hidden]) {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  max-width: calc(100vw - 155px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+}
+#battle-players { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+#turn-timer { font-weight: 700; font-variant-numeric: tabular-nums; }
+#end-turn { min-height: 27px; }
+#battle-overhead { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.fighter-label, .battle-damage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000, 0 0 4px #000;
+}
+.fighter-label { text-align: center; }
+.fighter-label.active { color: #ffdf8a; }
+.fighter-label.active div::before { content: "▼ "; }
+.fighter-label progress { width: 35px; height: 7px; margin-right: 5px; accent-color: #6af6af; }
+.battle-damage { color: #ffc081; }
+#battle-result:not([hidden]) {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: grid;
+  gap: 12px;
+  text-align: center;
+  min-width: 145px;
+  padding: 14px;
+}

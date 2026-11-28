@@ -1,3 +1,5 @@
+import type { BattleAction } from './battle/battle-manager';
+import type { BattlePort } from './battle-port';
 import { Container, Graphics } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { DestructibleTerrain, SolidChunk, TerrainChange } from './destructible-terrain';
@@ -85,6 +87,7 @@ function drawShape(graphics: Graphics, kind: TestShape) {
 export class PhysicsWorld {
   private readonly characters: CharacterController[] = [];
   private activeIndex = 0;
+  private battle?: BattlePort;
   readonly weapon: WeaponController;
 
   get character() { return this.characters[this.activeIndex]; }
@@ -128,9 +131,10 @@ export class PhysicsWorld {
     this.world = new api.World({ x: 0, y: 9.81 });
     this.world.timestep = timestep;
     this.world.maxCcdSubsteps = 2;
-    const explosions = new ExplosionSystem(terrain, () => this.explosionTargets());
+    const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
+      (id, position, config) => this.battle?.explosion(id, position, config));
     const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height);
-    this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer);
+    this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer, (action) => this.command(action));
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
@@ -150,6 +154,23 @@ export class PhysicsWorld {
   }
 
   setCharacterCount(count: CharacterCount) {
+    if (!this.battle) this.resizeRoster(count);
+  }
+
+  resetScenario(count: number, battle?: BattlePort) {
+    this.weapon.reset();
+    this.clearBodies();
+    this.resizeRoster(0);
+    this.battle = battle;
+    this.terrain.reset();
+    this.resetClock();
+    this.resizeRoster(count);
+  }
+
+  fighterAt(slot: number) { return this.characters[slot]; }
+  command(action: BattleAction) { return this.battle?.command(action) ?? true; }
+
+  private resizeRoster(count: number) {
     this.weapon.detach();
     if (this.activeIndex >= count) this.activeIndex = 0;
     while (this.characters.length > count) this.characters.pop()!.dispose();
@@ -158,7 +179,11 @@ export class PhysicsWorld {
       const character = new CharacterController(this.api, this.world, this.width, this.height,
         (x, y, radius) => this.overlapsSolid(x, y, radius), this.art, index, (x, y) =>
           this.characters.some((other, i) => i !== index && other.blocksSpawn(x, y, 10)),
-        (collider) => !this.weapon.projectiles.ignores(collider));
+        (collider) => !this.weapon.projectiles.ignores(collider), () => {
+          if (!this.battle) return false;
+          this.battle.fall(index);
+          return true;
+        });
       character.setDebug(this.debug);
       this.characters.push(character);
       this.layer.addChild(character.view);
@@ -320,14 +345,18 @@ export class PhysicsWorld {
   }
 
   frame(now: number, readInput: () => CharacterCommand) {
+    const commandInput = () => {
+      const input = readInput();
+      return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
+    };
     const delta = this.lastFrame === undefined ? 0 : (now - this.lastFrame) / 1000;
     this.lastFrame = now;
     this.accumulator = Math.min(this.accumulator + delta, timestep * maxSubsteps);
     let steps = 0, elapsed = 0;
-    while (steps < maxSubsteps && this.accumulator >= timestep) {
+    while (steps < maxSubsteps && this.accumulator >= timestep && !this.battle?.finished) {
       const start = performance.now();
       for (const character of this.characters) {
-        character.beforeStep(timestep, character === this.character ? readInput : noInput);
+        character.beforeStep(timestep, character === this.character ? commandInput : noInput);
       }
       this.weapon.beforeStep(timestep, this.character);
       this.weapon.projectiles.step();
@@ -348,10 +377,14 @@ export class PhysicsWorld {
         body.current.angle = body.rigid.rotation();
       }
       this.weapon.projectiles.resolve(timestep);
+      if (this.battle) {
+        this.battle.step(timestep, this.weapon.projectiles.count,
+          this.characters.some((character) => character.moving));
+      }
     }
     if (steps) this.stepMs = elapsed / steps;
-    const alpha = this.accumulator / timestep;
-    this.weapon.mount(this.character);
+    const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
+    this.weapon.mount(this.character, this.battle?.canControl ?? true);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
@@ -407,7 +440,7 @@ export class PhysicsWorld {
     let sleeping = 0;
     for (const { rigid } of this.bodies) if (rigid.isSleeping()) sleeping++;
     return { stepMs: this.stepMs, bodies: this.world.bodies.len(), colliders: this.world.colliders.len(),
-      active: this.bodies.size - sleeping + this.characters.length, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
+      active: this.bodies.size - sleeping + this.characters.filter((character) => character.enabled).length, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
       differenceMs: this.differenceMs, triangulationMs: this.triangulationMs, ...this.weapon.stats() };
   }
 

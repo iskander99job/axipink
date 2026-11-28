@@ -26,6 +26,7 @@ export class CharacterController {
   private readonly animator: CharacterAnimator;
   readonly renderer: CharacterRenderer;
   private blastTime = 0;
+  private dead = false;
   private readonly outline = new Graphics();
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
@@ -58,6 +59,7 @@ export class CharacterController {
     private readonly index: number,
     private readonly occupiedSpawn: (x: number, y: number) => boolean,
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
+    private readonly onFall: () => boolean,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -80,7 +82,7 @@ export class CharacterController {
   }
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
-    if (this.pendingSpawn || this.terrainDirty) return;
+    if (this.dead || this.pendingSpawn || this.terrainDirty) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
@@ -117,11 +119,12 @@ export class CharacterController {
   }
 
   afterStep(dt: number) {
+    if (this.dead) return;
     const pos = this.body.translation();
     const x = pos.x * scale, y = pos.y * scale;
     const margin = config.respawnMargin;
     if (this.pendingSpawn || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
-      this.respawn();
+      if (this.pendingSpawn || !this.onFall()) this.respawn();
       return;
     }
     this.terrainDirty = false;
@@ -147,6 +150,7 @@ export class CharacterController {
   }
 
   terrainChanged(restored: boolean) {
+    if (this.dead) return;
     this.terrainDirty = true;
     this.grounded = false;
     this.surfaceAngle = undefined;
@@ -219,6 +223,17 @@ export class CharacterController {
   get facing() { return this.direction; }
   get colliderHandle() { return this.collider.handle; }
   get canAim() { return this.view.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
+
+  get moving() {
+    return !this.dead && (this.pendingSpawn || !this.grounded || Math.hypot(this.motionX, this.motionY) > 5);
+  }
+  get enabled() { return !this.dead; }
+
+  kill() {
+    this.dead = true;
+    this.view.visible = false;
+    this.body.setEnabled(false);
+  }
 
   face(direction: -1 | 1) { this.direction = direction; }
 

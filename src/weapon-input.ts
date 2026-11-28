@@ -22,6 +22,7 @@ export function bindWeaponInput(locked: () => boolean) {
 
   function choose() {
     cancel();
+    if (physics && !physics.command({ type: 'EQUIP', weapon: select.value })) return;
     physics?.weapon.select(select.value);
     const disabled = !select.value;
     elevation.disabled = direction.disabled = fire.disabled = disabled;
@@ -29,6 +30,7 @@ export function bindWeaponInput(locked: () => boolean) {
 
   function press(source: number | 'key') {
     if (!physics || !select.value || locked() || held !== undefined) return;
+    if (!physics.command({ type: 'CHARGE' })) return;
     held = source;
     physics.weapon.hold(physics.character);
   }
@@ -41,9 +43,16 @@ export function bindWeaponInput(locked: () => boolean) {
   }
 
   select.addEventListener('change', choose, options);
-  elevation.addEventListener('input', () => physics?.weapon.aim.setDegrees(elevation.valueAsNumber), options);
+  function aim() {
+    if (!locked() && physics?.command({ type: 'AIM', angle: elevation.valueAsNumber * Math.PI / 180 })) {
+      physics.weapon.aim.setDegrees(elevation.valueAsNumber);
+    }
+  }
+  elevation.addEventListener('input', aim, options);
   direction.addEventListener('click', () => {
-    if (physics && !locked()) physics.character.face(physics.character.facing === 1 ? -1 : 1);
+    if (!physics || locked()) return;
+    const facing = physics.character.facing === 1 ? -1 : 1;
+    if (physics.command({ type: 'FACE', direction: facing })) physics.character.face(facing);
   }, options);
   fire.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || locked()) return;
@@ -69,7 +78,7 @@ export function bindWeaponInput(locked: () => boolean) {
     } else if (select.value && (event.code === 'ArrowUp' || event.code === 'ArrowDown')) {
       event.preventDefault();
       elevation.valueAsNumber += event.code === 'ArrowUp' ? 3 : -3;
-      physics.weapon.aim.setDegrees(elevation.valueAsNumber);
+      aim();
     } else if (event.code === 'KeyF' || (target === fire && (event.code === 'Space' || event.code === 'Enter'))) {
       if (!select.value) return;
       event.preventDefault();
@@ -90,8 +99,17 @@ export function bindWeaponInput(locked: () => boolean) {
       value.weapon.aim.setDegrees(elevation.valueAsNumber);
       choose();
     },
+    reset() {
+      cancel();
+      select.value = '';
+      elevation.disabled = direction.disabled = fire.disabled = true;
+      if (physics) physics.weapon.aim.setDegrees(elevation.valueAsNumber);
+    },
     update() {
-      if (locked()) cancel();
+      const blocked = !physics || locked();
+      if (blocked) cancel();
+      select.disabled = blocked;
+      elevation.disabled = direction.disabled = fire.disabled = blocked || !select.value;
       const value = physics?.weapon.power ?? 0;
       if (power.value !== value) power.value = value;
     },

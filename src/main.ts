@@ -1,3 +1,4 @@
+import { BattleSession } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
 import { Diagnostics } from './diagnostics';
@@ -11,22 +12,26 @@ import './style.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
+  const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
+  mode.value = 'sandbox';
+  const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
   const panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
   panel.open = matchMedia('(min-width: 850px) and (pointer: fine)').matches;
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
   const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
-  let renderer = await createRenderer(false);
+  let renderer = await createRenderer(true);
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
   let width = 0;
   let height = 0;
-  let dpr = 1;
+  let dpr = 2;
   let changingRenderer = false;
   const antialiasEnabled = () => renderer.gl.getContextAttributes()?.antialias === true;
 
   let physics: PhysicsWorld | undefined;
+  let battle: BattleSession | undefined;
   let disposed = false;
   const diagnostics = new Diagnostics(() => ({
     dpr,
@@ -36,6 +41,8 @@ async function main() {
     antialias: antialiasEnabled(),
     ...meshStats,
   }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.characterStats());
+
+  diagnostics.antialias.checked = antialiasEnabled();
 
   function resize() {
     const nextWidth = viewport.clientWidth;
@@ -60,9 +67,10 @@ async function main() {
   resize();
   const inputLocked = () => diagnostics.running || changingRenderer;
   let controlsReady = false;
-  const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady);
-  const weaponInput = bindWeaponInput(inputLocked);
-  const controls = terrainControls(world, inputLocked, (message) => diagnostics.showStatus(message));
+  const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady || battleLocked());
+  const battleLocked = () => !!battle && !battle.canControl;
+  const weaponInput = bindWeaponInput(() => inputLocked() || battleLocked());
+  const controls = terrainControls(world, () => inputLocked() || !!battle, (message) => diagnostics.showStatus(message));
 
   function syncRoster(simulation: PhysicsWorld) {
     const { count, active } = simulation.characterStats();
@@ -74,7 +82,7 @@ async function main() {
   }
 
   roster.onchange = () => {
-    if (!physics) return;
+    if (!physics || battle) return;
     const count = characterCounts.find((value) => value === Number(roster.value));
     if (!inputLocked() && count !== undefined) {
       characterInput.clear();
@@ -84,7 +92,7 @@ async function main() {
     syncRoster(physics);
   };
   activeCharacter.onchange = () => {
-    if (!physics) return;
+    if (!physics || battle) return;
     if (!inputLocked()) {
       characterInput.clear();
       weaponInput.cancel();
@@ -92,6 +100,30 @@ async function main() {
     }
     activeCharacter.value = String(physics.characterStats().active);
   };
+  function changeMode(duel: boolean) {
+    if (!physics) return;
+    diagnostics.setSandbox(!duel);
+    characterInput.clear();
+    weaponInput.cancel();
+    battle?.dispose();
+    battle = undefined;
+    document.body.dataset.mode = duel ? 'battle' : 'sandbox';
+    if (duel) {
+      panel.open = false;
+      follow.checked = true;
+      physics.setDebug(false);
+      battle = new BattleSession(physics, world, inputLocked);
+    } else {
+      physics.resetScenario(1);
+      syncRoster(physics);
+    }
+    controls.resetTools();
+    weaponInput.reset();
+  }
+
+  mode.onchange = () => changeMode(mode.value === 'battle');
+  restartBattle.onclick = () => { if (battle && !changingRenderer) changeMode(true); };
+
   function bindCanvas(canvas: HTMLCanvasElement) {
     bindCameraInput(canvas, camera, inputLocked, () => { follow.checked = false; });
     controls.bind(canvas);
@@ -110,8 +142,9 @@ async function main() {
           weaponInput.enable(physics);
           syncRoster(physics);
           controlsReady = true;
-          characterInput.enable();
+          characterInput.setEnabled(true);
           follow.disabled = false;
+          mode.disabled = false;
         }
       } catch (error: unknown) {
         diagnostics.showStatus('Не удалось загрузить Rapier2D.');
@@ -126,13 +159,21 @@ async function main() {
   const getZoom = () => camera.zoom;
   let frameId = 0;
   let lastFrame: number | undefined;
+  let wasBattleLocked = false;
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
+    const locked = battleLocked();
+    if (locked !== wasBattleLocked) {
+      if (locked) characterInput.clear();
+      characterInput.setEnabled(!locked && controlsReady);
+      wasBattleLocked = locked;
+    }
     weaponInput.update();
     physics?.frame(now, characterInput.read);
     const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
     if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
+    battle?.render(now);
     diagnostics.frame(now, getZoom);
     renderer.render(world);
     frameId = requestAnimationFrame(render);
@@ -189,6 +230,7 @@ async function main() {
     characterInput.dispose();
     weaponInput.dispose();
     cancelAnimationFrame(frameId);
+    battle?.dispose();
     physics?.dispose();
     physics = undefined;
   });

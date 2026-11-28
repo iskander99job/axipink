@@ -7,6 +7,7 @@ import type { Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
+  id: string;
   body: Rapier.RigidBody;
   collider: Rapier.Collider;
   node: Container;
@@ -25,6 +26,7 @@ export class ProjectileManager {
   private readonly impacts = new Set<Projectile>();
   private readonly events: Rapier.EventQueue;
   private latest?: Projectile;
+  private serial = 0;
 
   constructor(
     private readonly api: typeof Rapier,
@@ -55,6 +57,7 @@ export class ProjectileManager {
 
   launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number) {
     if (this.count >= capacity) return;
+    const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     const radius = characterConfig.radius + projectile.radius + 0.6;
     const clear = (distance: number) => {
@@ -81,7 +84,7 @@ export class ProjectileManager {
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
     if (hit && projectile.mode === 'impact') {
-      this.explosions.detonate({ x: origin.x + movement.x * hit.time_of_impact * scale,
+      this.explosions.detonate(id, { x: origin.x + movement.x * hit.time_of_impact * scale,
         y: origin.y + movement.y * hit.time_of_impact * scale }, config.explosion);
       return;
     }
@@ -103,7 +106,7 @@ export class ProjectileManager {
       node.scale.set(projectile.width / width);
       node.position.set(x * scale, y * scale);
       node.rotation = angle;
-      const entry = { body, collider, node, owner, config, previous: { x, y }, angle, age: 0 };
+      const entry = { id, body, collider, node, owner, config, previous: { x, y }, angle, age: 0 };
       this.layer.addChild(node);
       this.projectiles.set(collider.handle, entry);
       this.latest = entry;
@@ -142,7 +145,7 @@ export class ProjectileManager {
       const detonate = this.impacts.has(entry) || (mode === 'timer' && expired);
       if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
         this.remove(entry);
-        if (detonate) this.explosions.detonate({ x, y }, entry.config.explosion);
+        if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
       }
     }
     this.impacts.clear();
@@ -177,8 +180,14 @@ export class ProjectileManager {
     }
   }
 
-  dispose() {
+  clear() {
     for (const entry of this.projectiles.values()) this.remove(entry);
+    this.impacts.clear();
+    this.events.clear();
+  }
+
+  dispose() {
+    this.clear();
     this.events.free();
   }
 }

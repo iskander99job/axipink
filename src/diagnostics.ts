@@ -39,6 +39,7 @@ export class Diagnostics {
   readonly antialias = document.querySelector<HTMLInputElement>('#antialias')!;
   readonly dpr = document.querySelector<HTMLSelectElement>('#dpr')!;
 
+  private sandbox = true;
   private lastFrame = 0;
   private interval: number[] = [];
   private lastUpdate = 0;
@@ -60,7 +61,7 @@ export class Diagnostics {
     this.run.disabled = false;
     this.dpr.disabled = false;
     this.run.onclick = () => {
-      if (document.hidden) return;
+      if (document.hidden || !this.sandbox) return;
       this.test = { startedAt: new Date().toISOString(), settings: this.getSettings(), samples: [] };
       this.setRunning(true);
       this.showStatus('Стресс-тест · 30 с');
@@ -75,6 +76,13 @@ export class Diagnostics {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
+  }
+
+  setSandbox(enabled: boolean) {
+    this.sandbox = enabled;
+    if (!enabled) this.reset('Стресс-тест прерван при переходе в режим боя.');
+    this.run.disabled = !enabled;
+    this.download.disabled = !enabled || !this.result;
   }
 
   get running() { return this.test !== undefined; }
@@ -177,9 +185,9 @@ export class Diagnostics {
 
   private setRunning(running: boolean) {
     this.antialias.disabled = running;
-    this.run.disabled = running;
+    this.run.disabled = running || !this.sandbox;
     this.dpr.disabled = running;
-    this.download.disabled = running || !this.result;
+    this.download.disabled = running || !this.sandbox || !this.result;
   }
 
 }

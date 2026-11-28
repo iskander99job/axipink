@@ -78,7 +78,7 @@ export function bindCharacterInput(locked: () => boolean) {
   window.addEventListener('blur', clear, options);
 
   return {
-    enable() { for (const button of buttons) button.disabled = false; },
+    setEnabled(enabled: boolean) { for (const button of buttons) button.disabled = !enabled; },
     clear,
     read(): CharacterCommand {
       if (locked()) {

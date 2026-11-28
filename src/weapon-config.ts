@@ -5,6 +5,8 @@ export interface ExplosionConfig {
   cutRadius: number;
   forceRadius: number;
   impulseSpeed: number;
+  maxDamage: number;
+  damageRadius: number;
 }
 
 export interface WeaponConfig {
@@ -26,7 +28,7 @@ export const weapons: Readonly<Record<string, WeaponConfig>> = {
     projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
       restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
     minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
-    explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260 },
+    explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260, maxDamage: 50, damageRadius: 85 },
   },
   grenade: {
     label: 'Граната',
@@ -35,6 +37,6 @@ export const weapons: Readonly<Record<string, WeaponConfig>> = {
     projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: 1.25,
       restitution: 0.64, mode: 'timer', lifetime: 2.5, orientToVelocity: false },
     minSpeed: 110, maxSpeed: 370, chargeSeconds: 1.05,
-    explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225 },
+    explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225, maxDamage: 60, damageRadius: 78 },
   },
 };

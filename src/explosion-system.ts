@@ -9,11 +9,13 @@ export interface ExplosionTarget {
 export class ExplosionSystem {
   lastMs = 0;
 
-  constructor(private readonly terrain: DestructibleTerrain, private readonly targets: () => Iterable<ExplosionTarget>) {}
+  constructor(private readonly terrain: DestructibleTerrain, private readonly targets: () => Iterable<ExplosionTarget>,
+    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void) {}
 
-  detonate(position: Point, config: ExplosionConfig) {
+  detonate(id: string, position: Point, config: ExplosionConfig) {
     const start = performance.now();
     try {
+      this.onDamage(id, position, config);
       try {
         this.terrain.cut(position.x, position.y, config.cutRadius);
       } catch (error: unknown) {

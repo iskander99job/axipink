@@ -1,3 +1,4 @@
+import type { BattleAction } from './battle/battle-manager';
 import type { Container } from 'pixi.js';
 import type { CharacterController } from './character-controller';
 import { bearPoint } from './character-renderer';
@@ -18,7 +19,8 @@ export class WeaponController {
   power = 0;
 
   constructor(private readonly art: WeaponArt, readonly projectiles: ProjectileManager,
-    private readonly explosions: ExplosionSystem, layer: Container) {
+    private readonly explosions: ExplosionSystem, layer: Container,
+    private readonly authorize: (action: BattleAction) => boolean) {
     this.aim.view.visible = false;
     layer.addChild(this.aim.view);
   }
@@ -59,6 +61,7 @@ export class WeaponController {
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim) return;
     const facing = active.facing;
+    if (!this.authorize({ type: 'ATTACK', weapon: this.key, angle: this.aim.angle, direction: facing, power: shot.power })) return;
     const { held } = shot.config;
     const muzzle = bearPoint(heldPoint(held, this.aim.angle, held.muzzle), facing);
     const pos = active.position;
@@ -66,10 +69,10 @@ export class WeaponController {
       { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, this.aim.direction(facing), shot.power);
   }
 
-  mount(active: CharacterController) {
+  mount(active: CharacterController, enabled = true) {
     if (this.heldBy && this.heldBy !== active) this.detach();
     const config = this.selected;
-    if (!config || !this.heldNode || !active.canAim) {
+    if (!enabled || !config || !this.heldNode || !active.canAim) {
       this.heldBy?.renderer.setWeapon();
       this.heldBy = undefined;
       this.aim.view.visible = false;
@@ -90,6 +93,12 @@ export class WeaponController {
   }
 
   stats() { return { projectiles: this.projectiles.count, explosionMs: this.explosions.lastMs }; }
+
+  reset() {
+    this.projectiles.clear();
+    this.explosions.lastMs = 0;
+    this.select('');
+  }
 
   detach() {
     this.cancel();

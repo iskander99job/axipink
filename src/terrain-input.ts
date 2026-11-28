@@ -17,7 +17,7 @@ export function terrainControls(world: Container, locked: () => boolean, showSta
   const mode = () => toggle.checked ? 'cut' : shape.value as TestShape | '';
   toggle.onchange = () => { if (toggle.checked) shape.value = ''; };
   shape.onchange = () => { if (shape.value) toggle.checked = false; };
-  debug.onchange = () => physics?.setDebug(debug.checked);
+  debug.onchange = () => { if (!locked()) physics?.setDebug(debug.checked); };
   clear.onclick = () => { if (!locked()) physics?.clearBodies(); };
 
   reset.onclick = () => {
@@ -27,6 +27,13 @@ export function terrainControls(world: Container, locked: () => boolean, showSta
   };
 
   return {
+    resetTools() {
+      toggle.checked = false;
+      reset.disabled = true;
+      shape.value = '';
+      debug.checked = false;
+      physics?.setDebug(false);
+    },
     setTerrain(value: DestructibleTerrain) {
       terrain = value;
       toggle.disabled = false;

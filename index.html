@@ -7,19 +7,35 @@
   </head>
   <body>
     <main id="viewport" aria-label="Игровая карта"></main>
+    <label id="mode-control">Режим
+      <select id="app-mode" disabled aria-label="Режим игры">
+        <option value="sandbox">Sandbox</option><option value="battle">Duel</option>
+      </select>
+    </label>
+    <section id="battle-hud" aria-label="Дуэль" hidden>
+      <div id="battle-status" role="status"></div>
+      <span id="turn-timer" aria-label="Осталось времени"></span>
+      <div id="battle-players"></div>
+      <button id="end-turn" type="button">Завершить ход</button>
+    </section>
+    <div id="battle-overhead" aria-hidden="true" hidden></div>
+    <section id="battle-result" aria-label="Результат боя" hidden>
+      <strong id="battle-result-text" role="status"></strong>
+      <button id="battle-restart" type="button">Новый бой</button>
+    </section>
     <details class="panel" id="debug-panel">
       <summary>Диагностика</summary>
       <output id="metrics">Загрузка карты…</output>
       <output id="physics-metrics" hidden></output>
       <output id="character-metrics" hidden></output>
       <div class="controls">
-        <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option>2</option></select></label>
-        <label><input type="checkbox" id="antialias" disabled> Сглаживание</label>
-        <button id="run" disabled>Стресс-тест · 30 с</button>
-        <button id="export" disabled>Экспорт JSON</button>
-        <label><input type="checkbox" id="terrain-mode" disabled> Пробный вырез</label>
-        <button id="terrain-reset" disabled>Восстановить грунт</button>
-        <label>Создать тело
+        <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option selected>2</option></select></label>
+        <label><input type="checkbox" id="antialias" checked disabled> Сглаживание</label>
+        <button class="sandbox-only" id="run" disabled>Стресс-тест · 30 с</button>
+        <button class="sandbox-only" id="export" disabled>Экспорт JSON</button>
+        <label class="sandbox-only"><input type="checkbox" id="terrain-mode" disabled> Пробный вырез</label>
+        <button class="sandbox-only" id="terrain-reset" disabled>Восстановить грунт</button>
+        <label class="sandbox-only">Создать тело
           <select id="body-mode" disabled>
             <option value="">Выключено</option>
             <option value="circle">Окружность</option>
@@ -27,15 +43,15 @@
             <option value="capsule">Капсула</option>
           </select>
         </label>
-        <label><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
-        <button id="bodies-clear" disabled>Убрать тела</button>
+        <label class="sandbox-only"><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
+        <button class="sandbox-only" id="bodies-clear" disabled>Убрать тела</button>
         <label><input type="checkbox" id="camera-follow" checked disabled> Следить за персонажем</label>
-        <label>Персонажи
+        <label class="sandbox-only">Персонажи
           <select id="character-count" disabled>
             <option>1</option><option>4</option><option>8</option><option>16</option>
           </select>
         </label>
-        <label>Активный <select id="active-character" disabled><option value="0">1</option></select></label>
+        <label class="sandbox-only">Активный <select id="active-character" disabled><option value="0">1</option></select></label>
       </div>
       <p id="status" role="status" hidden></p>
     </details>
