@@ -39,15 +39,20 @@ export class CharacterController {
   private readonly probe: Rapier.Ball;
   private readonly collision: Rapier.CharacterCollision;
   private readonly movement = { x: 0, y: 0 };
+  private readonly retryMovement = { x: 0, y: 0 };
   private previous = { x: 0, y: 0 };
   private current = { x: 0, y: 0 };
   private vx = 0;
   private vy = 0;
   private motionX = 0;
   private motionY = 0;
+  private walkDirection = 0;
+  private previousWalkDistance = 0;
+  private walkDistance = 0;
+  private renderedWalkDistance = 0;
   private direction: -1 | 1 = 1;
   private grounded = false;
-  private surfaceAngle?: number;
+  private groundNormal?: Rapier.Vector;
   private airborne?: Jump;
   private flipDirection = 1;
   private flipTime = 0;
@@ -88,6 +93,7 @@ export class CharacterController {
   }
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
+    this.walkDirection = 0;
     if (this.dead || this.pendingSpawn || this.terrainDirty) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
@@ -101,18 +107,34 @@ export class CharacterController {
       this.flipDirection = -this.direction;
       this.flipTime = 0;
       this.grounded = false;
-      this.surfaceAngle = undefined;
+      this.groundNormal = undefined;
     } else if (this.grounded) {
-      if (!this.blastTime) this.vx = input.direction * config.walkSpeed;
+      if (!this.blastTime) {
+        this.walkDirection = input.direction;
+        this.vx = input.direction * config.walkSpeed;
+      }
       this.vy = config.groundStickSpeed;
     } else {
       if (input.direction) this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
       this.vy = Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
     }
 
-    this.controller.computeColliderMovement(this.collider, { x: this.vx * dt / scale, y: this.vy * dt / scale },
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.characterObstacle);
-    const movement = this.controller.computedMovement(this.movement);
+    let vx = this.vx;
+    let vy = this.vy;
+    const normal = this.groundNormal;
+    if (this.walkDirection && normal) {
+      vx = -normal.y * this.vx;
+      vy = normal.x * this.vx + config.walkGroundBias;
+    }
+
+    let movement = this.computeMovement(vx, vy, dt, this.movement);
+    if (this.walkDirection && normal &&
+      movement.x * this.walkDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
+      // A change in surface direction at a seam can block the old tangent.
+      // Let Rapier resolve a fresh horizontal intent against the new face.
+      const retry = this.computeMovement(this.vx, config.walkGroundBias, dt, this.retryMovement);
+      if ((retry.x - movement.x) * this.walkDirection >= 0) movement = retry;
+    }
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
     if (this.vy < 0) {
@@ -123,6 +145,44 @@ export class CharacterController {
         }
       }
     }
+  }
+
+  private computeMovement(vx: number, vy: number, dt: number, out: Rapier.Vector) {
+    this.controller.computeColliderMovement(this.collider, { x: vx * dt / scale, y: vy * dt / scale },
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.characterObstacle);
+    return this.controller.computedMovement(out);
+  }
+
+  private probeGround(pos: Rapier.Vector) {
+    const centerY = pos.y + config.halfSegment / scale;
+    const ground = this.world.castShape(
+      { x: pos.x, y: centerY + config.groundProbeInset / scale },
+      0, down, this.probe, 0, config.groundReach / scale, true,
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider, undefined, this.characterObstacle,
+    );
+    if (ground && -ground.normal1.y >= minGroundNormal) return ground.normal1;
+    if (!ground && !this.grounded) return undefined;
+
+    // At contour endpoints the shape cast can return a corner normal.
+    // Sample the adjacent faces and accept only support within the foot's reach.
+    const radius = config.radius / scale;
+    const reach = config.groundReach / scale;
+    const offset = config.groundSeamProbeOffset / scale;
+    let bestDistance = Infinity;
+    let bestNormal: Rapier.Vector | undefined;
+    for (const dx of [-offset, offset]) {
+      const ray = new this.api.Ray({ x: pos.x + dx, y: centerY }, down);
+      const hit = this.world.castRayAndGetNormal(ray, radius + reach, true,
+        this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined, this.collider, undefined, this.characterObstacle);
+      if (!hit || -hit.normal.y < minGroundNormal) continue;
+      const distance = -dx * hit.normal.x - hit.timeOfImpact * hit.normal.y;
+      if (distance >= radius - reach && distance <= radius + reach * -hit.normal.y && distance < bestDistance) {
+        bestDistance = distance;
+        bestNormal = hit.normal;
+      }
+    }
+    return bestNormal;
   }
 
   afterStep(dt: number) {
@@ -141,15 +201,13 @@ export class CharacterController {
     this.current.x = x;
     this.current.y = y;
 
-    const ground = this.vy >= 0 ? this.world.castShape(
-      { x: pos.x, y: pos.y + (config.halfSegment + config.groundProbeInset) / scale },
-      0, down, this.probe, 0, config.groundReach / scale, true,
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider, undefined, this.characterObstacle,
-    ) : null;
-    const normal = ground?.normal1;
-    this.surfaceAngle = normal && normal.y < 0 ? Math.atan2(normal.x, -normal.y) * 180 / Math.PI : undefined;
     const wasGrounded = this.grounded;
-    this.grounded = !!normal && -normal.y >= minGroundNormal;
+    this.groundNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
+    this.grounded = this.groundNormal !== undefined;
+    this.previousWalkDistance = this.walkDistance;
+    if (this.grounded && this.walkDirection) {
+      this.walkDistance += Math.max(0, (x - this.previous.x) * this.walkDirection);
+    }
     this.dustCooldown = Math.max(0, this.dustCooldown - dt);
     if (this.grounded) {
       if (!wasGrounded && this.vy > 34) {
@@ -169,7 +227,7 @@ export class CharacterController {
     if (this.dead) return;
     this.terrainDirty = true;
     this.grounded = false;
-    this.surfaceAngle = undefined;
+    this.groundNormal = undefined;
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation(pos);
     if (restored) {
@@ -198,7 +256,7 @@ export class CharacterController {
     this.resetInterpolation();
     this.vx = this.vy = this.motionX = this.motionY = 0;
     this.grounded = false;
-    this.surfaceAngle = undefined;
+    this.groundNormal = undefined;
     this.airborne = undefined;
     this.flipTime = 0;
     this.blastTime = 0;
@@ -223,10 +281,14 @@ export class CharacterController {
       this.previous.y + (this.current.y - this.previous.y) * alpha,
     );
     if (!this.view.visible) return;
+    const distance = this.previousWalkDistance + (this.walkDistance - this.previousWalkDistance) * alpha;
+    const walkDelta = distance - this.renderedWalkDistance;
+    this.renderedWalkDistance = distance;
     this.animator.update(delta, {
       grounded: this.grounded,
       facing: this.direction,
-      speed: active ? Math.abs(this.motionX) : 0,
+      walking: active && this.grounded && this.walkDirection * this.motionX > config.walkAnimationMinSpeed,
+      walkDistance: active ? walkDelta : 0,
       rising: this.vy < 0,
       flipProgress: this.airborne === 'backflip'
         ? Math.min(1, Math.max(0, this.flipTime - (1 - alpha) * step) / config.backflipDuration)
@@ -260,7 +322,10 @@ export class CharacterController {
     this.blastTime = 0.18;
   }
 
-  resetInterpolation() { Object.assign(this.previous, this.current); }
+  resetInterpolation() {
+    Object.assign(this.previous, this.current);
+    this.previousWalkDistance = this.renderedWalkDistance = this.walkDistance;
+  }
   setDebug(enabled: boolean) { this.outline.visible = enabled; }
 
   blocksSpawn(x: number, y: number, radius: number) {
@@ -270,7 +335,9 @@ export class CharacterController {
   stats() {
     const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
       : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
-    return { grounded: this.grounded, state, animation: this.animator.animation, angle: this.surfaceAngle, x: this.current.x, y: this.current.y,
+    const normal = this.groundNormal;
+    const angle = normal && Math.atan2(normal.x, -normal.y) * 180 / Math.PI;
+    return { grounded: this.grounded, state, animation: this.animator.animation, angle, x: this.current.x, y: this.current.y,
       vx: this.motionX, vy: this.motionY };
   }
 
