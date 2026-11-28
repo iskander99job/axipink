@@ -137,6 +137,8 @@ export class Diagnostics {
         `Шаг физики ${ms(physics.stepMs)}`,
         `Тела ${physics.bodies} (активные ${physics.active}, спящие ${physics.sleeping})`,
         `Коллайдеры ${physics.colliders}`,
+        `Снаряды ${physics.projectiles}`,
+        `Взрыв ${ms(physics.explosionMs)}`,
         `Обновление коллайдеров ${ms(physics.terrainMs)}`,
         `Чанки ${physics.changedChunks}`,
         `Difference ${ms(physics.differenceMs)}`,

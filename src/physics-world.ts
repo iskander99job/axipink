@@ -10,6 +10,12 @@ import { loadCharacterArt } from './character-renderer';
 import type { CharacterArt } from './character-renderer';
 import type { CharacterCommand } from './character-controller';
 import { unitsPerMeter } from './physics-units';
+import { ExplosionSystem } from './explosion-system';
+import type { ExplosionTarget } from './explosion-system';
+import { ProjectileManager } from './projectile-manager';
+import { loadWeaponArt } from './weapon-art';
+import type { WeaponArt } from './weapon-art';
+import { WeaponController } from './weapon-controller';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
 const timestep = 1 / 60;
 const maxSubsteps = 4;
@@ -54,6 +60,8 @@ export interface PhysicsStats {
   changedChunks: number;
   differenceMs: number;
   triangulationMs: number;
+  projectiles: number;
+  explosionMs: number;
 }
 
 function sameEdges(a: Segment[], b: Segment[]) {
@@ -77,6 +85,7 @@ function drawShape(graphics: Graphics, kind: TestShape) {
 export class PhysicsWorld {
   private readonly characters: CharacterController[] = [];
   private activeIndex = 0;
+  readonly weapon: WeaponController;
 
   get character() { return this.characters[this.activeIndex]; }
   private readonly world: Rapier.World;
@@ -99,7 +108,8 @@ export class PhysicsWorld {
     await api.init();
     const art = await loadCharacterArt();
     try {
-      return new PhysicsWorld(api, scene, terrain, width, height, art);
+      const weaponArt = await loadWeaponArt();
+      return new PhysicsWorld(api, scene, terrain, width, height, art, weaponArt);
     } catch (error) {
       art.dispose();
       throw error;
@@ -113,16 +123,21 @@ export class PhysicsWorld {
     private readonly width: number,
     private readonly height: number,
     private readonly art: CharacterArt,
+    weaponArt: WeaponArt,
   ) {
     this.world = new api.World({ x: 0, y: 9.81 });
     this.world.timestep = timestep;
     this.world.maxCcdSubsteps = 2;
+    const explosions = new ExplosionSystem(terrain, () => this.explosionTargets());
+    const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height);
+    this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer);
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
       this.terrainMs = performance.now() - start;
       this.setCharacterCount(1);
     } catch (error) {
+      this.weapon.dispose();
       this.world.free();
       this.layer.destroy({ children: true });
       this.outlines.destroy();
@@ -135,13 +150,15 @@ export class PhysicsWorld {
   }
 
   setCharacterCount(count: CharacterCount) {
+    this.weapon.detach();
     if (this.activeIndex >= count) this.activeIndex = 0;
     while (this.characters.length > count) this.characters.pop()!.dispose();
     while (this.characters.length < count) {
       const index = this.characters.length;
       const character = new CharacterController(this.api, this.world, this.width, this.height,
         (x, y, radius) => this.overlapsSolid(x, y, radius), this.art, index, (x, y) =>
-          this.characters.some((other, i) => i !== index && other.blocksSpawn(x, y, 10)));
+          this.characters.some((other, i) => i !== index && other.blocksSpawn(x, y, 10)),
+        (collider) => !this.weapon.projectiles.ignores(collider));
       character.setDebug(this.debug);
       this.characters.push(character);
       this.layer.addChild(character.view);
@@ -149,7 +166,28 @@ export class PhysicsWorld {
   }
 
   selectCharacter(index: number) {
-    if (Number.isInteger(index) && index >= 0 && index < this.characters.length) this.activeIndex = index;
+    if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
+      this.weapon.detach();
+      this.activeIndex = index;
+    }
+  }
+
+  private *explosionTargets(): Iterable<ExplosionTarget> {
+    for (const character of this.characters) {
+      if (character.view.visible) {
+        yield { position: character.position, accelerate: (x, y) => character.applyBlast(x, y) };
+      }
+    }
+    for (const { rigid } of this.bodies) {
+      const position = rigid.translation();
+      yield {
+        position: { x: position.x * unitsPerMeter, y: position.y * unitsPerMeter },
+        accelerate(x, y) {
+          const mass = rigid.mass();
+          rigid.applyImpulse({ x: x * mass / unitsPerMeter, y: y * mass / unitsPerMeter }, true);
+        },
+      };
+    }
   }
 
   characterStats() {
@@ -291,7 +329,8 @@ export class PhysicsWorld {
       for (const character of this.characters) {
         character.beforeStep(timestep, character === this.character ? readInput : noInput);
       }
-      this.world.step();
+      this.weapon.beforeStep(timestep, this.character);
+      this.weapon.projectiles.step();
       for (const character of this.characters) character.afterStep(timestep);
       elapsed += performance.now() - start;
       this.accumulator -= timestep;
@@ -308,12 +347,15 @@ export class PhysicsWorld {
         body.current.y = y;
         body.current.angle = body.rigid.rotation();
       }
+      this.weapon.projectiles.resolve(timestep);
     }
     if (steps) this.stepMs = elapsed / steps;
     const alpha = this.accumulator / timestep;
+    this.weapon.mount(this.character);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
+    this.weapon.render(this.character, alpha);
     for (const { previous, current, visual } of this.bodies) {
       visual.position.set(
         (previous.x + (current.x - previous.x) * alpha) * unitsPerMeter,
@@ -327,6 +369,7 @@ export class PhysicsWorld {
   resetClock() {
     this.lastFrame = undefined;
     this.accumulator = 0;
+    this.weapon.projectiles.resetInterpolation();
     for (const character of this.characters) character.resetInterpolation();
     for (const body of this.bodies) Object.assign(body.previous, body.current);
   }
@@ -365,11 +408,12 @@ export class PhysicsWorld {
     for (const { rigid } of this.bodies) if (rigid.isSleeping()) sleeping++;
     return { stepMs: this.stepMs, bodies: this.world.bodies.len(), colliders: this.world.colliders.len(),
       active: this.bodies.size - sleeping + this.characters.length, sleeping, terrainMs: this.terrainMs, changedChunks: this.changedChunks,
-      differenceMs: this.differenceMs, triangulationMs: this.triangulationMs };
+      differenceMs: this.differenceMs, triangulationMs: this.triangulationMs, ...this.weapon.stats() };
   }
 
   dispose() {
     this.unsubscribe();
+    this.weapon.dispose();
     this.clearBodies();
     for (const character of this.characters) character.dispose();
     this.characters.length = 0;

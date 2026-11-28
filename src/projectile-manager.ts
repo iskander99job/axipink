@@ -1,0 +1,184 @@
+import type { Container } from 'pixi.js';
+import type * as Rapier from '@dimforge/rapier2d-compat';
+import { characterConfig } from './character-config';
+import { unitsPerMeter as scale } from './physics-units';
+import type { WeaponArt } from './weapon-art';
+import type { Point, WeaponConfig } from './weapon-config';
+import type { ExplosionSystem } from './explosion-system';
+
+interface Projectile {
+  body: Rapier.RigidBody;
+  collider: Rapier.Collider;
+  node: Container;
+  owner: number;
+  config: WeaponConfig;
+  previous: Point;
+  angle: number;
+  age: number;
+}
+
+const capacity = 16;
+const ownerGrace = 0.16;
+
+export class ProjectileManager {
+  private readonly projectiles = new Map<number, Projectile>();
+  private readonly impacts = new Set<Projectile>();
+  private readonly events: Rapier.EventQueue;
+  private latest?: Projectile;
+
+  constructor(
+    private readonly api: typeof Rapier,
+    private readonly world: Rapier.World,
+    private readonly layer: Container,
+    private readonly art: WeaponArt,
+    private readonly explosions: ExplosionSystem,
+    private readonly width: number,
+    private readonly height: number,
+  ) {
+    this.events = new api.EventQueue(true);
+  }
+
+  get count() { return this.projectiles.size; }
+  get followTarget() { return this.latest?.node; }
+  ignores(collider: Rapier.Collider) { return this.projectiles.has(collider.handle); }
+
+  private readonly hooks: Rapier.PhysicsHooks = {
+    filterContactPair: (first, second) => {
+      const a = this.projectiles.get(first), b = this.projectiles.get(second);
+      if (a && b) return null;
+      const projectile = a ?? b;
+      if (projectile && projectile.age < ownerGrace && projectile.owner === (a ? second : first)) return null;
+      return this.api.SolverFlags.COMPUTE_IMPULSE;
+    },
+    filterIntersectionPair: () => true,
+  };
+
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number) {
+    if (this.count >= capacity) return;
+    const { projectile } = config;
+    const radius = characterConfig.radius + projectile.radius + 0.6;
+    const clear = (distance: number) => {
+      const x = muzzle.x - origin.x + direction.x * distance;
+      const y = muzzle.y - origin.y + direction.y * distance;
+      return Math.hypot(x, Math.max(0, Math.abs(y) - characterConfig.halfSegment)) >= radius;
+    };
+    let extra = 0;
+    if (!clear(0)) {
+      // Clear the shooter's vertical capsule along the launch direction.
+      let lower = 0, upper = (radius + characterConfig.halfSegment) * 2;
+      for (let i = 0; i < 10; i++) {
+        const middle = (lower + upper) / 2;
+        if (clear(middle)) upper = middle;
+        else lower = middle;
+      }
+      extra = upper;
+    }
+    const movement = { x: (muzzle.x - origin.x + direction.x * extra) / scale,
+      y: (muzzle.y - origin.y + direction.y * extra) / scale };
+    const hit = this.world.castShape(
+      { x: origin.x / scale, y: origin.y / scale }, 0, movement, new this.api.Ball(projectile.radius / scale),
+      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined,
+      (collider) => collider.handle !== owner && !this.ignores(collider),
+    );
+    if (hit && projectile.mode === 'impact') {
+      this.explosions.detonate({ x: origin.x + movement.x * hit.time_of_impact * scale,
+        y: origin.y + movement.y * hit.time_of_impact * scale }, config.explosion);
+      return;
+    }
+    const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
+    const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
+    const speed = (config.minSpeed + (config.maxSpeed - config.minSpeed) * charge) / scale;
+    const angle = Math.atan2(direction.y, direction.x);
+    const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
+      .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
+      .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
+    try {
+      const collider = this.world.createCollider(this.api.ColliderDesc.ball(projectile.radius / scale)
+        .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
+        .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
+        .setFriction(0.55).setRestitution(projectile.restitution)
+        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), body);
+      const { node, width } = this.art.instantiate(projectile.art);
+      node.pivot.set(projectile.pivot.x, projectile.pivot.y);
+      node.scale.set(projectile.width / width);
+      node.position.set(x * scale, y * scale);
+      node.rotation = angle;
+      const entry = { body, collider, node, owner, config, previous: { x, y }, angle, age: 0 };
+      this.layer.addChild(node);
+      this.projectiles.set(collider.handle, entry);
+      this.latest = entry;
+    } catch (error) {
+      this.world.removeRigidBody(body);
+      throw error;
+    }
+  }
+
+  step() {
+    if (!this.count) { this.world.step(); return; }
+    for (const projectile of this.projectiles.values()) {
+      const position = projectile.body.translation();
+      projectile.previous.x = position.x;
+      projectile.previous.y = position.y;
+    }
+    this.world.step(this.events, this.hooks);
+  }
+
+  resolve(dt: number) {
+    this.events.drainCollisionEvents((a, b, started) => {
+      if (!started) return;
+      const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
+      if (!projectile || projectile.config.projectile.mode !== 'impact') return;
+      const other = projectile.collider.handle === a ? b : a;
+      if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
+        this.impacts.add(projectile);
+      }
+    });
+    for (const entry of this.projectiles.values()) {
+      entry.age += dt;
+      const position = entry.body.translation();
+      const x = position.x * scale, y = position.y * scale;
+      const { mode, lifetime } = entry.config.projectile;
+      const expired = entry.age >= lifetime;
+      const detonate = this.impacts.has(entry) || (mode === 'timer' && expired);
+      if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
+        this.remove(entry);
+        if (detonate) this.explosions.detonate({ x, y }, entry.config.explosion);
+      }
+    }
+    this.impacts.clear();
+  }
+
+  resetInterpolation() {
+    for (const entry of this.projectiles.values()) entry.previous = entry.body.translation();
+  }
+
+  render(alpha: number) {
+    for (const entry of this.projectiles.values()) {
+      const position = entry.body.translation();
+      entry.node.position.set((entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
+        (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale);
+      if (entry.config.projectile.orientToVelocity) {
+        const velocity = entry.body.linvel();
+        if (velocity.x || velocity.y) entry.angle = Math.atan2(velocity.y, velocity.x);
+        entry.node.rotation = entry.angle;
+      } else {
+        entry.node.rotation = entry.body.rotation();
+      }
+    }
+  }
+
+  private remove(entry: Projectile) {
+    this.projectiles.delete(entry.collider.handle);
+    this.world.removeRigidBody(entry.body);
+    entry.node.destroy({ children: true });
+    if (this.latest === entry) {
+      this.latest = undefined;
+      for (const remaining of this.projectiles.values()) this.latest = remaining;
+    }
+  }
+
+  dispose() {
+    for (const entry of this.projectiles.values()) this.remove(entry);
+    this.events.free();
+  }
+}

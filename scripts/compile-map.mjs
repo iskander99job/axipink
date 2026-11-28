@@ -1,4 +1,4 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { DOMParser } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
 import { fillPolygon, intersect, polygonPaths, strokePolygon, triangulate } from './svg-polygons.mjs';
@@ -14,7 +14,7 @@ const attributes = {
   svg: ['width', 'height', 'viewBox', 'preserveAspectRatio', 'version', 'overflow', ...shared],
   g: [...shared, 'data-part', 'data-pivot-x', 'data-pivot-y', 'data-grip-x', 'data-grip-y'],
   path: [...shared, 'd', 'clip-rule'],
-  rect: [...shared, 'x', 'y', 'width', 'height'],
+  rect: [...shared, 'x', 'y', 'width', 'height', 'rx', 'ry'],
   ellipse: [...shared, 'cx', 'cy', 'rx', 'ry'],
   defs: ['id'],
   clipPath: ['id', 'clipPathUnits'],
@@ -50,13 +50,13 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
   const definitions = new Map();
   validate(root, definitions);
   const [x, y, width, height] = numbers(root.getAttribute('viewBox'));
-  if (x !== 0 || y !== 0 || !Number.isInteger(width) || !Number.isInteger(height) ||
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isInteger(width) || !Number.isInteger(height) ||
     width <= 0 || height <= 0 || width !== Number(root.getAttribute('width')) || height !== Number(root.getAttribute('height'))) {
-    throw Error('Expected matching integer SVG width, height and zero-origin viewBox');
+    throw Error('Expected matching integer SVG width, height and a valid viewBox');
   }
   const visible = root.getAttribute('overflow') === 'visible';
   const viewport = visible ? undefined
-    : fillPolygon([{ points: [[0, 0], [width, 0], [width, height], [0, height]] }], identity, 'nonzero');
+    : fillPolygon([{ points: [[x, y], [x+width, y], [x+width, y+height], [x, y+height]] }], identity, 'nonzero');
   const clipped = (polygon, clip) => clip ? intersect(polygon, clip) : polygon;
   let batches = [];
   const solidPaths = [];
@@ -228,3 +228,9 @@ const lengths = Buffer.alloc(meshes.length * 4);
 meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
 await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshes]));
 console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);
+
+const weaponsDir = new URL('../src/assets/weapons/', import.meta.url);
+for (const file of (await readdir(weaponsDir)).filter((name) => name.endsWith('.svg')).sort()) {
+  const [layer] = compile(await readFile(new URL(file, weaponsDir), 'utf8'), false, undefined, 0.055);
+  await writeFile(new URL(`weapon-${file.slice(0, -4)}.bin`, outputDir), encode(layer));
+}

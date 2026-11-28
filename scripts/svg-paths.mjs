@@ -85,7 +85,7 @@ function pathContours(data, tolerance) {
     }
     switch (code) {
       case 'M': break;
-      case 'L': contour.points.push(end); break;
+      case 'L': case 'H': case 'V': contour.points.push(end); break;
       case 'Q':
       case 'T':
         quadraticControl = code === 'Q' ? [x1, y1] : reflected;
@@ -108,6 +108,18 @@ export function shapeContours(element, tolerance) {
       const y = num('y');
       const w = num('width');
       const h = num('height');
+      const rx = Math.min(w / 2, num('rx') || num('ry'));
+      const ry = Math.min(h / 2, num('ry') || num('rx'));
+      if (rx > 0 && ry > 0) {
+        const step = 2 * Math.acos(1 - Math.min(1, tolerance / Math.max(rx, ry)));
+        const segments = Math.max(3, Math.ceil(Math.PI / 2 / step));
+        const centers = [[x+w-rx,y+ry], [x+w-rx,y+h-ry], [x+rx,y+h-ry], [x+rx,y+ry]];
+        const points = centers.flatMap(([cx, cy], corner) => Array.from({ length: segments + 1 }, (_, i) => {
+          const angle = (corner - 1 + i / segments) * Math.PI / 2;
+          return [cx + rx*Math.cos(angle), cy + ry*Math.sin(angle)];
+        }));
+        return [{ points, closed: true }];
+      }
       return [{ points: [[x, y], [x+w, y], [x+w, y+h], [x, y+h]], closed: true }];
     }
     case 'ellipse': {

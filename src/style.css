@@ -67,3 +67,26 @@ button, select { font: inherit; min-height: 36px; }
   .panel { padding: 7px; font-size: 12px; }
   .panel button, .panel select { min-height: 30px; }
 }
+
+#weapon-controls {
+  position: fixed;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+  background: #141e2df2;
+  padding: 5px;
+}
+#weapon-controls button { touch-action: none; user-select: none; }
+#weapon-angle { width: clamp(50px, 17vw, 120px); }
+#weapon-power { width: clamp(33px, 13vw, 85px); }
+@media (any-pointer: coarse) {
+  #weapon-controls { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 53px); }
+  #weapon-controls button, #weapon-controls select { min-height: 36px; }
+  .panel { max-height: calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

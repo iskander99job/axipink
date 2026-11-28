@@ -1,0 +1,40 @@
+// Distances and speeds use map units, time uses seconds.
+export interface Point { x: number; y: number }
+
+export interface ExplosionConfig {
+  cutRadius: number;
+  forceRadius: number;
+  impulseSpeed: number;
+}
+
+export interface WeaponConfig {
+  label: string;
+  held: { art: string; scale: number; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point };
+  projectile: { art: string; width: number; pivot: Point; radius: number; gravityScale: number; restitution: number;
+    mode: 'impact' | 'timer'; lifetime: number; orientToVelocity: boolean };
+  minSpeed: number;
+  maxSpeed: number;
+  chargeSeconds: number;
+  explosion: ExplosionConfig;
+}
+
+export const weapons: Readonly<Record<string, WeaponConfig>> = {
+  bazooka: {
+    label: 'Базука',
+    held: { art: 'bazooka', scale: 8, pivot: { x: 20, y: 10 }, mount: { x: 245, y: 315 },
+      nearGrip: { x: 21, y: 7 }, farGrip: { x: 38, y: 7 }, muzzle: { x: 51, y: 0 } },
+    projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
+      restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
+    minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
+    explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260 },
+  },
+  grenade: {
+    label: 'Граната',
+    held: { art: 'grenade', scale: 4.2, pivot: { x: 9, y: 13 }, mount: { x: 252, y: 343 },
+      nearGrip: { x: 9, y: 14 }, muzzle: { x: 17, y: 11 } },
+    projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: 1.25,
+      restitution: 0.64, mode: 'timer', lifetime: 2.5, orientToVelocity: false },
+    minSpeed: 110, maxSpeed: 370, chargeSeconds: 1.05,
+    explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225 },
+  },
+};

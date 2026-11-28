@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { CharacterAnimator } from './character-animator';
-import type { CharacterArt } from './character-renderer';
+import type { CharacterArt, CharacterRenderer } from './character-renderer';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
@@ -24,6 +24,8 @@ function approach(value: number, target: number, amount: number) {
 export class CharacterController {
   readonly view = new Container({ label: 'character', eventMode: 'none', visible: false });
   private readonly animator: CharacterAnimator;
+  readonly renderer: CharacterRenderer;
+  private blastTime = 0;
   private readonly outline = new Graphics();
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
@@ -55,6 +57,7 @@ export class CharacterController {
     art: CharacterArt,
     private readonly index: number,
     private readonly occupiedSpawn: (x: number, y: number) => boolean,
+    private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -68,7 +71,7 @@ export class CharacterController {
     this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
     this.collision = new api.CharacterCollision();
 
-    const renderer = art.instantiate();
+    const renderer = this.renderer = art.instantiate();
     this.animator = new CharacterAnimator(renderer, index);
     this.outline.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
       .stroke({ color: 0x9df6ff, width: 1.2 });
@@ -80,6 +83,7 @@ export class CharacterController {
     if (this.pendingSpawn || this.terrainDirty) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
+    this.blastTime = Math.max(0, this.blastTime - dt);
     if (this.grounded && input.jump) {
       const flip = input.jump === 'backflip';
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
@@ -90,7 +94,7 @@ export class CharacterController {
       this.grounded = false;
       this.surfaceAngle = undefined;
     } else if (this.grounded) {
-      this.vx = input.direction * config.walkSpeed;
+      if (!this.blastTime) this.vx = input.direction * config.walkSpeed;
       this.vy = config.groundStickSpeed;
     } else {
       if (input.direction) this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
@@ -98,7 +102,7 @@ export class CharacterController {
     }
 
     this.controller.computeColliderMovement(this.collider, { x: this.vx * dt / scale, y: this.vy * dt / scale },
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS);
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.characterObstacle);
     const movement = this.controller.computedMovement(this.movement);
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
@@ -130,7 +134,7 @@ export class CharacterController {
     const ground = this.vy >= 0 ? this.world.castShape(
       { x: pos.x, y: pos.y + (config.halfSegment + config.groundProbeInset) / scale },
       0, down, this.probe, 0, config.groundReach / scale, true,
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider,
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider, undefined, this.characterObstacle,
     ) : null;
     const normal = ground?.normal1;
     this.surfaceAngle = normal && normal.y < 0 ? Math.atan2(normal.x, -normal.y) * 180 / Math.PI : undefined;
@@ -177,6 +181,7 @@ export class CharacterController {
     this.surfaceAngle = undefined;
     this.airborne = undefined;
     this.flipTime = 0;
+    this.blastTime = 0;
     this.pendingSpawn = this.terrainDirty = false;
     this.view.visible = true;
   }
@@ -208,6 +213,20 @@ export class CharacterController {
         : undefined,
       flipDirection: this.flipDirection,
     });
+  }
+
+  get position() { return this.current; }
+  get facing() { return this.direction; }
+  get colliderHandle() { return this.collider.handle; }
+  get canAim() { return this.view.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
+
+  face(direction: -1 | 1) { this.direction = direction; }
+
+  applyBlast(x: number, y: number) {
+    this.vx += x;
+    this.vy += y;
+    this.grounded = false;
+    this.blastTime = 0.18;
   }
 
   resetInterpolation() { Object.assign(this.previous, this.current); }

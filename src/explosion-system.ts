@@ -1,0 +1,34 @@
+import type { DestructibleTerrain } from './destructible-terrain';
+import type { ExplosionConfig, Point } from './weapon-config';
+
+export interface ExplosionTarget {
+  position: Point;
+  accelerate(x: number, y: number): void;
+}
+
+export class ExplosionSystem {
+  lastMs = 0;
+
+  constructor(private readonly terrain: DestructibleTerrain, private readonly targets: () => Iterable<ExplosionTarget>) {}
+
+  detonate(position: Point, config: ExplosionConfig) {
+    const start = performance.now();
+    try {
+      try {
+        this.terrain.cut(position.x, position.y, config.cutRadius);
+      } catch (error: unknown) {
+        console.error('Не удалось вырезать кратер.', error);
+      }
+      for (const target of this.targets()) {
+        const x = target.position.x - position.x, y = target.position.y - position.y;
+        const distance = Math.hypot(x, y);
+        if (distance >= config.forceRadius) continue;
+        const force = config.impulseSpeed * (1 - distance / config.forceRadius);
+        target.accelerate(distance ? force * x / distance : 0,
+          force * (distance ? y / distance - 0.25 : -1));
+      }
+    } finally {
+      this.lastMs = performance.now() - start;
+    }
+  }
+}

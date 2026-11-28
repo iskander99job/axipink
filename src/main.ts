@@ -6,6 +6,7 @@ import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
 import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
+import { bindWeaponInput } from './weapon-input';
 import './style.css';
 
 async function main() {
@@ -60,6 +61,7 @@ async function main() {
   const inputLocked = () => diagnostics.running || changingRenderer;
   let controlsReady = false;
   const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady);
+  const weaponInput = bindWeaponInput(inputLocked);
   const controls = terrainControls(world, inputLocked, (message) => diagnostics.showStatus(message));
 
   function syncRoster(simulation: PhysicsWorld) {
@@ -76,6 +78,7 @@ async function main() {
     const count = characterCounts.find((value) => value === Number(roster.value));
     if (!inputLocked() && count !== undefined) {
       characterInput.clear();
+      weaponInput.cancel();
       physics.setCharacterCount(count);
     }
     syncRoster(physics);
@@ -84,6 +87,7 @@ async function main() {
     if (!physics) return;
     if (!inputLocked()) {
       characterInput.clear();
+      weaponInput.cancel();
       physics.selectCharacter(Number(activeCharacter.value));
     }
     activeCharacter.value = String(physics.characterStats().active);
@@ -103,6 +107,7 @@ async function main() {
         else {
           physics = simulation;
           controls.setPhysics(physics);
+          weaponInput.enable(physics);
           syncRoster(physics);
           controlsReady = true;
           characterInput.enable();
@@ -124,8 +129,9 @@ async function main() {
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
+    weaponInput.update();
     physics?.frame(now, characterInput.read);
-    const target = physics?.character.view;
+    const target = physics?.weapon.projectiles.followTarget ?? physics?.character.view;
     if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
     diagnostics.frame(now, getZoom);
     renderer.render(world);
@@ -137,6 +143,7 @@ async function main() {
     lastFrame = undefined;
     if (document.hidden) {
       characterInput.clear();
+      weaponInput.cancel();
       diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
     } else if (!changingRenderer && !disposed) {
       frameId = requestAnimationFrame(render);
@@ -180,6 +187,7 @@ async function main() {
     if (event.persisted) return;
     disposed = true;
     characterInput.dispose();
+    weaponInput.dispose();
     cancelAnimationFrame(frameId);
     physics?.dispose();
     physics = undefined;
