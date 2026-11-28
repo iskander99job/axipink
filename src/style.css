@@ -21,9 +21,49 @@ canvas:active { cursor: grabbing; }
   border-radius: 8px;
   background: #141e2df2;
   font-size: 13px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - 75px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
 }
 
 #metrics, #physics-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 button, select { font: inherit; min-height: 36px; }
 #status { margin: 8px 0 0; }
+
+.panel summary { cursor: pointer; font-weight: 600; }
+.panel[open] summary { margin-bottom: 8px; }
+#character-metrics:not([hidden]) { display: block; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+
+#character-controls {
+  display: none;
+  position: fixed;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#character-controls div { display: flex; gap: 6px; }
+#character-controls button {
+  min-width: 46px;
+  min-height: 46px;
+  padding: 4px 8px;
+  color: inherit;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+  background: #141e2df2;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+#character-controls button.held { background: #365069; }
+
+@media (any-pointer: coarse) {
+  #character-controls { display: flex; }
+  .panel { padding: 7px; font-size: 12px; }
+  .panel button, .panel select { min-height: 30px; }
+}

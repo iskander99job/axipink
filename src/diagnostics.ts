@@ -1,4 +1,5 @@
 import type { PhysicsStats } from './physics-world';
+import type { CharacterController } from './character-controller';
 
 const durationMs = 30_000;
 
@@ -32,6 +33,7 @@ interface Result {
 export class Diagnostics {
   private readonly metrics = document.querySelector<HTMLOutputElement>('#metrics')!;
   private readonly physics = document.querySelector<HTMLOutputElement>('#physics-metrics')!;
+  private readonly character = document.querySelector<HTMLOutputElement>('#character-metrics')!;
   private readonly status = document.querySelector<HTMLParagraphElement>('#status')!;
   private readonly run = document.querySelector<HTMLButtonElement>('#run')!;
   private readonly download = document.querySelector<HTMLButtonElement>('#export')!;
@@ -53,6 +55,7 @@ export class Diagnostics {
     private readonly getSettings: () => Settings,
     private readonly animate: (progress: number) => void,
     private readonly getPhysics: () => PhysicsStats | undefined,
+    private readonly getCharacter: () => ReturnType<CharacterController['stats']> | undefined,
   ) {
     this.antialias.disabled = false;
     this.run.disabled = false;
@@ -139,6 +142,17 @@ export class Diagnostics {
         `Чанки ${physics.changedChunks}`,
         `Difference ${ms(physics.differenceMs)}`,
         `Триангуляция ${ms(physics.triangulationMs)}`,
+      ].join(' · ');
+    }
+    const character = this.getCharacter();
+    if (character) {
+      this.character.hidden = false;
+      this.character.textContent = [
+        `Grounded ${character.grounded ? 'да' : 'нет'}`,
+        character.state,
+        `v (${character.vx.toFixed(0)}, ${character.vy.toFixed(0)}) ед/с`,
+        `Наклон ${character.angle === undefined ? '—' : `${character.angle.toFixed(1)}°`}`,
+        `x ${character.x.toFixed(1)} · y ${character.y.toFixed(1)}`,
       ].join(' · ');
     }
     this.interval = [];

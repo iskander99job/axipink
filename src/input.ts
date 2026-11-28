@@ -6,7 +6,7 @@ const midpoint = (a: Point, b: Point): Point => ({
 });
 const span = (a: Point, b: Point) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 
-export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locked: () => boolean) {
+export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locked: () => boolean, onManualMove: () => void) {
   const pointers = new Map<number, Point>();
   const position = (event: MouseEvent): Point => {
     const rect = canvas.getBoundingClientRect();
@@ -24,7 +24,8 @@ export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locke
     if (!previous) return;
     const next = position(event);
     pointers.set(event.pointerId, next);
-    if (locked()) return;
+    if (locked() || (previous.x === next.x && previous.y === next.y)) return;
+    onManualMove();
 
     let other: Point | undefined;
     for (const [id, point] of pointers) {
@@ -49,6 +50,8 @@ export function bindCameraInput(canvas: HTMLCanvasElement, camera: Camera, locke
     const point = position(event);
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
     const delta = Math.max(-500, Math.min(500, event.deltaY * unit));
+    if (delta === 0) return;
+    onManualMove();
     camera.gesture(point, point, Math.exp(-delta * 0.002));
   }, { passive: false });
 }

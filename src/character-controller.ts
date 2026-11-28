@@ -1,0 +1,225 @@
+import { Container, Graphics } from 'pixi.js';
+import type * as Rapier from '@dimforge/rapier2d-compat';
+import { characterConfig as config } from './character-config';
+import { unitsPerMeter as scale } from './physics-units';
+
+export type Jump = 'jump' | 'backflip';
+export interface CharacterCommand {
+  direction: -1 | 0 | 1;
+  jump?: Jump;
+}
+
+const up = { x: 0, y: -1 };
+const down = { x: 0, y: 1 };
+const height = config.halfSegment + config.radius;
+const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
+const minGroundNormal = Math.cos(slopeAngle);
+
+function approach(value: number, target: number, amount: number) {
+  return value + Math.max(-amount, Math.min(amount, target - value));
+}
+
+export class CharacterController {
+  readonly view = new Container({ label: 'character', eventMode: 'none', visible: false });
+  private readonly art = new Graphics();
+  private readonly outline = new Graphics();
+  private readonly body: Rapier.RigidBody;
+  private readonly collider: Rapier.Collider;
+  private readonly controller: Rapier.KinematicCharacterController;
+  private readonly probe: Rapier.Ball;
+  private readonly collision: Rapier.CharacterCollision;
+  private readonly movement = { x: 0, y: 0 };
+  private previous = { x: 0, y: 0, roll: 0 };
+  private current = { x: 0, y: 0, roll: 0 };
+  private vx = 0;
+  private vy = 0;
+  private motionX = 0;
+  private motionY = 0;
+  private direction: -1 | 1 = 1;
+  private grounded = false;
+  private surfaceAngle?: number;
+  private airborne?: Jump;
+  private flipDirection = 1;
+  private flipTime = 0;
+  private pendingSpawn = true;
+  private terrainDirty = false;
+
+  constructor(
+    private readonly api: typeof Rapier,
+    private readonly world: Rapier.World,
+    private readonly width: number,
+    private readonly mapHeight: number,
+    private readonly overlapsSolid: (x: number, y: number, radius: number) => boolean,
+  ) {
+    this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
+    this.collider = world.createCollider(api.ColliderDesc.capsule(config.halfSegment / scale, config.radius / scale), this.body);
+    this.controller = world.createCharacterController(config.collisionOffset / scale);
+    this.controller.setUp(up);
+    this.controller.setMaxSlopeClimbAngle(slopeAngle);
+    this.controller.setMinSlopeSlideAngle(slopeAngle);
+    this.controller.enableAutostep(config.stepHeight / scale, config.stepWidth / scale, false);
+    this.controller.enableSnapToGround(config.snapDistance / scale);
+    this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
+    this.collision = new api.CharacterCollision();
+
+    this.art.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
+      .fill(0xffcd65).stroke({ color: 0x513825, width: 1 });
+    this.art.circle(config.radius * 0.42, -config.halfSegment, 1.65).fill(0x513825);
+    this.outline.roundRect(-config.radius, -height, config.radius * 2, height * 2, config.radius)
+      .stroke({ color: 0x9df6ff, width: 1.2 });
+    this.outline.visible = false;
+    this.view.addChild(this.art, this.outline);
+  }
+
+  beforeStep(dt: number, readInput: () => CharacterCommand) {
+    if (this.pendingSpawn || this.terrainDirty) return;
+    const input = readInput();
+    if (input.direction) this.direction = input.direction;
+    if (this.grounded && input.jump) {
+      const flip = input.jump === 'backflip';
+      this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
+      this.vy = -(flip ? config.backflipSpeed : config.jumpSpeed);
+      this.airborne = input.jump;
+      this.flipDirection = -this.direction;
+      this.flipTime = 0;
+      this.grounded = false;
+      this.surfaceAngle = undefined;
+    } else if (this.grounded) {
+      this.vx = input.direction * config.walkSpeed;
+      this.vy = config.groundStickSpeed;
+    } else {
+      if (input.direction) this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
+      this.vy = Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
+    }
+
+    this.controller.computeColliderMovement(this.collider, { x: this.vx * dt / scale, y: this.vy * dt / scale },
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS);
+    const movement = this.controller.computedMovement(this.movement);
+    const pos = this.body.translation();
+    this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
+    if (this.vy < 0) {
+      for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+        if ((this.controller.computedCollision(i, this.collision)?.normal1.y ?? 0) > 0.5) {
+          this.vy = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  afterStep(dt: number) {
+    const pos = this.body.translation();
+    const x = pos.x * scale, y = pos.y * scale;
+    const margin = config.respawnMargin;
+    if (this.pendingSpawn || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
+      this.respawn();
+      return;
+    }
+    this.terrainDirty = false;
+    Object.assign(this.previous, this.current);
+    this.motionX = (x - this.current.x) / dt;
+    this.motionY = (y - this.current.y) / dt;
+    this.current.x = x;
+    this.current.y = y;
+
+    const ground = this.vy >= 0 ? this.world.castShape(
+      { x: pos.x, y: pos.y + (config.halfSegment + config.groundProbeInset) / scale },
+      0, down, this.probe, 0, config.groundReach / scale, true,
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.collider,
+    ) : null;
+    const normal = ground?.normal1;
+    this.surfaceAngle = normal && normal.y < 0 ? Math.atan2(normal.x, -normal.y) * 180 / Math.PI : undefined;
+    this.grounded = !!normal && -normal.y >= minGroundNormal;
+    if (this.grounded) {
+      this.vy = 0;
+      this.airborne = undefined;
+    }
+    if (this.airborne === 'backflip') {
+      this.flipTime += dt;
+      this.current.roll = this.flipDirection * Math.PI * 2 * Math.min(this.flipTime / config.backflipDuration, 1);
+    } else if (this.current.roll !== 0) {
+      // Land upright without interpolating through a second rotation.
+      this.previous.roll = 0;
+      this.current.roll = 0;
+    }
+  }
+
+  terrainChanged(restored: boolean) {
+    this.terrainDirty = true;
+    this.grounded = false;
+    this.surfaceAngle = undefined;
+    const pos = this.body.translation();
+    this.body.setNextKinematicTranslation(pos);
+    if (restored) {
+      const x = pos.x * scale, y = pos.y * scale;
+      const radius = config.radius - config.groundProbeInset;
+      if ([-config.halfSegment, 0, config.halfSegment].some((offset) => this.overlapsSolid(x, y + offset, radius))) {
+        this.pendingSpawn = true;
+      }
+    }
+  }
+
+  private respawn() {
+    const preferred = config.spawnColumns.map((column) => this.width * column);
+    let spawn = this.findSpawn(preferred);
+    if (!spawn) {
+      const columns = Math.ceil(this.width / config.spawnScanStride);
+      const scan = Array.from({ length: columns }, (_, i) => this.width * (i + 0.5) / columns);
+      spawn = this.findSpawn(scan);
+    }
+    const { x, y } = spawn ?? { x: preferred[0], y: -height };
+    const position = { x: x / scale, y: y / scale };
+    this.body.setTranslation(position, true);
+    this.body.setNextKinematicTranslation(position);
+    this.current = { x, y, roll: 0 };
+    this.resetInterpolation();
+    this.vx = this.vy = this.motionX = this.motionY = 0;
+    this.grounded = false;
+    this.surfaceAngle = undefined;
+    this.airborne = undefined;
+    this.flipTime = 0;
+    this.pendingSpawn = this.terrainDirty = false;
+    this.view.visible = true;
+  }
+
+  private findSpawn(columns: readonly number[]) {
+    for (const x of columns) {
+      const ray = new this.api.Ray({ x: x / scale, y: -config.respawnMargin / scale }, down);
+      const hit = this.world.castRayAndGetNormal(ray, (this.mapHeight + config.respawnMargin) / scale, true,
+        this.api.QueryFilterFlags.ONLY_FIXED, undefined, this.collider);
+      if (!hit || -hit.normal.y < minGroundNormal) continue;
+      const y = hit.timeOfImpact * scale - config.respawnMargin - height - config.spawnClearance;
+      if (!this.overlapsSolid(x, y, height)) return { x, y };
+    }
+  }
+
+  render(alpha: number) {
+    this.view.position.set(
+      this.previous.x + (this.current.x - this.previous.x) * alpha,
+      this.previous.y + (this.current.y - this.previous.y) * alpha,
+    );
+    this.art.scale.x = this.direction;
+    this.art.rotation = this.previous.roll + (this.current.roll - this.previous.roll) * alpha;
+  }
+
+  resetInterpolation() { Object.assign(this.previous, this.current); }
+  setDebug(enabled: boolean) { this.outline.visible = enabled; }
+
+  blocksSpawn(x: number, y: number, radius: number) {
+    return this.view.visible && Math.hypot(x - this.current.x, y - this.current.y) < radius + height;
+  }
+
+  stats() {
+    const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
+      : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
+    return { grounded: this.grounded, state, angle: this.surfaceAngle, x: this.current.x, y: this.current.y,
+      vx: this.motionX, vy: this.motionY };
+  }
+
+  dispose() {
+    this.world.removeCharacterController(this.controller);
+    this.world.removeRigidBody(this.body);
+    this.view.destroy({ children: true });
+  }
+}

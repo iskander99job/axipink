@@ -1,4 +1,5 @@
 import { Camera } from './camera';
+import { bindCharacterInput } from './character-input';
 import { Diagnostics } from './diagnostics';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
@@ -9,6 +10,9 @@ import './style.css';
 
 async function main() {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
+  const panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
+  panel.open = matchMedia('(min-width: 850px) and (pointer: fine)').matches;
+  const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const { world, terrainLayer, mapWidth, mapHeight, meshStats } = await createMap();
   let renderer = await createRenderer(false);
   viewport.append(renderer.canvas);
@@ -28,7 +32,7 @@ async function main() {
     viewportHeight: height,
     antialias: antialiasEnabled(),
     ...meshStats,
-  }), (progress) => camera.stress(progress), () => physics?.stats());
+  }), (progress) => camera.stress(progress), () => physics?.stats(), () => physics?.character.stats());
 
   function resize() {
     const nextWidth = viewport.clientWidth;
@@ -52,9 +56,11 @@ async function main() {
   diagnostics.dpr.onchange = resize;
   resize();
   const inputLocked = () => diagnostics.running || changingRenderer;
+  let controlsReady = false;
+  const characterInput = bindCharacterInput(() => inputLocked() || !controlsReady);
   const controls = terrainControls(world, inputLocked, (message) => diagnostics.showStatus(message));
   function bindCanvas(canvas: HTMLCanvasElement) {
-    bindCameraInput(canvas, camera, inputLocked);
+    bindCameraInput(canvas, camera, inputLocked, () => { follow.checked = false; });
     controls.bind(canvas);
   }
   bindCanvas(renderer.canvas);
@@ -68,6 +74,9 @@ async function main() {
         else {
           physics = simulation;
           controls.setPhysics(physics);
+          controlsReady = true;
+          characterInput.enable();
+          follow.disabled = false;
         }
       } catch (error: unknown) {
         diagnostics.showStatus('Не удалось загрузить Rapier2D.');
@@ -81,8 +90,13 @@ async function main() {
 
   const getZoom = () => camera.zoom;
   let frameId = 0;
+  let lastFrame: number | undefined;
   function render(now: number) {
-    physics?.frame(now);
+    const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
+    lastFrame = now;
+    physics?.frame(now, characterInput.read);
+    const target = physics?.character.view;
+    if (target?.visible && follow.checked && !diagnostics.running) camera.follow(target.position, delta);
     diagnostics.frame(now, getZoom);
     renderer.render(world);
     frameId = requestAnimationFrame(render);
@@ -90,7 +104,9 @@ async function main() {
   function syncVisibility() {
     cancelAnimationFrame(frameId);
     physics?.resetClock();
+    lastFrame = undefined;
     if (document.hidden) {
+      characterInput.clear();
       diagnostics.reset('Стресс-тест прерван из-за скрытия страницы.');
     } else if (!changingRenderer && !disposed) {
       frameId = requestAnimationFrame(render);
@@ -133,6 +149,7 @@ async function main() {
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
     disposed = true;
+    characterInput.dispose();
     cancelAnimationFrame(frameId);
     physics?.dispose();
     physics = undefined;

@@ -51,6 +51,15 @@ export class Camera {
     this.apply();
   }
 
+  follow(target: Point, deltaSeconds: number) {
+    const center = this.toWorld({ x: this.width / 2, y: this.height / 2 });
+    const weight = 1 - Math.exp(-6 * Math.min(deltaSeconds, 0.1));
+    this.focus({
+      x: center.x + (target.x - center.x) * weight,
+      y: center.y + (target.y - center.y) * weight,
+    }, this.scale);
+  }
+
   stress(progress: number) {
     const phase = progress * 2 * Math.PI;
     const zoom = this.minZoom + (this.maxZoom - this.minZoom) *

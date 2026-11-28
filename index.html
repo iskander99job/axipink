@@ -7,9 +7,11 @@
   </head>
   <body>
     <main id="viewport" aria-label="Игровая карта"></main>
-    <aside class="panel" aria-label="Диагностика рендера">
+    <details class="panel" id="debug-panel">
+      <summary>Диагностика</summary>
       <output id="metrics">Загрузка карты…</output>
       <output id="physics-metrics" hidden></output>
+      <output id="character-metrics" hidden></output>
       <div class="controls">
         <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option>2</option></select></label>
         <label><input type="checkbox" id="antialias" disabled> Сглаживание</label>
@@ -27,9 +29,20 @@
         </label>
         <label><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
         <button id="bodies-clear" disabled>Убрать тела</button>
+        <label><input type="checkbox" id="camera-follow" checked disabled> Следить за персонажем</label>
       </div>
       <p id="status" role="status" hidden></p>
-    </aside>
+    </details>
+    <nav id="character-controls" aria-label="Управление персонажем">
+      <div>
+        <button type="button" data-action="left" aria-label="Влево" disabled>◀</button>
+        <button type="button" data-action="right" aria-label="Вправо" disabled>▶</button>
+      </div>
+      <div>
+        <button type="button" data-action="jump" disabled>Прыжок</button>
+        <button type="button" data-action="backflip" disabled>Backflip</button>
+      </div>
+    </nav>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
