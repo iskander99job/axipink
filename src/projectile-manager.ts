@@ -108,7 +108,6 @@ export class ProjectileManager {
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
       .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
     if (projectile.mode === 'throwable') {
-      body.setLinearDamping(projectile.throwable.linearDamping);
       body.setAngularDamping(projectile.throwable.angularDamping);
     }
     try {
@@ -152,10 +151,14 @@ export class ProjectileManager {
       if (!projectile) return;
       const other = projectile.collider.handle === a ? b : a;
       if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
-        if (projectile.config.projectile.mode === 'impact') this.impacts.add(projectile);
-        else if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
-          projectile.lastBounce = projectile.age;
-          this.emit({ type: 'grenade-bounce' });
+        if (projectile.config.projectile.mode === 'impact') {
+          this.impacts.add(projectile);
+        } else {
+          projectile.throwable?.onContact(projectile.body);
+          if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
+            projectile.lastBounce = projectile.age;
+            this.emit({ type: 'grenade-bounce' });
+          }
         }
       }
     });

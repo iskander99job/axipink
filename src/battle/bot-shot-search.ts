@@ -158,13 +158,16 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
   let from = muzzle;
   // Coarse terrain sweeps estimate landing; the real shot always uses Rapier.
   const step = 0.08;
-  const damping = 1 / (1 + projectile.throwable.linearDamping * step);
+  const contactDamping = 1 / (1 + projectile.throwable.contactLinearDamping * step);
+  let damping = 1;
   for (let time = 0; time < projectile.lifetime; time += step) {
     vx *= damping;
-    vy = (vy + world.gravity * step) * damping;
-    const to = { x: from.x + vx * step, y: from.y + vy * step };
+    const nextVy = (vy + world.gravity * step) * damping;
+    const to = { x: from.x + vx * step, y: from.y + (vy + nextVy) * step / 2 };
+    vy = nextVy;
     const hit = world.throwTerrainHit(from, to);
     if (hit) {
+      damping = contactDamping;
       const { normalX: nx, normalY: ny } = hit;
       const normalSpeed = vx * nx + vy * ny;
       const normalBounce = -Math.min(0, normalSpeed) * projectile.restitution;

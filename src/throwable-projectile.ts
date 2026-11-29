@@ -5,8 +5,15 @@ import type { ThrowableConfig } from './weapon-config';
 /** Shared rest detection for a projectile carried by a dynamic Rapier body. */
 export class ThrowableProjectile {
   private quiet = 0;
+  private madeContact = false;
 
   constructor(private readonly config: ThrowableConfig) {}
+
+  onContact(body: Rapier.RigidBody) {
+    if (this.madeContact) return;
+    this.madeContact = true;
+    body.setLinearDamping(this.config.contactLinearDamping);
+  }
 
   shouldDetonate(dt: number, world: Rapier.World, body: Rapier.RigidBody, collider: Rapier.Collider) {
     const velocity = body.linvel();
