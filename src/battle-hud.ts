@@ -10,6 +10,7 @@ interface HudState {
   wind: number;
   result?: BattleResult;
   disconnected?: boolean;
+  pauseStatus?: string;
 }
 
 const phaseLabels = {
@@ -132,7 +133,7 @@ export class BattleHud {
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
     const { players, fighters } = this;
     const active = players.find(({ id }) => id === state.playerId);
-    const status = [active?.name, phaseLabels[state.phase]].filter(Boolean).join(' · ');
+    const status = state.pauseStatus ?? [active?.name, phaseLabels[state.phase]].filter(Boolean).join(' · ');
     if (this.status.textContent !== status) this.status.textContent = status;
     const timer = `${Math.ceil(state.remaining - 1e-9)} с`;
     if (this.timer.textContent !== timer) this.timer.textContent = timer;

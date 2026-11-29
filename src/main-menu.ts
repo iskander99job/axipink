@@ -1,3 +1,4 @@
+import { lanResumeKey } from './network/protocol';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
 import type { UserProfile } from './platform/user-profile';
@@ -118,7 +119,7 @@ if (import.meta.env.DEV) {
     try {
       const { joinLan } = await import('./network/lan-client');
       network = await joinLan(signal);
-      matchStatus.textContent = 'Ожидание второго игрока…';
+      matchStatus.textContent = canResumeLan() ? 'Восстановление боя…' : 'Ожидание второго игрока…';
       const { startLanBattle } = await import('./main');
       await startLanBattle(orientation, network, signal, () => {
         shell.classList.add('menu-open');
@@ -141,4 +142,18 @@ if (import.meta.env.DEV) {
     }
   }
   match.addEventListener('click', () => void playLan());
+  function canResumeLan() {
+    try { return !!sessionStorage.getItem(lanResumeKey); } catch { return false; }
+  }
+
+  if (canResumeLan()) {
+    showScreen(duels);
+    void playLan();
+  }
+  window.addEventListener('online', () => {
+    if (!pending && !menu.hidden && canResumeLan()) {
+      showScreen(duels);
+      void playLan();
+    }
+  });
 }

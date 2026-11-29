@@ -64,6 +64,7 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
   private lastHp: number[];
   private interval?: number;
+  private unsubscribe?: () => void;
   private desiredAngle = 0;
   private desiredTurn = -1;
   private aimChanged = false;
@@ -77,7 +78,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
-      () => this.finished, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
+      () => this.finished || this.network.paused, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
     this.indicator.hidden = false;
   }
@@ -99,8 +100,8 @@ export class RemoteBattle implements WeaponInputPort {
   get finished() { return this.network.disconnected || !!this.network.latest?.result; }
   get retreating() { return this.network.latest?.phase === 'RETREAT'; }
   private get localTurn() { return this.network.latest?.activeSlot === this.network.info.slot; }
-  get canMove() { return !this.finished && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
-  get canControl() { return !this.finished && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
+  get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
+  get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
   get power() { return this.canControl ? this.network.latest?.power ?? 0 : 0; }
   get angle() {
@@ -129,7 +130,18 @@ export class RemoteBattle implements WeaponInputPort {
     this.cancel();
   }
 
-  bindInput(readInput: () => CharacterCommand) {
+  bindInput(readInput: () => CharacterCommand, clear: () => void) {
+    let turn = this.network.latest?.turn;
+    let paused = this.network.paused;
+    this.unsubscribe = this.network.onChange(() => {
+      if (turn !== this.network.latest?.turn || paused !== this.network.paused) {
+        turn = this.network.latest?.turn;
+        paused = this.network.paused;
+        this.desiredTurn = -1;
+        this.aimChanged = false;
+        clear();
+      }
+    });
     this.interval = window.setInterval(() => {
       if (this.canMove && !document.hidden) this.network.send({ type: 'move', ...readInput() });
       if (this.aimChanged && this.canAim && this.desiredTurn === this.network.latest?.turn) {
@@ -165,7 +177,7 @@ export class RemoteBattle implements WeaponInputPort {
       const difference = next.angle - pose.angle;
       return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
         angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha };
-    }), delta);
+    }), this.network.paused ? 0 : delta);
 
     const text = this.network.terrainIndicator;
     if (this.indicator.textContent !== text) this.indicator.textContent = text;
@@ -185,13 +197,14 @@ export class RemoteBattle implements WeaponInputPort {
       this.lastHp[slot] = hp;
     });
     const playerId = this.network.info.players[state.activeSlot]?.id;
-    this.hud.render(now, shake, { ...state, playerId, disconnected: !state.result && this.network.disconnected },
+    this.hud.render(now, shake, { ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected },
       this.hpAt, this.viewAt);
   }
 
-  dispose() {
+  dispose(preserve = false) {
     window.clearInterval(this.interval);
-    this.network.dispose();
+    this.unsubscribe?.();
+    this.network.dispose(preserve);
     this.hud.dispose();
     this.indicator.hidden = true;
     this.projectileView.dispose();

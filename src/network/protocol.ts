@@ -6,8 +6,10 @@ import type { ProjectilePose } from '../projectile-manager';
 import type { PresentationCue } from '../presentation-cue';
 
 export const duelRoom = 'lan-duel';
+export const lanResumeKey = 'wormix.lan.reconnection';
 export const lanPort = 2567;
 export const snapshotIntervalMs = 50;
+export const reconnectSeconds = 60;
 
 export type TerrainRevision = number;
 export type TerrainHash = string;
@@ -43,6 +45,7 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
 export interface BattleSnapshot {
   tick: number;
   turn: number;
+  pauseMs?: number;
   activeSlot: number;
   phase: TurnPhase;
   remaining: number;

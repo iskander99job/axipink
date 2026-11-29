@@ -239,7 +239,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   }
   if (remote) {
     weaponInput.enable(remote);
-    remote.bindInput(characterInput.read);
+    remote.bindInput(characterInput.read, () => {
+      characterInput.clear();
+      weaponInput.cancel();
+    });
   }
   follow.disabled = false;
   mode.disabled = !!remote;
@@ -300,7 +303,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     }
   }
 
-  function dispose() {
+  function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frameId);
@@ -309,7 +312,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     weaponInput.dispose();
     battle?.dispose();
     battle = undefined;
-    remote?.dispose();
+    remote?.dispose(preserve);
     remote = undefined;
     physics?.dispose();
     physics = undefined;
@@ -334,7 +337,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     returnToMenu();
   };
   window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) dispose();
+    if (!event.persisted) dispose(true);
   }, { signal: presentationInput.signal });
   window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
   document.addEventListener('visibilitychange', syncVisibility, { signal: presentationInput.signal });

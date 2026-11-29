@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import * as rapier from '@dimforge/rapier2d-compat';
@@ -13,11 +13,11 @@ import { TerrainState } from '../src/terrain-state';
 import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
-import { snapshotIntervalMs } from '../src/network/protocol';
+import { reconnectSeconds, snapshotIntervalMs } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
 interface RoomOptions { source: SolidSource; polygons: TerrainPolygons }
-interface Seat { slot: number; ready: boolean; lastSync: number }
+interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
@@ -59,25 +59,71 @@ export class DuelRoom extends Room {
     });
     this.onMessage('info', (client) => this.sendInfo(client));
     this.onMessage('ready', (client) => this.ready(client));
+    this.onMessage('restored', (client, state) => this.restored(client, state));
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
     this.onMessage('input', (client, payload: unknown) => this.receive(client, payload));
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
   onJoin(client: Client) {
+    client.reconnectionToken = randomBytes(32).toString('base64url');
     const slot = Array.from(this.seats.values()).some((seat) => seat.slot === 0) ? 1 : 0;
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
   }
 
-  onLeave(client: Client) {
-    this.seats.delete(client.sessionId);
-    if (!this.started || this.ended) return;
-    this.ended = true;
+  onDrop(client: Client) {
+    const seat = this.seats.get(client.sessionId);
+    if (!this.started || this.ended || !seat || seat.expired) return;
+    const now = performance.now();
+    seat.ready = false;
+    seat.deadline ??= now + reconnectSeconds * 1000;
+    const remaining = (seat.deadline - now) / 1000;
+    if (remaining <= 0) return;
     this.input = idle;
+    this.inputExpires = 0;
     this.physics.weapon.cancel();
-    this.physics.weapon.projectiles.clear();
-    this.broadcast('interrupted', true);
+    this.turn++;
+    // Colyseus retains the session and reserves its place while the socket is absent.
+    void this.allowReconnection(client, remaining).catch(() => {});
+    this.publish();
   }
+
+  onReconnect(client: Client) {
+    client.reconnectionToken = randomBytes(32).toString('base64url');
+    const seat = this.seats.get(client.sessionId);
+    if (seat) seat.lastSync = -Infinity;
+  }
+
+  onLeave(client: Client) {
+    const seat = this.seats.get(client.sessionId);
+    if (!seat) return;
+    if (!this.started || this.ended) {
+      this.seats.delete(client.sessionId);
+      return;
+    }
+    seat.ready = false;
+    seat.expired = true;
+    this.resolveAbsences();
+    if (!this.ended) this.publish();
+  }
+
+  private resolveAbsences() {
+    const seats = [...this.seats.values()];
+    for (const seat of seats) {
+      if (!seat.ready && seat.deadline !== undefined && performance.now() >= seat.deadline) seat.expired = true;
+    }
+    const expired = seats.find((seat) => seat.expired);
+    if (!expired) return;
+    if (seats.every((seat) => seat.expired)) {
+      this.ended = true;
+      void this.disconnect();
+    } else if (seats.some((seat) => seat.ready)) {
+      this.rules.surrender(this.rules.core.participants.players[expired.slot].id);
+      this.publish();
+    }
+  }
+
+  private get paused() { return [...this.seats.values()].some((seat) => !seat.ready); }
 
   private sendInfo(client: Client) {
     const seat = this.seats.get(client.sessionId);
@@ -97,7 +143,12 @@ export class DuelRoom extends Room {
 
   private ready(client: Client) {
     const seat = this.seats.get(client.sessionId);
-    if (!seat || this.started) return;
+    if (!seat) return;
+    if (this.started) {
+      this.sendTerrain(client);
+      client.send('snapshot', this.snapshot([]));
+      return;
+    }
     seat.ready = true;
     if (this.seats.size !== 2 || [...this.seats.values()].some((entry) => !entry.ready)) return;
     this.started = true;
@@ -107,8 +158,25 @@ export class DuelRoom extends Room {
     this.publish();
   }
 
+  private restored(client: Client, state: unknown) {
+    const seat = this.seats.get(client.sessionId);
+    if (!this.started || this.ended || !seat || seat.ready || seat.expired || !state || typeof state !== 'object') return;
+    this.resolveAbsences();
+    if (seat.expired || this.ended) return;
+    const { revision, hash } = state as Record<string, unknown>;
+    if (revision !== this.revision || hash !== this.hash) {
+      this.sendTerrain(client);
+      client.send('snapshot', this.snapshot([]));
+      return;
+    }
+    seat.ready = true;
+    seat.deadline = undefined;
+    this.resolveAbsences();
+    if (!this.ended) this.publish();
+  }
+
   private receive(client: Client, payload: unknown) {
-    if (!this.started || this.ended || !payload || typeof payload !== 'object') return;
+    if (!this.started || this.ended || this.paused || !payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
     const command = payload as Record<string, unknown>;
@@ -152,6 +220,10 @@ export class DuelRoom extends Room {
 
   private advance() {
     if (!this.started || this.ended) return;
+    if (this.paused) {
+      this.resolveAbsences();
+      return;
+    }
     this.tick++;
     const previous = this.rules.core.turn.playerId;
     this.physics.fixedStep(() => {
@@ -166,12 +238,16 @@ export class DuelRoom extends Room {
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
   }
 
-  private publish() {
+  private snapshot(cues: PresentationCue[]): BattleSnapshot {
     const { core } = this.rules;
     const { playerId, phase, remaining, wind } = core.turn;
     const { weapon, character } = this.physics;
-    this.broadcast('snapshot', {
-      tick: this.tick, turn: this.turn, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
+    const now = performance.now();
+    const pauseMs = this.paused && !core.result
+      ? Math.max(0, ...Array.from(this.seats.values(), (seat) => seat.ready || seat.expired ? 0 : (seat.deadline ?? now) - now))
+      : undefined;
+    return {
+      tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
@@ -179,9 +255,13 @@ export class DuelRoom extends Room {
         return { ...actor.position, ...actor.animationFrame(1, timestep, actor === character),
           visible: actor.visible, canAim: actor.canAim, hp: core.health.hp(id) };
       }),
-      projectiles: [...weapon.projectiles.poses(1)], cues: this.cues.splice(0),
-    } satisfies BattleSnapshot);
-    if (core.result) this.ended = true;
+      projectiles: [...weapon.projectiles.poses(1)], cues,
+    };
+  }
+
+  private publish() {
+    this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
+    if (this.rules.finished) this.ended = true;
   }
 
   onDispose() {

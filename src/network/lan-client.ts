@@ -1,9 +1,20 @@
-import { Client } from '@colyseus/sdk';
+import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import { duelRoom, lanPort, snapshotIntervalMs } from './protocol';
+import { duelRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
+
+function savedToken() {
+  try { return sessionStorage.getItem(lanResumeKey); } catch { return null; }
+}
+
+function storeToken(token?: string) {
+  try {
+    if (token) sessionStorage.setItem(lanResumeKey, token);
+    else sessionStorage.removeItem(lanResumeKey);
+  } catch { /* Reconnection remains available in the current page. */ }
+}
 
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
@@ -19,27 +30,94 @@ export class LanClient {
   private readonly events = new EventTarget();
   private closed = false;
   private renderedTick = 0;
+  private restoring: boolean;
+  private receivedRestoreSnapshot = false;
+  private localDeadline?: number;
+  private storedToken?: string;
   private readonly unsubscribers: (() => void)[];
 
-  constructor(private readonly room: Room, readonly info: MatchInfo) {
+  constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
+    this.restoring = resumed;
+    Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
+      maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
+        if (this.restoring) {
+          this.received.length = 0;
+          this.receivedRestoreSnapshot = true;
+        }
         this.received.push({ state, at: performance.now() });
         if (this.received.length > 8) this.received.shift();
+        this.room.reconnection.enabled = !state.result;
+        this.saveToken(state.result ? undefined : this.room.reconnectionToken);
         this.checkTerrain();
-        this.events.dispatchEvent(new Event('change'));
+        this.finishSync();
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
-      room.onMessage('interrupted', () => this.disconnect()),
     ];
     room.onLeave(this.disconnect);
+    room.onDrop(this.onDrop);
+    room.onReconnect(this.onReconnect);
   }
 
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
+  get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
+  get pauseStatus() {
+    if (this.closed || this.latest?.result || !this.paused) return;
+    const received = this.received.at(-1);
+    const deadline = this.restoring ? this.localDeadline :
+      received && received.at + (received.state.pauseMs ?? 0);
+    const seconds = Math.ceil(Math.max(0, (deadline ?? performance.now()) - performance.now()) / 1000);
+    return `${this.restoring ? 'Переподключение' : 'Ожидание соперника'} · ${seconds} с`;
+  }
+  private get terrainMatches() {
+    const state = this.latest;
+    return !!state && state.terrainRevision === this.revision && state.terrainHash === this.hash;
+  }
+
   get terrainIndicator() { return `Terrain r${this.revision} · ${this.hash}`; }
 
+  private readonly onDrop = () => {
+    if (!this.room.reconnection.enabled) return;
+    this.restoring = true;
+    this.receivedRestoreSnapshot = false;
+    this.localDeadline ??= performance.now() + reconnectSeconds * 1000;
+    this.events.dispatchEvent(new Event('change'));
+  };
+
+  private readonly onReconnect = () => queueMicrotask(() => {
+    if (this.closed) return;
+    this.saveToken(this.room.reconnectionToken);
+    this.lastRequest = -Infinity;
+    if (this.terrain) this.room.send('ready');
+  });
+
+  onChange(listener: () => void) {
+    this.events.addEventListener('change', listener);
+    return () => this.events.removeEventListener('change', listener);
+  }
+
+  private saveToken(token?: string) {
+    if (token === this.storedToken) return;
+    this.storedToken = token;
+    storeToken(token);
+  }
+
+  private finishSync() {
+    const state = this.latest;
+    if (this.restoring && this.receivedRestoreSnapshot && state && this.terrainMatches && this.room.connection.isOpen) {
+      this.restoring = false;
+      this.localDeadline = undefined;
+      if (!state.result && state.pauseMs !== undefined) {
+        this.room.send('restored', { revision: this.revision, hash: this.hash });
+      }
+    }
+    this.events.dispatchEvent(new Event('change'));
+  }
+
   private readonly disconnect = () => {
+    storeToken();
     this.closed = true;
     this.events.dispatchEvent(new Event('change'));
   };
@@ -55,7 +133,7 @@ export class LanClient {
         signal.removeEventListener('abort', aborted);
       };
       const changed = () => {
-        if (!this.closed && !this.latest) return;
+        if (!this.closed && (!this.terrainMatches || this.restoring)) return;
         clear();
         if (this.closed) reject(Error('Соединение прервано.'));
         else resolve();
@@ -63,7 +141,7 @@ export class LanClient {
       const aborted = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', aborted, { once: true });
       this.events.addEventListener('change', changed);
-      this.room.send('ready');
+      if (this.room.connection.isOpen && !this.room.reconnection.isReconnecting) this.room.send('ready');
     });
   }
 
@@ -78,6 +156,7 @@ export class LanClient {
       if (this.hash === update.hash) this.revision = update.revision;
       else if (update.full) throw Error('Геометрия грунта не совпадает с сервером.');
       else this.requestTerrain();
+      this.finishSync();
     } catch (error) {
       console.error(error);
       this.disconnect();
@@ -95,14 +174,14 @@ export class LanClient {
 
   private requestTerrain() {
     const now = performance.now();
-    if (this.closed || now - this.lastRequest < 1100) return;
+    if (this.closed || !this.room.connection.isOpen || now - this.lastRequest < 1100) return;
     this.lastRequest = now;
     this.room.send('terrain-request');
   }
 
   send(command: Control) {
     const latest = this.latest;
-    if (this.closed || !latest || latest.result) return false;
+    if (this.closed || this.paused || !this.terrainMatches || !this.room.connection.isOpen || !latest || latest.result) return false;
     const payload: InputCommand = { ...command, turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
     this.room.send('input', payload);
     return true;
@@ -127,10 +206,17 @@ export class LanClient {
 
   drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
 
-  dispose() {
-    this.disconnect();
+  dispose(preserve = false) {
+    this.closed = true;
     this.room.onLeave.remove(this.disconnect);
+    this.room.onDrop.remove(this.onDrop);
+    this.room.onReconnect.remove(this.onReconnect);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
+    if (preserve && this.latest && !this.latest.result) {
+      // Page teardown closes the socket without forfeiting the reserved seat.
+      return;
+    }
+    storeToken();
     void this.room.leave();
   }
 }
@@ -139,10 +225,23 @@ export async function joinLan(signal: AbortSignal) {
   const endpoint = new URL(location.origin);
   endpoint.port = String(lanPort);
   const connectSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
-  const room = await new Client(endpoint.origin, {
+  const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
-  }).joinOrCreate(duelRoom);
+  });
+  const token = savedToken();
+  let room: Room;
+  try {
+    room = token ? await client.reconnect(token) : await client.joinOrCreate(duelRoom);
+  } catch (error) {
+    // A matchmaking rejection means the server no longer accepts this token.
+    if (token && error instanceof MatchMakeError &&
+      (error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || error.code === ErrorCode.MATCHMAKE_EXPIRED)) {
+      storeToken();
+    }
+    throw error;
+  }
   room.reconnection.enabled = false;
+  if (token) storeToken(room.reconnectionToken);
   try {
     connectSignal.throwIfAborted();
     const info = await new Promise<MatchInfo>((resolve, reject) => {
@@ -158,7 +257,7 @@ export async function joinLan(signal: AbortSignal) {
       room.onLeave(left);
       room.send('info');
     });
-    return new LanClient(room, info);
+    return new LanClient(room, info, !!token);
   } catch (error) {
     void room.leave();
     throw error;
