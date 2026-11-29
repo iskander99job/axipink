@@ -1,5 +1,7 @@
 import { ringFromWorld } from './terrain-polygons';
 import type { Ring, TerrainPolygons } from './terrain-polygons';
+import type { Segment } from './terrain-boundary';
+import type { Point } from './weapon-config';
 
 export interface SolidSource {
   width: number;
@@ -52,6 +54,11 @@ export class TerrainState {
   solidChunk(column: number, row: number): Chunk | undefined {
     if (column < 0 || column >= this.columns || row < 0 || row >= this.rows) return;
     return this.chunks.get(row * this.columns + column);
+  }
+
+  separateCapsule(position: Point, edges: Iterable<Segment>, halfSegment: number, radius: number) {
+    const rings = Array.from(this.chunks.values()).flatMap(({ remaining }) => remaining);
+    return this.polygons.separateCapsule(position, rings, edges, halfSegment, radius);
   }
 
   onChange(listener: (change: TerrainChange) => void) {

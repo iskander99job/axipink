@@ -1,5 +1,7 @@
 import type { MainModule, Path64, Paths64, PolyPath64 } from 'clipper2-wasm/dist/clipper2z';
 import earcut from 'earcut';
+import type { Segment } from './terrain-boundary';
+import type { Point } from './weapon-config';
 
 export const polygonScale = 100_000;
 export type Ring = BigInt64Array;
@@ -64,6 +66,70 @@ export class TerrainPolygons {
     } finally {
       subject.delete();
     }
+  }
+
+  separateCapsule(position: Point, rings: Ring[], edges: Iterable<Segment>, halfSegment: number, radius: number) {
+    const half = halfSegment * polygonScale;
+    for (const [ax, ay, bx, by] of edges) {
+      if (ax === bx) continue;
+      const [leftX, leftY, rightX, rightY] = ax < bx ? [ax, ay, bx, by] : [bx, by, ax, ay];
+      // Sweep each exposed edge along the vertical axis of the capsule.
+      rings.push(BigInt64Array.of(
+        BigInt(leftX), BigInt(Math.round(leftY - half)), 0n,
+        BigInt(rightX), BigInt(Math.round(rightY - half)), 0n,
+        BigInt(rightX), BigInt(Math.round(rightY + half)), 0n,
+        BigInt(leftX), BigInt(Math.round(leftY + half)), 0n,
+      ));
+    }
+    const swept = this.paths(rings);
+    try {
+      const { FillRule, JoinType, EndType } = this.clipper;
+      const united = this.clipper.UnionSelf64(swept, FillRule.NonZero);
+      try {
+        // Offset by the round cap radius. Pad the arc approximation so its chords
+        // stay outside the exact capsule and leave clearance for Rapier's queries.
+        const tolerance = 0.0125 * polygonScale;
+        const outline = this.clipper.InflatePaths64(united, radius * polygonScale + 2 * tolerance,
+          JoinType.Round, EndType.Polygon, 2, tolerance);
+        try {
+          return this.closestCapsuleExit(position, outline);
+        } finally {
+          outline.delete();
+        }
+      } finally {
+        united.delete();
+      }
+    } finally {
+      swept.delete();
+    }
+  }
+
+  private closestCapsuleExit(position: Point, outline: Paths64) {
+    const x = position.x * polygonScale, y = position.y * polygonScale;
+    let inside = false;
+    let nearest = position;
+    let bestDistance = Infinity;
+    for (let ring = 0; ring < outline.size(); ring++) {
+      this.readPath(outline.get(ring), (path) => {
+        const points = path.view();
+        for (let i = 0, previous = points.length - 3; i < points.length; previous = i, i += 3) {
+          const ax = Number(points[previous]), ay = Number(points[previous + 1]);
+          const bx = Number(points[i]), by = Number(points[i + 1]);
+          const dx = bx - ax, dy = by - ay;
+          if ((ay > y) !== (by > y) && x < ax + (y - ay) * dx / dy) inside = !inside;
+          const lengthSquared = dx * dx + dy * dy;
+          if (!lengthSquared) continue;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / lengthSquared));
+          const px = ax + t * dx, py = ay + t * dy;
+          const distance = (px - x) ** 2 + (py - y) ** 2;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = { x: px / polygonScale, y: py / polygonScale };
+          }
+        }
+      });
+    }
+    return inside ? nearest : position;
   }
 
   private paths(rings: readonly Ring[]): Paths64 {

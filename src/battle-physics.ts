@@ -344,8 +344,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   private teleport(owner: number, position: Point) {
     const actor = this.characters.find(({ colliderHandle }) => colliderHandle === owner);
     if (!actor?.enabled || !actor.visible) return;
-    const destination = this.teleportLanding(position);
-    if (!destination) return;
+    const landing = this.teleportLanding(position);
+    if (!landing) return;
+    const { halfSegment, radius, collisionOffset } = characterConfig;
+    const clearance = radius + collisionOffset;
+    const destination = this.overlapsSolid(landing.x, landing.y, halfSegment + clearance)
+      ? this.terrain.separateCapsule(landing, Array.from(this.boundaries.values()).flatMap(({ edges }) => edges),
+        halfSegment, clearance)
+      : landing;
     const from = actor.position;
     actor.teleportTo(destination);
     this.emit({ type: 'teleport', from, to: destination });
