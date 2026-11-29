@@ -7,7 +7,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { defaultWeapon, shotgun, uzi, weaponRegistry } from './weapon-config';
+import { defaultWeapon, dynamite, shotgun, uzi, weaponRegistry } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -49,12 +49,13 @@ export class BattleSession extends DuelRules {
         uziHits(angle, facing) {
           return physics.hitscanHits(physics.character, physics.fighterAt(0), uzi.held, uziBullet, angle, facing) > 0;
         },
-        fireHitscan: () => physics.weapon.fire(physics.character),
+        dynamitePlacement: (facing) => physics.weapon.projectiles.placement(physics.character.position, facing, dynamite.projectile),
+        fireInstant: () => physics.weapon.fire(physics.character),
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
         teleportLanding: (impact) => physics.teleportLanding(impact),
         get weapon() {
           const selected = physics.weapon.selected;
-          return selected?.projectile ? selected : bazooka;
+          return selected?.projectile && selected.projectile.mode !== 'placed' ? selected : bazooka;
         },
         get gravity() { return physics.gravity * this.weapon.projectile.gravityScale; },
         get wind() { return this.weapon.projectile.mode === 'impact' ? windAcceleration(session.wind) : 0; },

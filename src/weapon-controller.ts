@@ -67,7 +67,8 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (shooter !== this.active || !this.selected?.projectile || !shooter.canAim || this.charging || this.pending || this.burst ||
+    const projectile = this.selected?.projectile;
+    if (shooter !== this.active || !projectile || projectile.mode === 'placed' || !shooter.canAim || this.charging || this.pending || this.burst ||
       this.projectiles.teleportInFlight) return false;
     const loadout = this.loadout(shooter);
     if (loadout.ammo[loadout.selected] === 0) return false;
@@ -78,7 +79,7 @@ export class WeaponController {
 
   fire(shooter: CharacterController) {
     const config = this.selected;
-    if (shooter !== this.active || !config?.hitscan || !shooter.canAim || this.charging || this.pending || this.burst ||
+    if (shooter !== this.active || (!config?.hitscan && config?.projectile?.mode !== 'placed') || !shooter.canAim || this.charging || this.pending || this.burst ||
         this.projectiles.teleportInFlight) return false;
     this.pending = { shooter, config, power: 0, aim: this.aim.angle, facing: shooter.facing };
     return true;
@@ -133,6 +134,8 @@ export class WeaponController {
     const origin = { x: pos.x + muzzle.x, y: pos.y + muzzle.y };
     if (shot.config.hitscan) {
       this.hitscan(key, active, origin, direction, shot.config.hitscan);
+    } else if (shot.config.projectile.mode === 'placed') {
+      if (!this.projectiles.place(shot.config, active.colliderHandle, pos, facing)) return;
     } else if (!this.projectiles.launch(shot.config, active.colliderHandle, pos, origin, direction, shot.power, wind)) {
       return;
     }

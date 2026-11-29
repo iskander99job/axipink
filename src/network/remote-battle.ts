@@ -208,7 +208,8 @@ export class RemoteBattle implements WeaponInputPort {
       if (!next || alpha === 1) return pose;
       const difference = next.angle - pose.angle;
       return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
-        angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha };
+        angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha,
+        fuse: pose.fuse !== undefined && next.fuse !== undefined ? mix(pose.fuse, next.fuse, alpha) : pose.fuse };
     }), this.network.paused ? 0 : delta);
 
     const text = this.network.terrainIndicator;

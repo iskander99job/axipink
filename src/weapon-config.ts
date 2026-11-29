@@ -12,6 +12,7 @@ export interface ExplosionConfig {
   impulseSpeed: number;
   maxDamage: number;
   damageRadius: number;
+  liftBias?: number;
 }
 
 export interface ThrowableConfig {
@@ -33,6 +34,11 @@ interface ThrownProjectile extends ProjectileArt {
   throwable: ThrowableConfig;
 }
 
+interface PlacedProjectile extends ProjectileArt {
+  mode: 'placed';
+  offset: number;
+}
+
 interface FragmentProjectile extends ProjectileArt {
   mode: 'fragment';
 }
@@ -50,7 +56,7 @@ type ProjectileOutcome =
   { teleport: true; explosion?: never; fragments?: never };
 
 export type ProjectilePayload = ProjectileOutcome & {
-  projectile: ImpactProjectile | ThrownProjectile | FragmentProjectile;
+  projectile: ImpactProjectile | ThrownProjectile | PlacedProjectile | FragmentProjectile;
 };
 
 export interface HitscanConfig {
@@ -67,7 +73,7 @@ export interface HitscanConfig {
 }
 
 export type ProjectileWeaponConfig = ProjectileOutcome & {
-  projectile: ImpactProjectile | ThrownProjectile;
+  projectile: ImpactProjectile | ThrownProjectile | PlacedProjectile;
   hitscan?: never;
 };
 
@@ -166,8 +172,18 @@ export const uzi = {
     cutDepth: { min: 1, max: 6 }, impulseSpeed: 8, liftSpeed: 54, knockbackLimit: { horizontal: 100, upward: 85 } },
 } satisfies WeaponConfig;
 
+export const dynamiteId = 'dynamite';
+export const dynamite = {
+  label: 'Динамит', ammo: null,
+  held: { art: dynamiteId, scale: 5, visualScale: 1.25, fixedLaunchPose: true, pivot: { x: 10, y: 12 },
+    mount: { x: 252, y: 343 }, nearGrip: { x: 10, y: 12 }, muzzle: { x: 10, y: 12 } },
+  projectile: { mode: 'placed', art: dynamiteId, width: 13, pivot: { x: 10, y: 13 }, radius: 5,
+    gravityScale: 0.7, restitution: 0, lifetime: 3, orientToVelocity: false, offset: 16 },
+  explosion: { cutRadius: 68, forceRadius: 135, impulseSpeed: 340, maxDamage: 75, damageRadius: 125, liftBias: 0.85 },
+} satisfies WeaponConfig;
+
 for (const [id, config] of Object.entries({
-  ...baseWeapons, [shotgunId]: shotgun, [uziId]: uzi, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
+  ...baseWeapons, [shotgunId]: shotgun, [uziId]: uzi, [dynamiteId]: dynamite, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
 })) {
   weaponRegistry.register(id, config);
 }

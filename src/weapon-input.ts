@@ -115,7 +115,8 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   function press(source: FireSource) {
     if (!physics || locked() || !grid.hidden || held !== undefined || !physics.canAim || physics.isFiring) return false;
     const loadout = physics.loadout;
-    if (loadout && weaponRegistry.get(loadout.selected)?.hitscan) {
+    const weapon = loadout && weaponRegistry.get(loadout.selected);
+    if (weapon?.hitscan || weapon?.projectile?.mode === 'placed') {
       physics.fire();
       return false;
     }

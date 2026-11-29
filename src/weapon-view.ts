@@ -52,7 +52,7 @@ export class WeaponView {
 
   render(config: WeaponConfig | undefined, angle: number, power?: number) {
     const active = this.heldBy;
-    this.cursor.visible = !!active && !!config && power === undefined;
+    this.cursor.visible = !!active && !!config && config.projectile?.mode !== 'placed' && power === undefined;
     this.chargeBar.visible = !!active && !!config && power !== undefined;
     if (!active || !config) return;
     const { muzzle, direction } = active.weaponRay(config.held, angle, active.facing);

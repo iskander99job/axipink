@@ -1,6 +1,7 @@
+import { characterConfig } from '../character-config';
 import { powerForSpeed, weaponCharge } from '../weapon-charge';
 import type { CharacterCommand } from '../character-controller';
-import { defaultWeapon, maxAimAngle, minAimAngle, shotgun, shotgunId, uzi, uziId } from '../weapon-config';
+import { defaultWeapon, dynamite, dynamiteId, maxAimAngle, minAimAngle, shotgun, shotgunId, uzi, uziId } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
@@ -22,7 +23,8 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly power: number;
   shotgunHits(angle: number, facing: Facing): number;
   uziHits(angle: number, facing: Facing): boolean;
-  fireHitscan(): boolean;
+  dynamitePlacement(facing: Facing): Point & { normalY?: number };
+  fireInstant(): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
   canWalk(direction: Facing): boolean;
@@ -51,6 +53,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export class BotController {
   private phase: 'wait' | 'walk' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' = 'wait';
   private elapsed = 0;
+  private dynamiteRetreat?: { direction: Facing; position: Point };
   private delay = 0;
   private walkUntil = 0;
   private walkDirection: Facing = 1;
@@ -72,6 +75,7 @@ export class BotController {
 
   reset() {
     this.phase = 'wait';
+    this.dynamiteRetreat = undefined;
     this.elapsed = 0;
     this.delay = this.config.delay[0] + this.random() * (this.config.delay[1] - this.config.delay[0]);
     this.shot = undefined;
@@ -108,7 +112,7 @@ export class BotController {
     if (!controls.ready) return idle;
 
     if (this.phase === 'wait' && !this.teleportSearch && !this.grenadeSearch &&
-        (this.tryShotgun(facing) || this.tryUzi(facing))) return idle;
+        (this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing))) return idle;
     if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
       this.teleportTried = true;
       if (!controls.canWalk(1) && !controls.canWalk(-1) && controls.equip('portable-teleport')) {
@@ -220,6 +224,23 @@ export class BotController {
     return idle;
   }
 
+  private tryDynamite(facing: Facing) {
+    const controls = this.controls;
+    const { forceRadius, damageRadius } = dynamite.explosion;
+    if (!controls.grounded || Math.hypot(controls.target.x - controls.position.x,
+      controls.target.y - controls.position.y) > damageRadius * 0.65) return false;
+    const position = controls.dynamitePlacement(facing);
+    if ((position.normalY ?? 0) > -0.95 ||
+        Math.hypot(controls.target.x - position.x, controls.target.y - position.y) > damageRadius * 0.5) return false;
+    const direction = facing === 1 ? -1 : 1;
+    const walkBudget = (dynamite.projectile.lifetime - 0.25) * characterConfig.walkSpeed * 0.8;
+    const destination = controls.destination(direction, 'walk', Math.floor(walkBudget / 16));
+    if (!destination || Math.abs(destination.x - position.x) < forceRadius + 4) return false;
+    if (!controls.equip(dynamiteId) || !controls.face(facing) || !controls.fireInstant()) return false;
+    this.dynamiteRetreat = { direction, position };
+    return true;
+  }
+
   private tryShotgun(facing: Facing) {
     const controls = this.controls;
     const dx = Math.abs(controls.target.x - controls.position.x);
@@ -237,7 +258,7 @@ export class BotController {
       if (hits === shotgun.hitscan.rounds) break;
     }
     return bestHits > 1 && controls.equip(shotgunId) &&
-      controls.face(facing) && controls.aim(bestAngle) && controls.fireHitscan();
+      controls.face(facing) && controls.aim(bestAngle) && controls.fireInstant();
   }
 
   private uziAim(facing: Facing) {
@@ -257,7 +278,7 @@ export class BotController {
     const controls = this.controls;
     const { angle } = this.uziAim(facing);
     return angle !== undefined && controls.equip(uziId) &&
-      controls.face(facing) && controls.aim(angle) && controls.fireHitscan();
+      controls.face(facing) && controls.aim(angle) && controls.fireInstant();
   }
 
   trackBurst() {
@@ -269,6 +290,11 @@ export class BotController {
 
   retreat(remaining: number): CharacterCommand {
     const controls = this.controls;
+    if (this.dynamiteRetreat) {
+      const { direction, position } = this.dynamiteRetreat;
+      const stillNear = (controls.position.x - position.x) * direction < dynamite.explosion.forceRadius + 4;
+      return stillNear && controls.canWalk(direction) ? { direction } : idle;
+    }
     const tactic = this.config.retreat;
     let plan = this.cover;
     // Let a jump finish without steering, using the same flight as the landing probe.
