@@ -186,7 +186,7 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
       from = to;
     }
   }
-  return sticky ? undefined : from;
+  return sticky || world.weapon.teleport ? undefined : from;
 }
 
 export function throwSafetyRadius(world: ThrowWorld) {

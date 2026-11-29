@@ -99,9 +99,10 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
       if (cue.type !== 'rocket-trail') emit(cue);
     }, (...args) => new CharacterView(art, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
-    this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
-    this.layer.addChild(this.characterLayer);
+    const throwableLayer = new Container();
+    this.layer.addChild(this.characterLayer, throwableLayer);
+    this.projectileView = new ProjectileView(this.layer, throwableLayer, weaponArt, emit);
     this.outlines.visible = false;
     this.layer.addChildAt(this.outlines, 0);
     try {

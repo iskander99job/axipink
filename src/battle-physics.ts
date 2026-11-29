@@ -77,7 +77,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         this.battle?.explosion(id, position, config, directSlot);
       }, emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit,
-      (owner, position, radius) => this.teleport(owner, position, radius));
+      (owner, position) => this.teleport(owner, position));
     this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action), recoil);
     try {
       const start = performance.now();
@@ -336,36 +336,15 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.triangulationMs = change.triangulationMs;
   }
 
-  teleportLanding(owner: number, position: Point, projectileRadius: number) {
+  teleportLanding(position: Point) {
     if (position.x < 0 || position.x > this.width || position.y < 0 || position.y > this.height) return;
-    const { radius, halfSegment, collisionOffset, maxSlopeDegrees } = characterConfig;
-    const clearance = radius + collisionOffset;
-    const height = halfSegment + clearance;
-    const shape = new this.api.Capsule(halfSegment / unitsPerMeter, clearance / unitsPerMeter);
-    const ignoresOwner = (collider: Rapier.Collider) =>
-      collider.handle !== owner && !this.weapon.projectiles.ignores(collider);
-    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
-    const floor = position.y + projectileRadius;
-    const minGroundNormal = Math.cos(maxSlopeDegrees * Math.PI / 180);
-    // Try the landing column first, then only positions within one capsule width.
-    for (const dx of [0, -radius, radius, -2 * radius, 2 * radius]) {
-      for (const lift of [0.75, 4, 8, 12]) {
-        const x = position.x + dx, y = floor - height - lift;
-        if (x < clearance || x + clearance > this.width || y < height || y + height > this.height) continue;
-        if (this.overlapsSolid(x, y, 0)) continue;
-        const center = { x: x / unitsPerMeter, y: y / unitsPerMeter };
-        if (this.world.intersectionWithShape(center, 0, shape, flags, undefined, undefined, undefined, ignoresOwner)) continue;
-        const ground = this.world.castShape(center, 0, { x: 0, y: 1 }, shape, 0, 16 / unitsPerMeter, false,
-          this.api.QueryFilterFlags.ONLY_FIXED | flags);
-        if (ground && -ground.normal1.y >= minGroundNormal) return { x, y };
-      }
-    }
+    return position;
   }
 
-  private teleport(owner: number, position: Point, radius: number) {
+  private teleport(owner: number, position: Point) {
     const actor = this.characters.find(({ colliderHandle }) => colliderHandle === owner);
     if (!actor?.enabled || !actor.visible) return;
-    const destination = this.teleportLanding(owner, position, radius);
+    const destination = this.teleportLanding(position);
     if (!destination) return;
     const from = actor.position;
     actor.teleportTo(destination);

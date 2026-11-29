@@ -3,7 +3,7 @@ import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
-import { unitsPerMeter as scale } from './physics-units';
+import { fighterGroup, unitsPerMeter as scale } from './physics-units';
 import { ThrowableProjectile } from './throwable-projectile';
 import type { FragmentBurstConfig, Point, ProjectilePayload, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
@@ -30,10 +30,12 @@ export interface ProjectilePose extends Point {
   angle: number;
   pivot: Point;
   width: number;
+  throwable?: boolean;
 }
 
 const capacity = 16;
 const ownerGrace = 0.16;
+const throwableCollisionGroups = (0xffff << 16) | (0xffff & ~fighterGroup);
 
 export class ProjectileManager {
   private readonly projectiles = new Map<number, Projectile>();
@@ -48,7 +50,7 @@ export class ProjectileManager {
     private readonly width: number,
     private readonly height: number,
     private readonly emit: EmitCue,
-    private readonly teleport: (owner: number, position: Point, radius: number) => void,
+    private readonly teleport: (owner: number, position: Point) => void,
   ) {
     this.events = new api.EventQueue(true);
   }
@@ -89,7 +91,7 @@ export class ProjectileManager {
       return Math.hypot(x, Math.max(0, Math.abs(y) - characterConfig.halfSegment)) >= radius;
     };
     let extra = 0;
-    if (!clear(0)) {
+    if (projectile.mode === 'impact' && !clear(0)) {
       // Clear the shooter's vertical capsule along the launch direction.
       let lower = 0, upper = (radius + characterConfig.halfSegment) * 2;
       for (let i = 0; i < 10; i++) {
@@ -103,7 +105,8 @@ export class ProjectileManager {
       y: (muzzle.y - origin.y + direction.y * extra) / scale };
     const hit = this.world.castShape(
       { x: origin.x / scale, y: origin.y / scale }, 0, movement, new this.api.Ball(projectile.radius / scale),
-      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined,
+      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS,
+      projectile.mode === 'throwable' ? throwableCollisionGroups : undefined, undefined, undefined,
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
     if (hit && projectile.mode === 'impact' && config.explosion) {
@@ -137,11 +140,13 @@ export class ProjectileManager {
       body.setAngularDamping(projectile.throwable.angularDamping);
     }
     try {
-      const collider = this.world.createCollider(this.api.ColliderDesc.ball(projectile.radius / scale)
+      const desc = this.api.ColliderDesc.ball(projectile.radius / scale)
         .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
         .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
         .setFriction(0.55).setRestitution(projectile.restitution)
-        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), body);
+        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max);
+      if (projectile.mode === 'throwable') desc.setCollisionGroups(throwableCollisionGroups);
+      const collider = this.world.createCollider(desc, body);
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
@@ -225,10 +230,12 @@ export class ProjectileManager {
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       const stopped = entry.throwable?.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider);
       const detonate = this.impacts.has(entry) || stopped || (entry.throwable && expired && !sticky && !entry.config.teleport);
-      if (detonate || expired || (mode !== 'throwable' && outside)) {
+      const removeExpired = expired && (!entry.config.teleport ||
+        x < 0 || x > this.width || y < 0 || y > this.height);
+      if (detonate || removeExpired || (mode !== 'throwable' && outside)) {
         this.remove(entry);
         if (stopped && entry.config.teleport && entry.owner !== undefined) {
-          this.teleport(entry.owner, { x, y }, entry.config.projectile.radius);
+          this.teleport(entry.owner, { x, y });
         } else if (detonate && entry.config.explosion) {
           const position = { x, y };
           this.explosions.detonate(entry.id, position, entry.config.explosion, this.impacts.get(entry));
@@ -303,7 +310,8 @@ export class ProjectileManager {
       yield { id: entry.id, art: entry.config.projectile.art,
         x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
         y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
-        pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };
+        pivot: entry.config.projectile.pivot, width: entry.config.projectile.width,
+        throwable: entry.throwable ? true : undefined };
     }
   }
 

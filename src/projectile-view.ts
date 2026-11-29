@@ -9,7 +9,8 @@ export class ProjectileView {
   private readonly nodes = new Map<string, { node: Container; trailIn: number }>();
   followTarget?: Container;
 
-  constructor(private readonly layer: Container, private readonly art: WeaponArt, private readonly emit: EmitCue) {}
+  constructor(private readonly layer: Container, private readonly throwableLayer: Container,
+    private readonly art: WeaponArt, private readonly emit: EmitCue) {}
 
   render(poses: Iterable<ProjectilePose>, delta: number) {
     const visible = new Set<string>();
@@ -23,7 +24,8 @@ export class ProjectileView {
         node.scale.set(pose.width / visual.width);
         entry = { node, trailIn: 0 };
         this.nodes.set(pose.id, entry);
-        this.layer.addChild(node);
+        const layer = pose.throwable ? this.throwableLayer : this.layer;
+        layer.addChild(node);
       }
       const { node } = entry;
       node.position.set(pose.x, pose.y);

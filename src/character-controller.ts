@@ -4,7 +4,7 @@ import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import mapConfig from './assets/geometry-map/map_config.json';
 import { characterConfig as config } from './character-config';
-import { unitsPerMeter as scale } from './physics-units';
+import { fighterGroup, unitsPerMeter as scale } from './physics-units';
 
 export type Jump = 'jump' | 'backflip';
 export interface CharacterCommand {
@@ -21,7 +21,6 @@ const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
 // Reserve one membership bit for fighters and exclude it from their contact mask.
-const fighterGroup = 1;
 const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
 
 function approach(value: number, target: number, amount: number) {
@@ -37,6 +36,7 @@ export class CharacterController {
   private readonly collider: Rapier.Collider;
   private readonly controller: Rapier.KinematicCharacterController;
   private readonly probe: Rapier.Ball;
+  private readonly teleportProbe: Rapier.Capsule;
   private readonly collision: Rapier.CharacterCollision;
   private readonly movement = { x: 0, y: 0 };
   private readonly retryMovement = { x: 0, y: 0 };
@@ -58,6 +58,7 @@ export class CharacterController {
   private flipTime = 0;
   private pendingSpawn = true;
   private terrainDirty = false;
+  private teleportExit?: 'contact' | 'fall';
 
   constructor(
     private readonly api: typeof Rapier,
@@ -85,12 +86,15 @@ export class CharacterController {
     this.controller.enableSnapToGround(config.snapDistance / scale);
     this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
     this.collision = new api.CharacterCollision();
+    this.teleportProbe = new api.Capsule(config.halfSegment / scale, (config.radius + config.collisionOffset) / scale);
 
   }
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
     this.walkDirection = 0;
     if (this.dead || this.pendingSpawn || this.terrainDirty) return;
+    const position = this.body.translation();
+    if (this.teleportExit && this.resolveTeleportOverlap(position)) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
@@ -142,8 +146,7 @@ export class CharacterController {
       const retry = this.computeMovement(this.vx, 0, dt, this.retryMovement);
       if ((retry.x - movement.x) * this.walkDirection > 0) movement = retry;
     }
-    const pos = this.body.translation();
-    this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
+    this.body.setNextKinematicTranslation({ x: position.x + movement.x, y: position.y + movement.y });
     if (this.vy < 0) {
       for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
         if ((this.controller.computedCollision(i, this.collision)?.normal1.y ?? 0) > 0.5) {
@@ -156,7 +159,7 @@ export class CharacterController {
 
   private computeMovement(vx: number, vy: number, dt: number, out: Rapier.Vector) {
     this.controller.computeColliderMovement(this.collider, { x: vx * dt / scale, y: vy * dt / scale },
-      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.characterObstacle);
+      this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.movementObstacle);
     return this.controller.computedMovement(out);
   }
 
@@ -207,7 +210,7 @@ export class CharacterController {
     this.current.y = y;
 
     const wasGrounded = this.grounded;
-    this.supportNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
+    this.supportNormal = !this.teleportExit && this.vy >= 0 ? this.probeGround(pos) : undefined;
     this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
     this.previousWalkDistance = this.walkDistance;
     if (this.grounded && this.walkDirection) {
@@ -262,6 +265,7 @@ export class CharacterController {
   teleportTo(position: { x: number; y: number }) {
     this.spawnAt(position, this.direction);
     this.teleportCount++;
+    this.teleportExit = 'contact';
   }
 
   spawnAt({ x, y }: { x: number; y: number }, facing: -1 | 1) {
@@ -278,7 +282,33 @@ export class CharacterController {
     this.flipTime = 0;
     this.blastTime = 0;
     this.pendingSpawn = this.terrainDirty = false;
+    this.teleportExit = undefined;
     this.visible = true;
+  }
+
+  private readonly movementObstacle = (collider: Rapier.Collider) =>
+    (this.teleportExit !== 'fall' || !!collider.parent()) && this.characterObstacle(collider);
+
+  private resolveTeleportOverlap(position: Rapier.Vector) {
+    const inside = this.overlapsSolid(position.x * scale, position.y * scale, 0);
+    const terrain = this.world.intersectionWithShape(position, 0, this.teleportProbe,
+      this.api.QueryFilterFlags.ONLY_FIXED, undefined, this.collider, undefined, (collider) => !collider.parent());
+    if (!inside && !terrain) {
+      this.teleportExit = undefined;
+      return false;
+    }
+
+    // Resolve a surface overlap as a contact after placing the capsule at the impact point.
+    const contact = this.teleportExit === 'contact' && !inside && terrain?.contactShape(this.teleportProbe, position, 0, 0);
+    this.teleportExit = 'fall';
+    if (!contact) return false;
+    const separation = Math.max(0, -contact.distance) + config.collisionOffset / scale;
+    this.body.setNextKinematicTranslation({
+      x: position.x + contact.normal1.x * separation,
+      y: position.y + contact.normal1.y * separation,
+    });
+    // If several contours still overlap, gravity takes the capsule through until it clears them.
+    return true;
   }
 
   private findSpawn(columns: readonly number[]) {

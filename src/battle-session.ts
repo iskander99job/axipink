@@ -42,9 +42,7 @@ export class BattleSession extends DuelRules {
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
         get power() { return physics.weapon.power; },
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
-        teleportLanding(impact) {
-          return physics.teleportLanding(physics.character.colliderHandle, impact, this.weapon.projectile.radius);
-        },
+        teleportLanding: (impact) => physics.teleportLanding(impact),
         get weapon() { return physics.weapon.selected ?? bazooka; },
         get gravity() { return physics.gravity * this.weapon.projectile.gravityScale; },
         get wind() { return this.weapon.projectile.mode === 'impact' ? windAcceleration(session.wind) : 0; },
