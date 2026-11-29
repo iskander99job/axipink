@@ -30,6 +30,7 @@ export function startLanBattle(orientation: OrientationManager, network: LanClie
 async function startBattle(orientation: OrientationManager, returnToMenu: () => void, difficulty?: BotDifficulty,
   lan?: { network: LanClient; signal: AbortSignal }) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
+  const weaponAim = document.querySelector<HTMLElement>('#weapon-aim')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
   mode.value = 'battle';
@@ -277,6 +278,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const shake = effects.offset;
     battle?.render(now, shake);
     remote?.renderHud(now, shake);
+    const aim = remote ? remote.aimPosition : physics?.aimPosition;
+    weaponAim.hidden = !aim;
+    if (aim) {
+      // The overlay already handles the logical viewport rotation, like fighter labels.
+      const x = world.x + aim.x * world.scale.x + shake.x;
+      const y = world.y + aim.y * world.scale.y + shake.y;
+      weaponAim.style.transform = `translate(${x}px, ${y}px) scale(${world.scale.x}, ${world.scale.y}) translate(-50%, -50%)`;
+    }
     const current = session();
     orientation.bridge.setBattleActive(!!current && !current.finished);
     if (fpsStart === undefined) fpsStart = now;
@@ -309,6 +318,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
+    weaponAim.hidden = true;
     cancelAnimationFrame(frameId);
     resetGestures();
     characterInput.dispose();
