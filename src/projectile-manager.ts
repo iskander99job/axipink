@@ -86,13 +86,13 @@ export class ProjectileManager {
   }
 
   place(config: ProjectileWeaponConfig, owner: number, position: Point) {
-    if (config.projectile.mode !== 'placed' || !this.hasCapacity(config)) return false;
+    if (config.projectile.mode !== 'placed' || !this.canLaunch(config)) return false;
     this.createProjectile(`projectile-${++this.serial}`, config, position.x / scale, position.y / scale,
       { x: 1, y: 0 }, 0, owner);
     return true;
   }
 
-  private hasCapacity(config: ProjectileWeaponConfig) {
+  canLaunch(config: ProjectileWeaponConfig) {
     let reserved = 0;
     for (const entry of this.projectiles.values()) {
       reserved += Math.max(0, (entry.config.fragments?.count ?? 0) - 1);
@@ -101,7 +101,7 @@ export class ProjectileManager {
   }
 
   launch(config: ProjectileWeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
-    if (!this.hasCapacity(config)) return false;
+    if (!this.canLaunch(config)) return false;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     const angle = Math.atan2(direction.y, direction.x);

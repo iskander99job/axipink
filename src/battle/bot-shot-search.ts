@@ -199,12 +199,12 @@ export function throwSafetyRadius(world: ThrowWorld) {
 }
 
 export function* planRestingThrow(world: ThrowWorld, position: Point, target: Point, facing: Facing,
-  angles: readonly number[], margin: number): Generator<void, Shot | undefined, void> {
+  angles: readonly number[], margin: number): Generator<void, { shot: Shot; score: number }[], void> {
   const { explosion } = world.weapon;
-  if (!explosion) return;
+  if (!explosion) return [];
   const safetyRadius = throwSafetyRadius(world);
-  let best: Shot | undefined;
-  let error = explosion.damageRadius * 0.65;
+  const best: { shot: Shot; score: number }[] = [];
+  const error = explosion.damageRadius * 0.65;
   for (const angle of angles) {
     for (const power of [0.05, 0.25, 0.5, 0.75, 1]) {
       yield;
@@ -213,8 +213,9 @@ export function* planRestingThrow(world: ThrowWorld, position: Point, target: Po
       if (!impact || distance(position, impact) < safetyRadius + margin) continue;
       const miss = distance(target, impact);
       if (miss < error) {
-        best = shot;
-        error = miss;
+        best.push({ shot, score: error - miss });
+        best.sort((a, b) => b.score - a.score);
+        if (best.length > 3) best.pop();
       }
     }
   }

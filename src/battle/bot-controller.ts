@@ -11,9 +11,16 @@ import { BotShotSearch, planRestingThrow, restingThrowImpact, throwSafetyRadius 
 import type { Shot, ThrowWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
 
-interface TacticalShot { weapon: string; shot: Shot }
+type Candidate = { score: number } & (
+  { weapon: string; shot: Shot; facing: Facing; move?: never } |
+  { move: BotMove; weapon?: never; shot?: never; facing?: never }
+);
 
-interface BotPlan { shot?: Shot; move?: BotMove }
+function retain(queue: Candidate[], candidate: Candidate, limit: number) {
+  queue.push(candidate);
+  queue.sort((a, b) => b.score - a.score);
+  if (queue.length > limit) queue.pop();
+}
 
 interface BotControls extends ThrowWorld, CoverWorld {
   readonly position: Point;
@@ -28,7 +35,7 @@ interface BotControls extends ThrowWorld, CoverWorld {
   shotgunHits(angle: number, facing: Facing): number;
   uziHits(angle: number, facing: Facing): boolean;
   dynamitePlacement(): (Point & { normalY: number }) | undefined;
-  fireInstant(): boolean;
+  fireInstant(onExecuted?: (executed: boolean) => void): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
   canWalk(direction: Facing): boolean;
@@ -36,9 +43,13 @@ interface BotControls extends ThrowWorld, CoverWorld {
   aim(degrees: number): boolean;
   equip(id: string): boolean;
   charge(): boolean;
-  fire(): void;
+  fire(onExecuted: (executed: boolean) => void): boolean;
+  readonly remaining: number;
+  readonly teleportRevision: number;
   cancelCharge(): void;
 }
+
+type AfterCandidates = 'wait' | 'advance' | 'tactics' | 'hold';
 
 interface RetreatPlan {
   revision: number;
@@ -59,14 +70,14 @@ const hitscanAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export class BotController {
-  private phase: 'wait' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' | 'tactics' | 'hold' = 'wait';
+  private phase: 'wait' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' | 'executing' | 'select' | 'tactics' | 'hold' = 'wait';
   private elapsed = 0;
   private teleportPause?: number;
   private dynamiteRetreat?: { direction: Facing; position: Point };
   private delay = 0;
   private walkUntil = 0;
   private shot?: Shot;
-  private search?: Generator<void, BotPlan, void>;
+  private search?: Generator<void, Candidate[], void>;
   private move?: BotMove;
   private relocations = 0;
   private readonly checkedPositions: Point[] = [];
@@ -75,7 +86,7 @@ export class BotController {
   private planningOrigin?: Point;
   private progressAt = 0;
   private progressX = 0;
-  private closeWeaponsTried = false;
+  private closeWeaponIndex = 0;
   private grenadeSearches = 0;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
@@ -83,8 +94,15 @@ export class BotController {
   // Kept across turns so the next plan can try the newly opened route.
   private breachRevision?: number;
   private tacticsTried = false;
-  private tactics?: Generator<void, TacticalShot | undefined, void>;
-  private grenadeSearch?: ReturnType<typeof planRestingThrow>;
+  private tactics?: Generator<void, Candidate[], void>;
+  private candidates: Candidate[] = [];
+  private afterCandidates: AfterCandidates = 'tactics';
+  private readonly attempted = new Set<string>();
+  private replanUsed = false;
+  private observation?: { revision: number; target: Point; grounded: boolean };
+  private teleportRevision = 0;
+  private selectionFacing?: Facing;
+  private grenadeSearch?: Generator<void, Candidate[], void>;
 
   constructor(private readonly config: BotConfig, private readonly controls: BotControls,
     private readonly random = Math.random) {
@@ -95,6 +113,11 @@ export class BotController {
     this.dynamiteRetreat = undefined;
     this.elapsed = 0;
     this.teleportPause = undefined;
+    this.candidates = [];
+    this.attempted.clear();
+    this.replanUsed = false;
+    this.observation = undefined;
+    this.selectionFacing = undefined;
     this.delay = this.config.delay[0] + this.random() * (this.config.delay[1] - this.config.delay[0]);
     this.shot = undefined;
     this.search = undefined;
@@ -112,25 +135,79 @@ export class BotController {
 
   private beginPosition() {
     this.planningOrigin = undefined;
-    this.closeWeaponsTried = this.grenadeTried = false;
+    this.closeWeaponIndex = 0;
+    this.grenadeTried = false;
     this.phase = 'wait';
   }
 
   private retry() {
-    const throwable = this.controls.weapon.projectile.mode === 'throwable';
     this.controls.cancelCharge();
-    this.controls.equip(defaultWeapon);
-    const wasTactical = !!this.shot?.purpose;
     this.shot = undefined;
-    if (wasTactical) {
-      this.phase = 'hold';
+    this.selectionFacing = undefined;
+    this.phase = 'select';
+  }
+
+  private queue(candidates: Candidate[], after: AfterCandidates) {
+    this.candidates = candidates;
+    this.afterCandidates = after;
+    this.phase = 'select';
+  }
+
+  private selectCandidate(): CharacterCommand {
+    const controls = this.controls;
+    const origin = controls.position;
+    while (this.candidates.length) {
+      const candidate = this.candidates.shift()!;
+      if (candidate.move) {
+        if (controls.grounded && this.relocations < this.config.relocationLimit &&
+            controls.remaining > 1.2 && !this.knownPosition(candidate.move.destination)) return this.startMove(candidate.move);
+        continue;
+      }
+      const { angle, power } = candidate.shot;
+      const time = Math.abs(angle - controls.aimDegrees) / this.config.aimDegreesPerSecond +
+        power * weaponCharge.seconds + 0.15;
+      if (time >= this.timeAvailable() || !this.markAttempt(candidate.weapon, candidate.facing, angle, power)) continue;
+      if (!controls.equip(candidate.weapon)) continue;
+      this.shot = candidate.shot;
+      this.selectionFacing = candidate.facing;
+      this.phase = 'plan';
+      return idle;
+    }
+    if (this.afterCandidates === 'advance') return this.advanceOrTactics(controls.target.x < origin.x ? -1 : 1);
+    if (this.afterCandidates === 'tactics') return this.beginTactics();
+    this.phase = this.afterCandidates;
+    if (this.phase === 'wait') {
+      this.controls.equip(defaultWeapon);
+      this.grenadeTried = true;
+    }
+    return idle;
+  }
+
+  private markAttempt(weapon: string, facing: Facing, angle: number, power: number) {
+    const { x, y } = this.controls.position;
+    const key = [weapon, facing, Math.round(angle), Math.round(power * 20),
+      Math.round(x / positionTolerance), Math.round(y / positionTolerance)].join(':');
+    if (this.attempted.has(key)) return false;
+    this.attempted.add(key);
+    return true;
+  }
+
+  private timeAvailable() {
+    return Math.min(this.controls.remaining, this.config.actionLimit - this.elapsed);
+  }
+
+  private observe() {
+    const { terrainRevision, target, grounded } = this.controls;
+    this.observation = { revision: terrainRevision, target: { ...target }, grounded };
+  }
+
+  private confirm(executed: boolean, failure: 'wait' | 'tactics' | 'select', breachRevision?: number) {
+    if (!executed) {
+      this.phase = failure;
       return;
     }
-    if (throwable) {
-      this.phase = 'wait';
-      return;
-    }
-    this.beginTactics();
+    this.breachRevision = breachRevision ?? this.breachRevision;
+    this.phase = 'fired';
   }
 
   private knownPosition(position: Point) {
@@ -146,14 +223,23 @@ export class BotController {
 
   private advanceOrTactics(direction: Facing, allowJump = true): CharacterCommand {
     const controls = this.controls;
-    if (this.relocations < this.config.relocationLimit) {
+    if (this.relocations < this.config.relocationLimit && controls.remaining > 1.2) {
       const kinds = allowJump ? ['walk', 'jump'] as const : ['walk'] as const;
-      for (const kind of kinds) {
-        const destination = controls.destination(direction, kind, this.config.search ? 3 : 2);
-        if (destination && !this.knownPosition(destination) &&
-            this.positionGain(controls.position, destination, controls.target) >= positionTolerance) {
-          return this.startMove({ direction, kind, destination });
+      const directions: Facing[] = allowJump ? [direction, direction === 1 ? -1 : 1] : [direction];
+      const blocked = allowJump && !!controls.terrainHit(controls.position, controls.target);
+      const moves: Candidate[] = [];
+      for (const heading of directions) {
+        for (const kind of kinds) {
+          const destination = controls.destination(heading, kind, this.config.search ? 3 : 2);
+          if (!destination || this.knownPosition(destination)) continue;
+          const gain = this.moveGain(controls.position, destination, controls.target, blocked);
+          if (gain >= positionTolerance) retain(moves, { move: { direction: heading, kind, destination }, score: gain }, 3);
         }
+      }
+      const best = moves.shift()?.move;
+      if (best) {
+        if (allowJump) this.queue(moves, 'tactics');
+        return this.startMove(best);
       }
     }
     return allowJump ? this.beginTactics() : idle;
@@ -162,16 +248,36 @@ export class BotController {
   private beginTactics(): CharacterCommand {
     this.search = undefined;
     this.grenadeSearch = undefined;
+    this.observe();
     this.phase = this.tacticsTried ? 'hold' : 'tactics';
     return idle;
   }
 
   step(seconds: number): CharacterCommand {
     const controls = this.controls;
-    if (controls.teleportInFlight || this.phase === 'hold') return idle;
+    if (controls.teleportInFlight || this.phase === 'executing') return idle;
+    if (this.phase === 'hold') {
+      this.elapsed += seconds;
+      const previous = this.observation;
+      if (!previous) this.observe();
+      if (previous && !controls.grounded) previous.grounded = false;
+      if (!previous || this.replanUsed || !controls.grounded || this.timeAvailable() <= 1.5 ||
+          (previous.revision === controls.terrainRevision && previous.grounded === controls.grounded &&
+           positionDistance(previous.target, controls.target) < 24)) return idle;
+      this.replanUsed = true;
+      this.tacticsTried = false;
+      this.observe();
+      this.beginPosition();
+      this.grenadeTried = true;
+      controls.equip(defaultWeapon);
+    }
     if (this.phase === 'fired') {
       if (!controls.weapon.teleport) {
         this.phase = 'hold';
+        return idle;
+      }
+      if (controls.teleportRevision === this.teleportRevision) {
+        this.retry();
         return idle;
       }
       if (!controls.settled) {
@@ -190,6 +296,7 @@ export class BotController {
         return idle;
       }
       this.shot = undefined;
+      this.candidates = [];
       if (this.planningOrigin && positionDistance(controls.position, this.planningOrigin) >= positionTolerance) {
         this.beginPosition();
       } else {
@@ -197,7 +304,7 @@ export class BotController {
       }
     }
     this.elapsed += seconds;
-    if (this.elapsed >= this.config.actionLimit) {
+    if (this.timeAvailable() <= 0) {
       controls.cancelCharge();
       this.tactics = this.grenadeSearch = this.search = undefined;
       this.phase = 'hold';
@@ -207,7 +314,8 @@ export class BotController {
     if (this.elapsed < this.delay) return idle;
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;
-    if (this.phase === 'wait' && !this.tacticsTried && this.elapsed >= this.config.actionLimit - 4) {
+    if (this.phase === 'select') return this.selectCandidate();
+    if (this.phase === 'wait' && !this.tacticsTried && !this.replanUsed && this.timeAvailable() <= 4) {
       this.beginTactics();
       return idle;
     }
@@ -215,15 +323,18 @@ export class BotController {
 
     if (this.phase === 'wait' && !this.planningOrigin) {
       if (!controls.grounded) return idle;
-      if (this.knownPosition(controls.position)) return this.beginTactics();
+      if (this.knownPosition(controls.position) && !this.replanUsed) return this.beginTactics();
       this.planningOrigin = { ...controls.position };
       this.checkedPositions.push(this.planningOrigin);
     }
-    if (this.phase === 'wait' && !this.closeWeaponsTried && !this.grenadeSearch) {
-      this.closeWeaponsTried = true;
+    if (this.phase === 'wait' && this.closeWeaponIndex < 3 && !this.grenadeSearch) {
+      while (this.closeWeaponIndex < 3) {
+        const index = this.closeWeaponIndex++;
+        const queued = index === 0 ? this.tryDynamite(facing) : index === 1 ? this.tryShotgun(facing) : this.tryUzi(facing);
+        if (queued) return idle;
+      }
       const breachRevision = this.breachRevision;
       this.breachRevision = undefined;
-      if (this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing)) return idle;
       if (breachRevision !== undefined && breachRevision !== controls.terrainRevision) {
         const approach = this.advanceOrTactics(facing, false);
         if (this.move) return approach;
@@ -245,12 +356,11 @@ export class BotController {
       const result = this.grenadeSearch.next();
       if (!result.done) return idle;
       this.grenadeSearch = undefined;
-      if (result.value) {
-        this.shot = result.value;
-        this.phase = 'plan';
-      } else {
-        controls.equip(defaultWeapon);
+      if (result.value.length) {
+        this.queue(result.value, 'wait');
+        return idle;
       }
+      controls.equip(defaultWeapon);
     }
 
     if (this.config.search && this.phase === 'wait') {
@@ -259,11 +369,8 @@ export class BotController {
       const plan = this.search.next();
       if (!plan.done) return idle;
       this.search = undefined;
-      const { shot, move } = plan.value;
-      if (move) return this.startMove(move);
-      if (!shot) return this.beginTactics();
-      this.shot = shot;
-      this.phase = 'plan';
+      this.queue(plan.value, this.replanUsed ? 'advance' : 'tactics');
+      return idle;
     }
 
     if (this.phase === 'wait') {
@@ -273,13 +380,14 @@ export class BotController {
         const approach = this.advanceOrTactics(facing, false);
         if (this.move) return approach;
       }
-      this.shot = this.planShot(facing);
-      if (!this.shot) return this.advanceOrTactics(facing);
-      this.phase = 'plan';
+      const candidates = this.planShot(facing);
+      if (!candidates.length) return this.advanceOrTactics(facing);
+      this.queue(candidates, 'advance');
+      return idle;
     }
     if (this.phase === 'plan') {
-      const shot = this.shot ?? this.planShot(facing);
-      if (!shot || !controls.face(facing)) {
+      const shot = this.shot;
+      if (!shot || !controls.face(this.selectionFacing ?? facing)) {
         this.retry();
         return idle;
       }
@@ -304,12 +412,22 @@ export class BotController {
           !this.safeToFire(shot, controls.power)) {
         this.retry();
       } else {
-        if (shot.purpose === 'breach') this.breachRevision = controls.terrainRevision;
-        controls.fire();
-        this.phase = 'fired';
+        const revision = shot.purpose === 'breach' ? controls.terrainRevision : undefined;
+        this.teleportRevision = controls.teleportRevision;
+        this.phase = 'executing';
+        if (!controls.fire((executed) => this.confirm(executed, 'select', revision))) this.retry();
       }
     }
     return idle;
+  }
+
+  private executeInstant(failure: 'wait' | 'tactics', breachRevision?: number) {
+    if (!this.controls.fireInstant((executed) => {
+      if (!executed) this.dynamiteRetreat = undefined;
+      this.confirm(executed, failure, breachRevision);
+    })) return false;
+    this.phase = 'executing';
+    return true;
   }
 
   private tryDynamite(facing: Facing) {
@@ -324,7 +442,7 @@ export class BotController {
     const walkBudget = (dynamite.projectile.lifetime - 0.25) * characterConfig.walkSpeed * 0.8;
     const destination = controls.destination(direction, 'walk', Math.floor(walkBudget / 16));
     if (!destination || Math.abs(destination.x - position.x) < dynamiteRetreatDistance) return false;
-    if (!controls.equip(dynamiteId) || !controls.fireInstant()) return false;
+    if (!this.markAttempt(dynamiteId, facing, 0, 0) || !controls.equip(dynamiteId) || !this.executeInstant('wait')) return false;
     this.dynamiteRetreat = { direction, position };
     return true;
   }
@@ -345,8 +463,8 @@ export class BotController {
       bestAngle = angle;
       if (hits === shotgun.hitscan.rounds) break;
     }
-    return bestHits > 1 && controls.equip(shotgunId) &&
-      controls.face(facing) && controls.aim(bestAngle) && controls.fireInstant();
+    return bestHits > 1 && this.markAttempt(shotgunId, facing, bestAngle, 0) && controls.equip(shotgunId) &&
+      controls.face(facing) && controls.aim(bestAngle) && this.executeInstant('wait');
   }
 
   private uziAim(facing: Facing) {
@@ -365,8 +483,8 @@ export class BotController {
   private tryUzi(facing: Facing) {
     const controls = this.controls;
     const { angle } = this.uziAim(facing);
-    return angle !== undefined && controls.equip(uziId) &&
-      controls.face(facing) && controls.aim(angle) && controls.fireInstant();
+    return angle !== undefined && this.markAttempt(uziId, facing, angle, 0) && controls.equip(uziId) &&
+      controls.face(facing) && controls.aim(angle) && this.executeInstant('wait');
   }
 
   private tryDrill(facing: Facing) {
@@ -377,7 +495,8 @@ export class BotController {
     if (!controls.grounded || range < drill.tool.reach || Math.abs(elevation) > drill.tool.maxAngle) return false;
     const obstacle = controls.terrainHit(position, target);
     if (!obstacle || positionDistance(position, obstacle) > drill.tool.reach + drill.tool.contactRadius) return false;
-    return controls.equip(drillId) && controls.face(facing) && controls.aim(elevation / radians) && controls.fireInstant();
+    return this.markAttempt(drillId, facing, elevation / radians, 0) && controls.equip(drillId) &&
+      controls.face(facing) && controls.aim(elevation / radians) && this.executeInstant('tactics', controls.terrainRevision);
   }
 
   trackTool(elapsed: number) {
@@ -442,50 +561,47 @@ export class BotController {
     return idle;
   }
 
-  private *planPositions(origin: Point, target: Point, allowMove: boolean): Generator<void, BotPlan, void> {
+  private moveGain(origin: Point, destination: Point, target: Point, blocked: boolean) {
+    const gain = this.positionGain(origin, destination, target);
+    return blocked && gain >= -32 && !this.controls.terrainHit(destination, target) ? gain + 48 : gain;
+  }
+
+  private *planPositions(origin: Point, target: Point, allowMove: boolean): Generator<void, Candidate[], void> {
     const config = this.config.search!;
-    let best: BotPlan = {};
-    let bestScore = 0;
-    const evaluate = function* (search: BotShotSearch, angles: readonly number[], move?: BotMove) {
-      for (const candidate of search.candidates(angles)) {
-        if (candidate) {
-          const score = candidate.score - (move ? config.movementCost : 0);
-          if (score > bestScore) {
-            bestScore = score;
-            best = { shot: candidate.shot, move };
-          }
-        }
-        yield;
-      }
-    };
+    const plans: Candidate[] = [];
     const findShots = (position: Point) =>
       new BotShotSearch(this.controls, config, this.config.trajectorySegments, position, target, origin);
-    yield* evaluate(findShots(origin), this.config.shotAngles);
-    if (!allowMove || bestScore >= config.stayScore) return best;
-
     const toward = target.x < origin.x ? -1 : 1;
-    const away = toward === 1 ? -1 : 1;
-    // Evaluate only every other angle at hypothetical positions. Replan after moving.
-    let advance: BotMove | undefined;
-    let bestGain = positionTolerance;
+    const angles = this.replanUsed ? this.config.shotAngles.filter((_, i) => i % 4 === 0) : this.config.shotAngles;
+    for (const candidate of findShots(origin).candidates(angles)) {
+      if (candidate && candidate.score > 0) retain(plans,
+        { ...candidate, weapon: defaultWeapon, facing: toward }, 3);
+      yield;
+    }
+    if (this.replanUsed || !allowMove || plans[0]?.score >= config.stayScore) return plans;
+
+    const blocked = !!this.controls.terrainHit(origin, target);
+    const moves: Candidate[] = [];
     const coarseAngles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
     for (const kind of config.moves) {
-      for (const direction of [toward, away] as const) {
+      for (const direction of [toward, toward === 1 ? -1 : 1] as const) {
         const destination = this.controls.destination(direction, kind);
         yield;
         if (!destination || this.knownPosition(destination)) continue;
         const move = { kind, direction, destination };
-        const gain = this.positionGain(origin, destination, target);
-        if (gain > bestGain) {
-          advance = move;
-          bestGain = gain;
+        const gain = this.moveGain(origin, destination, target, blocked);
+        let score = gain >= positionTolerance ? Math.min(10, gain / 5) : 0;
+        if (!this.checkedPreviews.some((point) => positionDistance(point, destination) < positionTolerance)) {
+          this.checkedPreviews.push(destination);
+          for (const candidate of findShots(destination).candidates(coarseAngles)) {
+            if (candidate) score = Math.max(score, candidate.score - config.movementCost);
+            yield;
+          }
         }
-        if (this.checkedPreviews.some((point) => positionDistance(point, destination) < positionTolerance)) continue;
-        this.checkedPreviews.push(destination);
-        yield* evaluate(findShots(destination), coarseAngles, move);
+        if (score > 0) retain(moves, { move, score }, 3);
       }
     }
-    return best.shot || !advance ? best : { move: advance };
+    return plans.concat(moves).sort((a, b) => b.score - a.score);
   }
 
   private startMove(move: BotMove): CharacterCommand {
@@ -525,8 +641,13 @@ export class BotController {
     }
     this.move = undefined;
     this.shot = undefined;
-    if (this.knownPosition(controls.position)) this.beginTactics();
-    else this.beginPosition();
+    if (this.knownPosition(controls.position)) {
+      if (this.candidates.length) this.phase = 'select';
+      else this.beginTactics();
+    } else {
+      this.candidates = [];
+      this.beginPosition();
+    }
     return idle;
   }
 
@@ -538,34 +659,23 @@ export class BotController {
         return idle;
       }
       this.tacticsTried = true;
-      if (this.tryDrill(facing)) {
-        this.breachRevision = this.controls.terrainRevision;
-        return idle;
-      }
       this.tactics = this.planTactics(facing);
+      if (this.tryDrill(facing)) return idle;
     }
     const result = this.tactics.next();
     if (!result.done) return idle;
     this.tactics = undefined;
-    const plan = result.value;
-    if (!plan || !this.controls.equip(plan.weapon)) {
-      this.controls.equip(defaultWeapon);
-      this.phase = 'hold';
-    } else {
-      this.shot = plan.shot;
-      this.phase = 'plan';
-    }
+    this.queue(result.value, 'hold');
     return idle;
   }
 
-  private *planTactics(facing: Facing): Generator<void, TacticalShot | undefined, void> {
+  private *planTactics(facing: Facing): Generator<void, Candidate[], void> {
     const controls = this.controls;
     const position = { ...controls.position }, target = { ...controls.target };
     const breach = new BotBreachSearch(controls, position, target);
     const margin = this.config.search?.blastMargin ?? 8;
-    const budget = this.config.tacticalAngles;
-    let best: TacticalShot | undefined;
-    let bestScore = 0;
+    const budget = this.replanUsed ? Math.ceil(this.config.tacticalAngles / 2) : this.config.tacticalAngles;
+    const rockets: Candidate[] = [], grenades: Candidate[] = [], teleports: Candidate[] = [];
 
     if (breach.obstacle && controls.equip(defaultWeapon)) {
       const elevation = Math.atan2(position.y - breach.obstacle.y,
@@ -580,10 +690,7 @@ export class BotController {
           const shot = { angle, power, purpose: 'breach' } as const;
           const impact = search.impact(shot);
           const score = impact && explosion ? breach.score(impact, explosion, margin) : 0;
-          if (score > bestScore) {
-            bestScore = score;
-            best = { weapon: defaultWeapon, shot };
-          }
+          if (score > 0) retain(rockets, { weapon: defaultWeapon, shot, score, facing }, 2);
         }
       }
     }
@@ -596,15 +703,12 @@ export class BotController {
           const shot = { angle, power, purpose: 'breach' } as const;
           const impact = restingThrowImpact(controls, shot, facing, position);
           const score = impact && explosion ? breach.score(impact, explosion, margin) : 0;
-          if (score > bestScore) {
-            bestScore = score;
-            best = { weapon: 'grenade', shot };
-          }
+          if (score > 0) retain(grenades, { weapon: 'grenade', shot, score, facing }, 2);
         }
       }
     }
 
-    if (bestScore >= 32 || !controls.equip('portable-teleport')) return best;
+    if (!controls.equip('portable-teleport')) return rockets.concat(grenades).sort((a, b) => b.score - a.score);
     for (const angle of [30, 50, 68, 78].slice(0, Math.ceil(budget / 2))) {
       for (const power of [0.25, 0.5, 0.8, 1]) {
         yield;
@@ -612,13 +716,10 @@ export class BotController {
         const impact = restingThrowImpact(controls, shot, facing, position);
         const landing = impact && controls.teleportLanding(impact);
         const score = landing ? this.teleportGain(position, landing, target) : 0;
-        if (score > bestScore) {
-          bestScore = score;
-          best = { weapon: 'portable-teleport', shot };
-        }
+        if (score > 0) retain(teleports, { weapon: 'portable-teleport', shot, score, facing }, 2);
       }
     }
-    return best;
+    return rockets.concat(grenades, teleports).sort((a, b) => b.score - a.score);
   }
 
   private teleportGain(position: Point, landing: Point, target: Point) {
@@ -629,7 +730,7 @@ export class BotController {
     return gain >= 36 || (opensShot && gain >= 0) ? Math.min(34, gain * 0.4) + (opensShot ? 18 : 0) : 0;
   }
 
-  private *planThrow(facing: Facing, range: number): Generator<void, Shot | undefined, void> {
+  private *planThrow(facing: Facing, range: number): Generator<void, Candidate[], void> {
     const controls = this.controls;
     const position = { ...controls.position }, target = { ...controls.target };
     const angles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
@@ -637,9 +738,10 @@ export class BotController {
     const choices = range >= 145 ? ['sticky-grenade', 'fragmentation-grenade', 'grenade'] : ['grenade'];
     for (const weapon of choices) {
       if (!controls.equip(weapon)) continue;
-      const shot = yield* planRestingThrow(controls, position, target, facing, angles, margin);
-      if (shot) return shot;
+      const shots = yield* planRestingThrow(controls, position, target, facing, angles, margin);
+      if (shots.length) return shots.map(({ shot, score }) => ({ weapon, shot, score, facing }));
     }
+    return [];
   }
 
   private safeToFire(shot: Shot, power: number) {
@@ -669,13 +771,13 @@ export class BotController {
     return search.isSafe({ angle: shot.angle, power });
   }
 
-  private planShot(facing: Facing): Shot | undefined {
+  private planShot(facing: Facing): Candidate[] {
     const { position, target, weapon, gravity, wind } = this.controls;
-    if (!weapon.explosion) return;
+    if (!weapon.explosion) return [];
     const maxError = weapon.explosion.damageRadius * 0.65;
-    let best: Shot | undefined;
-    let bestError = maxError;
-    for (const angle of this.config.shotAngles) {
+    const plans: Candidate[] = [];
+    const angles = this.replanUsed ? this.config.shotAngles.filter((_, i) => i % 3 === 0) : this.config.shotAngles;
+    for (const angle of angles) {
       if (angle < minAimAngle || angle > maxAimAngle) continue;
       const { muzzle, direction } = this.controls.ray(angle * radians, facing);
       if (this.controls.terrainHit(position, muzzle)) continue;
@@ -697,11 +799,9 @@ export class BotController {
         previous = next;
       }
       const error = Math.hypot(end.x - target.x, end.y - target.y);
-      if (error < bestError) {
-        bestError = error;
-        best = { angle, power: powerForSpeed(speed) };
-      }
+      if (error < maxError) retain(plans, { weapon: defaultWeapon, facing,
+        shot: { angle, power: powerForSpeed(speed) }, score: maxError - error }, 3);
     }
-    return best;
+    return plans;
   }
 }

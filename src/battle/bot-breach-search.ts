@@ -20,7 +20,7 @@ export class BotBreachSearch {
       const first = world.terrainHit(from, to);
       if (!first) continue;
       const last = world.terrainHit(to, from) ?? first;
-      if (!dy) this.obstacle = first;
+      if (!this.obstacle) this.obstacle = first;
       this.lanes.push({ first, last, x, y, weight: dy ? 0.5 : 1 });
     }
   }

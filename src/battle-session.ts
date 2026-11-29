@@ -51,7 +51,9 @@ export class BattleSession extends DuelRules {
           return physics.hitscanHits(physics.character, physics.fighterAt(0), uzi.held, uziBullet, angle, facing) > 0;
         },
         dynamitePlacement: () => physics.weapon.projectiles.placement(physics.character.position, dynamite.projectile),
-        fireInstant: () => physics.weapon.fire(physics.character),
+        fireInstant: (onExecuted) => physics.weapon.fire(physics.character, onExecuted),
+        get remaining() { return session.core.turn.remaining; },
+        get teleportRevision() { return physics.character.teleportRevision; },
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
         teleportLanding: (impact) => physics.botTeleportLanding(impact),
         get weapon() {
@@ -86,7 +88,7 @@ export class BattleSession extends DuelRules {
         },
         equip: (id) => physics.weapon.equip(physics.character, id),
         charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
-        fire: () => physics.weapon.release(),
+        fire: (onExecuted) => physics.weapon.release(onExecuted),
         cancelCharge: () => physics.weapon.cancel(),
       });
     }
