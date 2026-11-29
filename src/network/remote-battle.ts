@@ -68,6 +68,7 @@ export class RemoteBattle implements WeaponInputPort {
   private desiredAngle = 0;
   private desiredTurn = -1;
   private aimChanged = false;
+  private chargeReleased = false;
   private resultAnnounced = false;
 
   private constructor(private readonly network: LanClient, world: Container, private readonly emit: EmitCue,
@@ -103,7 +104,6 @@ export class RemoteBattle implements WeaponInputPort {
   get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
-  get power() { return this.canControl ? this.network.latest?.power ?? 0 : 0; }
   get angle() {
     const state = this.network.latest;
     return state && this.desiredTurn === state.turn ? this.desiredAngle : state?.angle ?? 0;
@@ -120,11 +120,17 @@ export class RemoteBattle implements WeaponInputPort {
 
   equip(weapon: string) { if (this.canControl) this.network.send({ type: 'equip', weapon }); }
 
-  startCharge() { return this.canAim && this.network.send({ type: 'charge' }); }
+  startCharge() {
+    if (!this.canAim || !this.network.send({ type: 'charge' })) return false;
+    this.chargeReleased = false;
+    return true;
+  }
   release() {
+    this.chargeReleased = true;
     if (this.canAim) this.network.send({ type: 'release', angle: this.angle });
   }
   cancel() {
+    this.chargeReleased = true;
     this.aimChanged = false;
     if (this.localTurn) this.network.send({ type: 'cancel' });
   }
@@ -176,7 +182,13 @@ export class RemoteBattle implements WeaponInputPort {
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);
     this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));
-    this.weaponView.render(equipped, angle);
+    const local = shown.activeSlot === this.network.info.slot;
+    const charge = local ? latest : shown;
+    const showCharge = latest.charging && charge.charging && !this.network.paused &&
+      shown.turn === latest.turn && shown.activeSlot === latest.activeSlot &&
+      shown.loadouts[shown.activeSlot]?.selected === latest.loadouts[latest.activeSlot]?.selected &&
+      (!local || !this.chargeReleased);
+    this.weaponView.render(equipped, angle, showCharge ? charge.power : undefined);
 
     const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
     this.projectileView.render(shown.projectiles.map((pose) => {

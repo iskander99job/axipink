@@ -276,7 +276,7 @@ export class DuelRoom extends Room {
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim,
-      angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
+      angle: weapon.aim.angle, power: weapon.power, charging: weapon.isCharging, terrainRevision: this.revision, terrainHash: this.hash,
       loadouts: core.participants.fighters.map((_, slot) => weapon.loadout(this.physics.fighterAt(slot))),
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);

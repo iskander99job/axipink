@@ -1,3 +1,4 @@
+import { launchSpeed } from './weapon-charge';
 import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
@@ -102,7 +103,7 @@ export class ProjectileManager {
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
-    const speed = (config.minSpeed + (config.maxSpeed - config.minSpeed) * charge) / scale;
+    const speed = launchSpeed(charge) / scale;
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
       .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));

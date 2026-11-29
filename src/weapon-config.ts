@@ -28,9 +28,6 @@ export interface WeaponConfig {
     lifetime: number; orientToVelocity: boolean } & (
       { mode: 'impact' } | { mode: 'throwable'; throwable: ThrowableConfig }
     );
-  minSpeed: number;
-  maxSpeed: number;
-  chargeSeconds: number;
   explosion: ExplosionConfig;
 }
 
@@ -57,7 +54,6 @@ const weapons = {
       nearGrip: bazooka.grip_near, farGrip: bazooka.grip_far, muzzle: bazooka.muzzle },
     projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
       restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
-    minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
     explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260, maxDamage: 50, damageRadius: 85 },
   },
   grenade: {
@@ -67,7 +63,6 @@ const weapons = {
     projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: 1.25,
       restitution: 0.64, mode: 'throwable', lifetime: 6, orientToVelocity: false,
       throwable: { restSeconds: 0.22, linearDamping: 0.45, angularDamping: 2.4 } },
-    minSpeed: 110, maxSpeed: 370, chargeSeconds: 1.05,
     explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225, maxDamage: 60, damageRadius: 78 },
   },
 } satisfies Record<string, WeaponConfig>;

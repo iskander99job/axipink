@@ -1,3 +1,4 @@
+import { powerForSpeed, weaponCharge } from '../weapon-charge';
 import type { CharacterCommand } from '../character-controller';
 import { defaultWeapon, maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
@@ -99,7 +100,7 @@ export class BotController {
       if (!controls.grounded && (this.config.search || controls.weapon.projectile.mode === 'throwable')) return idle;
       this.grenadeTried = true;
       const range = Math.abs(controls.target.x - controls.position.x);
-      if (controls.grounded && range > 90 && range < 350 && controls.equip('grenade')) {
+      if (controls.grounded && range > 90 && range < 500 && controls.equip('grenade')) {
         this.grenadeSearch = planRestingThrow(controls, { ...controls.position }, { ...controls.target }, facing,
           this.config.shotAngles.filter((_, i) => i % 2 === 0), this.config.search?.blastMargin ?? 8);
       } else {
@@ -324,7 +325,7 @@ export class BotController {
       if (dx * direction.x <= 0 || Math.abs(direction.x) < 0.05) continue;
       const solution = speedForTarget(dx, dy, direction, wind, gravity, weapon.projectile.lifetime);
       if (solution === undefined) continue;
-      const speed = clamp(solution, weapon.minSpeed, weapon.maxSpeed);
+      const speed = clamp(solution, weaponCharge.minSpeed, weaponCharge.maxSpeed);
       const duration = timeToReach(dx * facing, direction.x * speed * facing, wind * facing, weapon.projectile.lifetime);
       let previous = muzzle;
       let end = muzzle;
@@ -339,7 +340,7 @@ export class BotController {
       const error = Math.hypot(end.x - target.x, end.y - target.y);
       if (error < bestError) {
         bestError = error;
-        best = { angle, power: (speed - weapon.minSpeed) / (weapon.maxSpeed - weapon.minSpeed) };
+        best = { angle, power: powerForSpeed(speed) };
       }
     }
     return best;

@@ -171,7 +171,7 @@
 .right { grid-area: right; }
 
 .hud-actions {
-  grid-template-areas: "loadout loadout" "power shoot" "forward back";
+  grid-template-areas: "loadout loadout" ". shoot" "forward back";
 }
 .weapon-loadout {
   grid-area: loadout;
@@ -284,17 +284,9 @@
 .jump-forward { grid-area: forward; }
 .jump-back { grid-area: back; }
 
-#weapon-power {
-  grid-area: power;
-  align-self: center;
-  width: var(--control-size);
-  height: 9px;
-  accent-color: #f4cb63;
-}
-
 @container (max-height: 460px) {
   .hud { --control-size: clamp(44px, 12cqh, 56px); }
-  .hud-actions { grid-template-areas: "loadout loadout" "shoot power" "forward back"; }
+  .hud-actions { grid-template-areas: "loadout loadout" "shoot ." "forward back"; }
   .panel {
     bottom: calc(max(10px, var(--safe-bottom)) + 2 * clamp(44px, 12cqh, 56px) + 2 * clamp(8px, 1cqw, 14px));
   }

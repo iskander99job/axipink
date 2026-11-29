@@ -1,3 +1,4 @@
+import { weaponCharge } from '../weapon-charge';
 import { rocketPosition } from './rocket-trajectory';
 import { windAcceleration, windConfig } from './wind-config';
 import { characterConfig } from '../character-config';
@@ -72,7 +73,8 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, thorough:
   const directDamage = direct ? damageAt(direct) : maxDamage;
   if (!thorough && !direct) return directDamage;
 
-  const { minSpeed, maxSpeed, projectile } = world.weapon;
+  const { projectile } = world.weapon;
+  const { minSpeed, maxSpeed } = weaponCharge;
   let peak = directDamage;
   let total = directDamage;
   let count = 1;

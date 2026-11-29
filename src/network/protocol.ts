@@ -57,6 +57,7 @@ export interface BattleSnapshot {
   canAim: boolean;
   angle: number;
   power: number;
+  charging: boolean;
   loadouts: WeaponLoadout[];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];

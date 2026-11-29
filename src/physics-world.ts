@@ -241,7 +241,8 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
-    this.weaponView.render(equipped, this.weapon.aim.angle);
+    this.weaponView.render(equipped, this.weapon.aim.angle,
+      this.weapon.isCharging ? this.weapon.power : undefined);
     if (this.weapon.projectiles.count || this.projectileView.followTarget) {
       this.projectileView.render(this.weapon.projectiles.poses(alpha), delta);
     }

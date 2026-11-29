@@ -1,3 +1,4 @@
+import { launchSpeed, powerForSpeed, weaponCharge } from '../weapon-charge';
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { characterConfig } from '../character-config';
 import type { Point, WeaponConfig } from '../weapon-config';
@@ -46,7 +47,8 @@ export class BotShotSearch {
   }
 
   *candidates(angles: readonly number[]) {
-    const { minSpeed, maxSpeed, projectile } = this.world.weapon;
+    const { projectile } = this.world.weapon;
+    const { minSpeed, maxSpeed } = weaponCharge;
     for (const angle of angles) {
       for (const offset of this.config.aimOffsets) {
         const { muzzle, direction } = this.launchRay(angle);
@@ -55,7 +57,7 @@ export class BotShotSearch {
         const solution = speedForTarget(dx, dy, direction, this.world.wind, this.world.gravity, projectile.lifetime);
         if (solution !== undefined) {
           const speed = Math.max(minSpeed, Math.min(maxSpeed, solution));
-          const shot = { angle, power: (speed - minSpeed) / (maxSpeed - minSpeed) };
+          const shot = { angle, power: powerForSpeed(speed) };
           yield { shot, score: this.score(shot) };
         } else {
           yield undefined;
@@ -93,10 +95,10 @@ export class BotShotSearch {
 
   private impact({ angle, power }: Shot) {
     const { muzzle, direction } = this.launchRay(angle);
-    const { minSpeed, maxSpeed, projectile, explosion } = this.world.weapon;
+    const { projectile, explosion } = this.world.weapon;
     const launchHit = this.world.projectileHit(this.position, muzzle);
     if (launchHit) return launchHit;
-    const speed = minSpeed + (maxSpeed - minSpeed) * power;
+    const speed = launchSpeed(power);
     if (direction.x * this.facing <= 0.05) return;
     const reach = (this.target.x - muzzle.x) * this.facing + explosion.damageRadius;
     if (reach <= 0) return;
@@ -147,11 +149,11 @@ export interface ThrowWorld extends ShotWorld {
 }
 
 export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing, position: Point) {
-  const { minSpeed, maxSpeed, projectile } = world.weapon;
+  const { projectile } = world.weapon;
   if (projectile.mode !== 'throwable') return;
   const { muzzle, direction } = world.ray(shot.angle * radians, facing);
   if (world.projectileHit(position, muzzle)) return;
-  const speed = minSpeed + (maxSpeed - minSpeed) * shot.power;
+  const speed = launchSpeed(shot.power);
   let vx = speed * direction.x, vy = speed * direction.y;
   let from = muzzle;
   // Coarse terrain sweeps estimate landing; the real shot always uses Rapier.
@@ -184,7 +186,7 @@ export function* planRestingThrow(world: ThrowWorld, position: Point, target: Po
   let best: Shot | undefined;
   let error = explosion.damageRadius * 0.65;
   for (const angle of angles) {
-    for (const power of [0.25, 0.55, 0.85]) {
+    for (const power of [0.05, 0.25, 0.5, 0.75, 1]) {
       yield;
       const shot = { angle, power };
       const impact = restingThrowImpact(world, shot, facing, position);

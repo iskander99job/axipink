@@ -1,3 +1,4 @@
+import { weaponCharge } from './weapon-charge';
 import type { BattleAction } from './battle/battle-manager';
 import type { CharacterController } from './character-controller';
 import { AimController } from './aim-controller';
@@ -18,6 +19,8 @@ export class WeaponController {
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
   power = 0;
+
+  get isCharging() { return this.charging !== undefined; }
 
   constructor(readonly projectiles: ProjectileManager,
     private readonly explosions: ExplosionSystem,
@@ -72,7 +75,7 @@ export class WeaponController {
   }
 
   beforeStep(dt: number, active: CharacterController, wind: number) {
-    if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
+    if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / weaponCharge.seconds);
     const shot = this.pending;
     if (!shot) return;
     this.pending = undefined;
