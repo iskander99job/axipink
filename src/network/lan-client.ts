@@ -204,7 +204,17 @@ export class LanClient {
     return { from: latest.state, to: latest.state, alpha: 1 };
   }
 
-  drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
+  drainCues(visibleSequence: number) {
+    return this.received.flatMap(({ state }) => {
+      const cues = state.cues.splice(0);
+      if (state.sequence <= visibleSequence) return cues;
+      return cues.filter((cue) => {
+        if (cue.type !== 'teleport') return true;
+        state.cues.push(cue);
+        return false;
+      });
+    });
+  }
 
   dispose(preserve = false) {
     this.closed = true;

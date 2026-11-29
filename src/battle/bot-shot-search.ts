@@ -73,14 +73,14 @@ export class BotShotSearch {
 
   private clearOfBlast(impact: Point) {
     const { explosion } = this.world.weapon;
-    return distance(this.position, impact) >= Math.max(explosion.damageRadius, explosion.forceRadius) + this.config.blastMargin;
+    return !!explosion && distance(this.position, impact) >= Math.max(explosion.damageRadius, explosion.forceRadius) + this.config.blastMargin;
   }
 
   score(shot: Shot) {
     const impact = this.impact(shot);
     if (!impact) return 0;
     const { explosion } = this.world.weapon;
-    if (!this.clearOfBlast(impact)) return 0;
+    if (!explosion || !this.clearOfBlast(impact)) return 0;
     const separation = distance(this.target, impact);
     const damage = explosion.maxDamage * (1 - separation / explosion.damageRadius);
     if (damage < this.config.minDamage) return 0;
@@ -96,6 +96,7 @@ export class BotShotSearch {
   private impact({ angle, power }: Shot) {
     const { muzzle, direction } = this.launchRay(angle);
     const { projectile, explosion } = this.world.weapon;
+    if (!explosion) return;
     const launchHit = this.world.projectileHit(this.position, muzzle);
     if (launchHit) return launchHit;
     const speed = launchSpeed(power);
@@ -122,7 +123,9 @@ export class BotShotSearch {
   }
 
   private knockout(impact: Point, separation: number) {
-    const { forceRadius, impulseSpeed, cutRadius } = this.world.weapon.explosion;
+    const { explosion } = this.world.weapon;
+    if (!explosion) return false;
+    const { forceRadius, impulseSpeed, cutRadius } = explosion;
     if (separation <= 0 || separation >= forceRadius) return false;
     const force = impulseSpeed * (1 - separation / forceRadius);
     const vx = force * (this.target.x - impact.x) / separation;
@@ -188,6 +191,7 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
 
 export function throwSafetyRadius(world: ThrowWorld) {
   const { explosion, fragments } = world.weapon;
+  if (!explosion) return 0;
   if (!fragments) return explosion.forceRadius;
   // Estimate the widest same-height arc, then include the secondary blast.
   const spread = fragments.speed ** 2 / Math.max(1, world.gravity);
@@ -197,6 +201,7 @@ export function throwSafetyRadius(world: ThrowWorld) {
 export function* planRestingThrow(world: ThrowWorld, position: Point, target: Point, facing: Facing,
   angles: readonly number[], margin: number): Generator<void, Shot | undefined, void> {
   const { explosion } = world.weapon;
+  if (!explosion) return;
   const safetyRadius = throwSafetyRadius(world);
   let best: Shot | undefined;
   let error = explosion.damageRadius * 0.65;

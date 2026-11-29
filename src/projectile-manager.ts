@@ -48,11 +48,16 @@ export class ProjectileManager {
     private readonly width: number,
     private readonly height: number,
     private readonly emit: EmitCue,
+    private readonly teleport: (owner: number, position: Point, radius: number) => void,
   ) {
     this.events = new api.EventQueue(true);
   }
 
   get count() { return this.projectiles.size; }
+  get teleportInFlight() {
+    for (const { config } of this.projectiles.values()) if (config.teleport) return true;
+    return false;
+  }
   ignores(collider: Rapier.Collider) { return this.projectiles.has(collider.handle); }
 
   private readonly hooks: Rapier.PhysicsHooks = {
@@ -71,7 +76,7 @@ export class ProjectileManager {
     for (const entry of this.projectiles.values()) {
       reserved += Math.max(0, (entry.config.fragments?.count ?? 0) - 1);
     }
-    if (this.count + reserved + Math.max(1, config.fragments?.count ?? 0) > capacity) return;
+    if (this.count + reserved + Math.max(1, config.fragments?.count ?? 0) > capacity) return false;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     const angle = Math.atan2(direction.y, direction.x);
@@ -101,12 +106,12 @@ export class ProjectileManager {
       0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined,
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
-    if (hit && projectile.mode === 'impact') {
+    if (hit && projectile.mode === 'impact' && config.explosion) {
       const position = { x: origin.x + movement.x * hit.time_of_impact * scale,
         y: origin.y + movement.y * hit.time_of_impact * scale };
       this.explosions.detonate(id, position, config.explosion);
       if (config.fragments) this.spawnFragments(config.fragments, position);
-      return;
+      return true;
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
@@ -118,6 +123,7 @@ export class ProjectileManager {
       }, hit.normal1, entry.age);
       entry.previous = entry.body.translation();
     }
+    return true;
   }
 
   private createProjectile(id: string, config: ProjectilePayload, x: number, y: number,
@@ -217,11 +223,13 @@ export class ProjectileManager {
       const sticky = entry.config.projectile.mode === 'throwable' && entry.config.projectile.throwable.stickToTerrain;
       const expired = !normal && entry.age >= lifetime;
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
-      const detonate = this.impacts.has(entry) || (entry.throwable &&
-        ((expired && !sticky) || entry.throwable.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider)));
+      const stopped = entry.throwable?.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider);
+      const detonate = this.impacts.has(entry) || stopped || (entry.throwable && expired && !sticky && !entry.config.teleport);
       if (detonate || expired || (mode !== 'throwable' && outside)) {
         this.remove(entry);
-        if (detonate) {
+        if (stopped && entry.config.teleport && entry.owner !== undefined) {
+          this.teleport(entry.owner, { x, y }, entry.config.projectile.radius);
+        } else if (detonate && entry.config.explosion) {
           const position = { x, y };
           this.explosions.detonate(entry.id, position, entry.config.explosion, this.impacts.get(entry));
           if (entry.config.fragments) (bursts ??= []).push({ config: entry.config.fragments, position, normal });

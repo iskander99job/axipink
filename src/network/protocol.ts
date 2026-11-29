@@ -41,6 +41,7 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
   visible: boolean;
   canAim: boolean;
   hp: number;
+  teleportRevision: number;
 };
 
 export interface BattleSnapshot {

@@ -10,7 +10,7 @@ export type BattleAction =
   { type: 'EQUIP'; weapon: string } |
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
-  { type: 'CHARGE' } |
+  { type: 'CHARGE' | 'USE_UTILITY' } |
   { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 

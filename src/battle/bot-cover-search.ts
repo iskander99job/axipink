@@ -67,7 +67,9 @@ export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], orig
 function exposure(world: CoverWorld, position: Point, opponent: Point, thorough: boolean) {
   const sign = position.x < opponent.x ? -1 : 1;
   const muzzle = { x: opponent.x + sign * Math.min(14, Math.abs(position.x - opponent.x) * 0.5), y: opponent.y - 5 };
-  const { maxDamage, damageRadius } = world.weapon.explosion;
+  const { explosion } = world.weapon;
+  if (!explosion) return 0;
+  const { maxDamage, damageRadius } = explosion;
   const damageAt = (impact: Point) => maxDamage * Math.max(0, 1 - distance(position, impact) / damageRadius);
   const direct = world.projectileHit(muzzle, position);
   const directDamage = direct ? damageAt(direct) : maxDamage;

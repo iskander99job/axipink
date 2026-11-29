@@ -20,6 +20,8 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly ready: boolean;
   readonly aimDegrees: number;
   readonly power: number;
+  readonly teleportInFlight: boolean;
+  teleportLanding(impact: Point): Point | undefined;
   canWalk(direction: Facing): boolean;
   face(direction: Facing): boolean;
   aim(degrees: number): boolean;
@@ -55,6 +57,8 @@ export class BotController {
   private cover?: RetreatPlan;
   private coverAttempts = 0;
   private grenadeTried = false;
+  private teleportTried = false;
+  private teleportSearch?: Generator<void, Shot | undefined, void>;
   private grenadeSearch?: ReturnType<typeof planRestingThrow>;
 
   constructor(private readonly config: BotConfig, private readonly controls: BotControls,
@@ -72,20 +76,23 @@ export class BotController {
     this.moved = false;
     this.cover = undefined;
     this.coverAttempts = 0;
-    this.grenadeTried = false;
+    this.grenadeTried = this.teleportTried = false;
+    this.teleportSearch = undefined;
     this.grenadeSearch = undefined;
   }
 
   private retry() {
-    const tried = this.grenadeTried;
+    const thrown = this.grenadeTried, teleported = this.teleportTried;
     this.controls.cancelCharge();
     this.controls.equip(defaultWeapon);
     this.reset();
-    this.grenadeTried = tried;
+    this.grenadeTried = thrown;
+    this.teleportTried = teleported;
   }
 
   step(seconds: number): CharacterCommand {
     const controls = this.controls;
+    if (controls.teleportInFlight) return idle;
     this.elapsed += seconds;
     if (this.elapsed >= this.config.actionLimit || this.phase === 'fired') {
       this.retry();
@@ -96,6 +103,24 @@ export class BotController {
     if (!controls.ready) return idle;
 
     const facing = controls.target.x < controls.position.x ? -1 : 1;
+    if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
+      this.teleportTried = true;
+      if (!controls.canWalk(1) && !controls.canWalk(-1) && controls.equip('portable-teleport')) {
+        this.teleportSearch = this.planTeleport(facing);
+      }
+    }
+    if (this.teleportSearch) {
+      const result = this.teleportSearch.next();
+      if (!result.done) return idle;
+      this.teleportSearch = undefined;
+      if (result.value) {
+        this.shot = result.value;
+        this.phase = 'plan';
+      } else {
+        controls.equip(defaultWeapon);
+      }
+    }
+
     if (this.phase === 'wait' && !this.grenadeTried) {
       if (!controls.grounded && (this.config.search || controls.weapon.projectile.mode === 'throwable')) return idle;
       this.grenadeTried = true;
@@ -297,6 +322,30 @@ export class BotController {
     return idle;
   }
 
+  private *planTeleport(facing: Facing): Generator<void, Shot | undefined, void> {
+    const controls = this.controls;
+    const { position, target } = controls;
+    const distance = Math.hypot(target.x - position.x, target.y - position.y);
+    let best: Shot | undefined;
+    let bestScore = 20;
+    for (const angle of [25, 43, 61, 77]) {
+      for (const power of [0.2, 0.45, 0.7, 1]) {
+        yield;
+        const shot = { angle, power };
+        const impact = restingThrowImpact(controls, shot, facing, position);
+        const landing = impact && controls.teleportLanding(impact);
+        if (!landing || Math.hypot(landing.x - position.x, landing.y - position.y) < 50) continue;
+        const score = distance - Math.hypot(target.x - landing.x, target.y - landing.y) +
+          Math.max(0, position.y - landing.y) * 0.5;
+        if (score > bestScore) {
+          best = shot;
+          bestScore = score;
+        }
+      }
+    }
+    return best;
+  }
+
   private *planThrow(facing: Facing, range: number): Generator<void, Shot | undefined, void> {
     const controls = this.controls;
     const position = { ...controls.position }, target = { ...controls.target };
@@ -315,7 +364,12 @@ export class BotController {
     if (controls.weapon.projectile.mode === 'throwable') {
       const impact = restingThrowImpact(controls, { angle: shot.angle, power }, controls.facing, controls.position);
       const { position, target, weapon } = controls;
-      return !!impact && Math.hypot(impact.x - position.x, impact.y - position.y) >= throwSafetyRadius(controls) &&
+      if (!impact) return false;
+      if (weapon.teleport) {
+        const landing = controls.teleportLanding(impact);
+        return !!landing && Math.hypot(landing.x - position.x, landing.y - position.y) >= 50;
+      }
+      return Math.hypot(impact.x - position.x, impact.y - position.y) >= throwSafetyRadius(controls) &&
         Math.hypot(impact.x - target.x, impact.y - target.y) < weapon.explosion.damageRadius;
     }
     const search = new BotShotSearch(controls, this.config.search!, this.config.trajectorySegments,
@@ -325,6 +379,7 @@ export class BotController {
 
   private planShot(facing: Facing): Shot | undefined {
     const { position, target, weapon, gravity, wind } = this.controls;
+    if (!weapon.explosion) return;
     const maxError = weapon.explosion.damageRadius * 0.65;
     let best: Shot | undefined;
     let bestError = maxError;

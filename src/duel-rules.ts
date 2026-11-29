@@ -63,7 +63,7 @@ export class DuelRules implements BattlePort {
     const previous = this.core.turn.playerId;
     const phase = this.core.turn.phase;
     this.core.tick(seconds, projectiles, moving);
-    if (phase === 'PLAYER_CONTROL' && this.core.turn.phase === 'PHYSICS_SETTLING') this.physics.weapon.cancel();
+    if (phase === 'PLAYER_CONTROL' && this.core.turn.phase !== 'PLAYER_CONTROL') this.physics.weapon.cancel();
     this.onStep?.(phase);
     if (previous === this.core.turn.playerId) return;
     const slot = this.core.participants.fighters.findIndex(({ ownerId }) => ownerId === this.core.turn.playerId);

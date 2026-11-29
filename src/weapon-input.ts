@@ -112,7 +112,8 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
 
   function press(source: FireSource) {
     if (!physics || locked() || !grid.hidden || held !== undefined || !physics.canAim) return false;
-    if (!physics.startCharge()) return false;
+    const loadout = physics.loadout;
+    if ((loadout && loadout.ammo[loadout.selected] === 0) || !physics.startCharge()) return false;
     held = source;
     syncButtons();
     return true;
@@ -222,7 +223,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
           button.disabled = count === 0;
         }
       }
-      const fireDisabled = blocked || !physics?.canAim;
+      const fireDisabled = blocked || !physics?.canAim || (loadout && loadout.ammo[loadout.selected] === 0) === true;
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;
         if (fireDisabled && held !== undefined) cancelFire();

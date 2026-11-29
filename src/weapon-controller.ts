@@ -53,7 +53,8 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (shooter !== this.active || !this.selected || !shooter.canAim || this.charging || this.pending) return false;
+    if (shooter !== this.active || !this.selected || !shooter.canAim || this.charging || this.pending ||
+      this.projectiles.teleportInFlight) return false;
     const loadout = this.loadout(shooter);
     if (loadout.ammo[loadout.selected] === 0) return false;
     this.charging = shooter;
@@ -84,15 +85,20 @@ export class WeaponController {
     const loadout = this.loadout(active);
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
-    if (ammo === 0 || !this.authorize({ type: 'ATTACK', weapon: key, angle: this.aim.angle, direction: facing,
-      power: shot.power, boundedSettle: shot.config.projectile.mode === 'throwable' && !shot.config.fragments })) return;
-    if (ammo !== null) loadout.ammo[key] = ammo - 1;
+    if (ammo === 0 || this.projectiles.teleportInFlight) return;
+    const authorized = shot.config.teleport
+      ? this.authorize({ type: 'USE_UTILITY' })
+      : this.authorize({ type: 'ATTACK', weapon: key, angle: this.aim.angle, direction: facing,
+        power: shot.power, boundedSettle: shot.config.projectile.mode === 'throwable' && !shot.config.fragments });
+    if (!authorized) return;
     const { held } = shot.config;
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
-    this.projectiles.launch(shot.config, active.colliderHandle, pos,
-      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind);
-    this.recoil?.(active, held);
+    if (this.projectiles.launch(shot.config, active.colliderHandle, pos,
+      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind)) {
+      if (ammo !== null) loadout.ammo[key] = ammo - 1;
+      this.recoil?.(active, held);
+    }
   }
 
   stats() { return { projectiles: this.projectiles.count, explosionMs: this.explosions.lastMs }; }

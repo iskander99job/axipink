@@ -256,6 +256,14 @@ export class CharacterController {
     this.spawnAt(spawn ?? { x: preferred[0], y: -height }, this.direction);
   }
 
+  private teleportCount = 0;
+  get teleportRevision() { return this.teleportCount; }
+
+  teleportTo(position: { x: number; y: number }) {
+    this.spawnAt(position, this.direction);
+    this.teleportCount++;
+  }
+
   spawnAt({ x, y }: { x: number; y: number }, facing: -1 | 1) {
     this.direction = facing;
     const position = { x: x / scale, y: y / scale };

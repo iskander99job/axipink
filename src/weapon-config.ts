@@ -45,18 +45,20 @@ export interface FragmentBurstConfig {
   explosion: ExplosionConfig;
 }
 
-export interface ProjectilePayload {
-  projectile: ImpactProjectile | ThrownProjectile | FragmentProjectile;
-  explosion: ExplosionConfig;
-  fragments?: FragmentBurstConfig;
-}
+type ProjectileOutcome =
+  { explosion: ExplosionConfig; fragments?: FragmentBurstConfig; teleport?: false } |
+  { teleport: true; explosion?: never; fragments?: never };
 
-export interface WeaponConfig extends ProjectilePayload {
+export type ProjectilePayload = ProjectileOutcome & {
+  projectile: ImpactProjectile | ThrownProjectile | FragmentProjectile;
+};
+
+export type WeaponConfig = ProjectileOutcome & {
   ammo: number | null;
   label: string;
   held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number };
   projectile: ImpactProjectile | ThrownProjectile;
-}
+};
 
 export class WeaponRegistry {
   private readonly entriesById = new Map<string, WeaponConfig>();
@@ -123,8 +125,14 @@ const stickyGrenade: WeaponConfig = {
   },
 };
 
+const portableTeleport: WeaponConfig = {
+  label: 'Портативный телепорт', ammo: 1, teleport: true,
+  held: { ...baseWeapons.grenade.held, art: 'portable-teleport' },
+  projectile: { ...baseWeapons.grenade.projectile, art: 'portable-teleport' },
+};
+
 for (const [id, config] of Object.entries({
-  ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade,
+  ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
 })) {
   weaponRegistry.register(id, config);
 }

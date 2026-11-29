@@ -40,8 +40,10 @@ class RemoteFighter {
 
   render(from: FighterPose, to: FighterPose, alpha: number, delta: number) {
     const pose = alpha < 1 ? from : to;
-    const x = mix(from.x, to.x, alpha), y = mix(from.y, to.y, alpha);
-    const walkDistance = this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
+    const teleported = from.teleportRevision !== to.teleportRevision;
+    const x = teleported ? pose.x : mix(from.x, to.x, alpha);
+    const y = teleported ? pose.y : mix(from.y, to.y, alpha);
+    const walkDistance = !teleported && this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
     this.view.visible = pose.visible;
     this.view.position.set(x, y);
     this.facing = pose.facing;
@@ -169,7 +171,7 @@ export class RemoteBattle implements WeaponInputPort {
     const { from, to, alpha } = interpolation;
     const shown = alpha < 1 ? from : to;
     const actor = this.fighters[shown.activeSlot];
-    for (const cue of this.network.drainCues()) {
+    for (const cue of this.network.drainCues(shown.sequence)) {
       if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'rocket-shot') {
         const bazooka = weaponRegistry.get(defaultWeapon);

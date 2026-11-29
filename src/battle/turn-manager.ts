@@ -48,7 +48,10 @@ export class TurnManager {
         break;
       case 'PLAYER_CONTROL':
         this.remaining = this.countDown(delta);
-        if (!this.remaining) this.settle();
+        if (!this.remaining) {
+          if (projectiles) this.phase = 'PROJECTILE_FLIGHT';
+          else this.settle();
+        }
         break;
       case 'RETREAT':
         this.remaining = this.countDown(delta);
@@ -61,6 +64,10 @@ export class TurnManager {
         if (!projectiles) this.settle();
         break;
       case 'PHYSICS_SETTLING':
+        if (projectiles) {
+          this.phase = 'PROJECTILE_FLIGHT';
+          break;
+        }
         this.settleElapsed += delta;
         this.quietElapsed = moving ? 0 : this.quietElapsed + delta;
         if (this.quietElapsed >= this.config.settleQuietSeconds ||
