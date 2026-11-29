@@ -23,7 +23,7 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly power: number;
   shotgunHits(angle: number, facing: Facing): number;
   uziHits(angle: number, facing: Facing): boolean;
-  dynamitePlacement(facing: Facing): Point & { normalY?: number };
+  dynamitePlacement(facing: Facing): (Point & { normalY: number }) | undefined;
   fireInstant(): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
@@ -230,7 +230,7 @@ export class BotController {
     if (!controls.grounded || Math.hypot(controls.target.x - controls.position.x,
       controls.target.y - controls.position.y) > damageRadius * 0.65) return false;
     const position = controls.dynamitePlacement(facing);
-    if ((position.normalY ?? 0) > -0.95 ||
+    if (!position || position.normalY > -0.95 ||
         Math.hypot(controls.target.x - position.x, controls.target.y - position.y) > damageRadius * 0.5) return false;
     const direction = facing === 1 ? -1 : 1;
     const walkBudget = (dynamite.projectile.lifetime - 0.25) * characterConfig.walkSpeed * 0.8;

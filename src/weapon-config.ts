@@ -175,7 +175,7 @@ export const uzi = {
 export const dynamiteId = 'dynamite';
 export const dynamite = {
   label: 'Динамит', ammo: null,
-  held: { art: dynamiteId, scale: 5, visualScale: 1.25, fixedLaunchPose: true, pivot: { x: 10, y: 12 },
+  held: { art: dynamiteId, scale: 5, visualScale: 2.5, fixedLaunchPose: true, pivot: { x: 10, y: 12 },
     mount: { x: 252, y: 343 }, nearGrip: { x: 10, y: 12 }, muzzle: { x: 10, y: 12 } },
   projectile: { mode: 'placed', art: dynamiteId, width: 13, pivot: { x: 10, y: 13 }, radius: 5,
     gravityScale: 0.7, restitution: 0, lifetime: 3, orientToVelocity: false, offset: 16 },

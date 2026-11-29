@@ -114,6 +114,10 @@ export class WeaponController {
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
     if (ammo === 0 || this.projectiles.teleportInFlight) return;
+    const projectile = shot.config.projectile;
+    const placement = projectile?.mode === 'placed'
+      ? this.projectiles.placement(active.position, facing, projectile) : undefined;
+    if (projectile?.mode === 'placed' && !placement) return;
     const interval = shot.config.hitscan?.shotInterval;
     const firingSeconds = interval && shot.config.hitscan ? (shot.config.hitscan.rounds - 1) * interval : 0;
     const authorized = shot.config.teleport
@@ -134,8 +138,8 @@ export class WeaponController {
     const origin = { x: pos.x + muzzle.x, y: pos.y + muzzle.y };
     if (shot.config.hitscan) {
       this.hitscan(key, active, origin, direction, shot.config.hitscan);
-    } else if (shot.config.projectile.mode === 'placed') {
-      if (!this.projectiles.place(shot.config, active.colliderHandle, pos, facing)) return;
+    } else if (placement) {
+      if (!this.projectiles.place(shot.config, active.colliderHandle, placement)) return;
     } else if (!this.projectiles.launch(shot.config, active.colliderHandle, pos, origin, direction, shot.power, wind)) {
       return;
     }
