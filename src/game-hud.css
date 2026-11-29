@@ -179,7 +179,7 @@
   justify-self: end;
 }
 
-.weapon-loadout:has(#arsenal-grid:not([hidden])) { z-index: 2; }
+#arsenal-toggle[aria-expanded="true"] { z-index: 3; }
 
 #arsenal-backdrop {
   position: absolute;
@@ -190,21 +190,23 @@
 }
 
 #arsenal-grid:not([hidden]) {
-  --arsenal-cell: clamp(42px, 7cqw, 58px);
+  --arsenal-cell: clamp(54px, min(9cqw, 13cqh), 80px);
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
+  z-index: 2;
+  left: 50%;
+  top: 53%;
+  translate: -50% 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--arsenal-cell), 1fr));
-  gap: 5px;
+  gap: 1px;
   box-sizing: border-box;
-  width: min(calc(var(--arsenal-columns, 1) * (var(--arsenal-cell) + 5px) + 12px), 78cqw);
-  max-height: max(64px, calc(100cqh - max(10px, var(--safe-bottom)) - var(--safe-top) - 2 * var(--control-size) - 3 * var(--control-gap) - 64px));
-  padding: 7px;
+  width: min(calc(var(--arsenal-columns, 1) * (var(--arsenal-cell) + 1px) + 1px),
+    calc(100cqw - 2 * max(12px, var(--safe-left), var(--safe-right))));
+  max-height: calc(47% - max(12px, var(--safe-bottom)));
+  padding: 1px;
   overflow: auto;
-  background: #0f1824a8;
-  border: 1px solid #b3c6d757;
-  border-radius: 7px;
+  border-radius: 3px;
+  background: #a4bdcf47;
   pointer-events: auto;
   overscroll-behavior: contain;
 }
@@ -231,9 +233,12 @@
 }
 
 .arsenal-cell {
-  aspect-ratio: 1;
+  aspect-ratio: 6 / 5;
   min-width: 0;
-  padding: 5px;
+  border: 0;
+  border-radius: 2px;
+  padding: 12%;
+  background: #13212cd9;
 }
 
 #arsenal-toggle img,
@@ -247,16 +252,15 @@
 }
 
 .arsenal-cell[aria-pressed="true"] {
-  border-color: transparent;
-  background-color: #206fbcdf;
+  background-color: #217aca;
   background-image:
     linear-gradient(white, white), linear-gradient(white, white),
     linear-gradient(white, white), linear-gradient(white, white),
     linear-gradient(white, white), linear-gradient(white, white),
     linear-gradient(white, white), linear-gradient(white, white);
-  background-position: top left, top left, top right, top right,
-    bottom left, bottom left, bottom right, bottom right;
-  background-size: 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px;
+  background-position: left 2px top 2px, left 2px top 2px, right 2px top 2px, right 2px top 2px,
+    left 2px bottom 2px, left 2px bottom 2px, right 2px bottom 2px, right 2px bottom 2px;
+  background-size: 11px 3px, 3px 11px, 11px 3px, 3px 11px, 11px 3px, 3px 11px, 11px 3px, 3px 11px;
   background-repeat: no-repeat;
 }
 

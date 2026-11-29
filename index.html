@@ -159,6 +159,7 @@
         </details>
         <div class="hud" aria-label="Управление">
           <div id="arsenal-backdrop" aria-hidden="true" hidden></div>
+          <div id="arsenal-grid" role="group" aria-label="Выбор оружия" hidden></div>
           <div class="hud-bottom">
             <div class="direction-pad" id="character-controls" role="group" aria-label="Движение и прицел">
               <button class="hud-button up" type="button" data-aim="up" aria-label="Прицел выше" disabled>↑</button>
@@ -170,7 +171,6 @@
               <div class="weapon-loadout">
                 <button id="arsenal-toggle" type="button" aria-controls="arsenal-grid"
                   aria-expanded="false" aria-label="Арсенал" disabled><img id="arsenal-current" alt="" hidden></button>
-                <div id="arsenal-grid" role="group" aria-label="Выбор оружия" hidden></div>
               </div>
               <button class="hud-button shoot" id="weapon-fire" type="button" aria-label="Выстрел" disabled><span class="target-icon" aria-hidden="true"></span></button>
               <progress id="weapon-power" aria-label="Сила выстрела" max="1" value="0"></progress>
