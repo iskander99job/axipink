@@ -89,7 +89,7 @@ export class CharacterController {
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
     this.walkDirection = 0;
-    if (this.dead || this.pendingSpawn || this.terrainDirty) return;
+    if (this.dead || this.pendingSpawn || this.terrainDirty || this.body.isDynamic()) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
@@ -206,7 +206,13 @@ export class CharacterController {
     this.current.y = y;
 
     const wasGrounded = this.grounded;
-    this.supportNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
+    const dynamic = this.body.isDynamic();
+    if (dynamic) {
+      const velocity = this.body.linvel();
+      this.vx = velocity.x * scale;
+      this.vy = velocity.y * scale;
+    }
+    this.supportNormal = this.vy >= (dynamic ? -1 : 0) ? this.probeGround(pos) : undefined;
     this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
     this.previousWalkDistance = this.walkDistance;
     if (this.grounded && this.walkDirection) {
@@ -224,6 +230,7 @@ export class CharacterController {
       this.vy = 0;
       this.airborne = undefined;
     }
+    if (dynamic && (this.grounded || this.body.isSleeping())) this.resumeKinematicMovement();
     if (this.airborne === 'backflip') this.flipTime += dt;
   }
 
@@ -233,7 +240,8 @@ export class CharacterController {
     this.grounded = false;
     this.supportNormal = undefined;
     const pos = this.body.translation();
-    this.body.setNextKinematicTranslation(pos);
+    if (this.body.isDynamic()) this.body.wakeUp();
+    else this.body.setNextKinematicTranslation(pos);
     if (restored) {
       const x = pos.x * scale, y = pos.y * scale;
       const radius = config.radius - config.groundProbeInset;
@@ -267,6 +275,7 @@ export class CharacterController {
   }
 
   spawnAt({ x, y }: { x: number; y: number }, facing: -1 | 1) {
+    if (this.body.isDynamic()) this.resumeKinematicMovement();
     this.direction = facing;
     const position = { x: x / scale, y: y / scale };
     this.body.setTranslation(position, true);
@@ -341,7 +350,37 @@ export class CharacterController {
 
   face(direction: -1 | 1) { this.direction = direction; }
 
+  applyBulletImpulse(x: number, y: number, limits: { horizontal: number; upward: number }) {
+    if (!this.body.isDynamic()) {
+      this.body.setBodyType(this.api.RigidBodyType.Dynamic, true);
+      this.body.setGravityScale(config.gravity / (this.world.gravity.y * scale), true);
+      this.body.enableCcd(true);
+      this.body.recomputeMassPropertiesFromColliders();
+      this.body.setLinvel({ x: this.vx / scale, y: this.grounded ? 0 : this.vy / scale }, true);
+    }
+    const v = this.body.linvel();
+    const horizontal = limits.horizontal / scale;
+    const vx = Math.max(-horizontal, Math.min(horizontal, v.x + x / scale));
+    const vy = Math.max(-limits.upward / scale, v.y + y / scale);
+    this.applyVelocityImpulse(vx - v.x, vy - v.y);
+    this.grounded = false;
+    this.supportNormal = undefined;
+  }
+
+  private applyVelocityImpulse(x: number, y: number) {
+    const mass = this.body.mass();
+    this.body.applyImpulse({ x: x * mass, y: y * mass }, true);
+  }
+
+  private resumeKinematicMovement() {
+    this.body.setBodyType(this.api.RigidBodyType.KinematicPositionBased, true);
+    this.body.enableCcd(false);
+    this.body.setNextKinematicTranslation(this.body.translation());
+    this.blastTime = 0;
+  }
+
   applyBlast(x: number, y: number) {
+    if (this.body.isDynamic()) this.applyVelocityImpulse(x / scale, y / scale);
     this.vx += x;
     this.vy += y;
     this.grounded = false;

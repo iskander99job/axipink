@@ -111,7 +111,12 @@ export class CharacterRenderer {
   playRecoil(held: HeldWeapon) {
     if (this.equipped?.held === held && held.farGrip &&
         (this.recoilElapsed === undefined || held.recoilRecoveryMs !== undefined)) {
-      this.recoilElapsed = 0;
+      if (held.recoilRecoveryMs !== undefined) {
+        this.recoilElapsed = motion.recoilDurationMs;
+        this.recoil = 1;
+      } else {
+        this.recoilElapsed = 0;
+      }
     }
   }
 

@@ -13,7 +13,7 @@ import { polygonScale } from './terrain-polygons';
 
 import { CharacterController } from './character-controller';
 import type { CharacterCommand } from './character-controller';
-import { unitsPerMeter } from './physics-units';
+import { fighterGroup, unitsPerMeter } from './physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
@@ -145,9 +145,10 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   private hitscanRay(shooter: CharacterController, from: Point, to: Point) {
     const ray = new this.api.Ray({ x: from.x / unitsPerMeter, y: from.y / unitsPerMeter },
       { x: (to.x - from.x) / unitsPerMeter, y: (to.y - from.y) / unitsPerMeter });
-    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS | this.api.QueryFilterFlags.EXCLUDE_DYNAMIC;
+    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
     const hit = this.world.castRayAndGetNormal(ray, 1, true, flags, undefined, undefined, undefined,
-      (collider) => collider.handle !== shooter.colliderHandle && !this.weapon.projectiles.ignores(collider));
+      (collider) => collider.handle !== shooter.colliderHandle && !this.weapon.projectiles.ignores(collider) &&
+        (!collider.parent()?.isDynamic() || collider.collisionGroups() >>> 16 === fighterGroup));
     if (!hit) return;
     const { x, y } = ray.pointAt(hit.timeOfImpact);
     return { collider: hit.collider, normal: hit.normal, position: { x: x * unitsPerMeter, y: y * unitsPerMeter } };
@@ -215,7 +216,10 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       }
       if (!hits) continue;
       const impulse = config.impulseSpeed / config.rounds;
-      actor.applyBlast(x * impulse, Math.min(-(config.liftSpeed ?? 48) * hits / config.rounds, y * impulse));
+      const horizontal = x * impulse;
+      const vertical = Math.min(-(config.liftSpeed ?? 48) * hits / config.rounds, y * impulse);
+      if (config.knockbackLimit) actor.applyBulletImpulse(horizontal, vertical, config.knockbackLimit);
+      else actor.applyBlast(horizontal, vertical);
       this.battle?.directHit(slot, hits * config.damage);
     }
   }

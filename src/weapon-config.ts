@@ -58,6 +58,7 @@ export interface HitscanConfig {
   spreadDegrees: number;
   shotInterval?: number;
   liftSpeed?: number;
+  knockbackLimit?: { horizontal: number; upward: number };
   range: number;
   damage: number;
   cutRadius: number;
@@ -160,9 +161,9 @@ export const uziId = 'uzi';
 export const uzi = {
   label: 'Узи', ammo: null,
   held: { art: uziId, scale: 6, pivot: { x: 14, y: 8 }, mount: bazooka.offset,
-    nearGrip: { x: 14, y: 11 }, farGrip: { x: 25, y: 8 }, muzzle: { x: 38, y: 6 }, recoilRecoveryMs: 28 },
-  hitscan: { rounds: 16, spreadDegrees: 2, shotInterval: 5 / 60, range: 260, damage: 5, cutRadius: 2.5,
-    cutDepth: { min: 1, max: 6 }, impulseSpeed: 8, liftSpeed: 1 },
+    nearGrip: { x: 14, y: 11 }, farGrip: { x: 25, y: 8 }, muzzle: { x: 38, y: 6 }, recoilRecoveryMs: 60 },
+  hitscan: { rounds: 16, spreadDegrees: 10, shotInterval: 5 / 60, range: 260, damage: 5, cutRadius: 2.5,
+    cutDepth: { min: 1, max: 6 }, impulseSpeed: 8, liftSpeed: 54, knockbackLimit: { horizontal: 100, upward: 85 } },
 } satisfies WeaponConfig;
 
 for (const [id, config] of Object.entries({

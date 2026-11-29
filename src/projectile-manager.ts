@@ -190,8 +190,9 @@ export class ProjectileManager {
         if (mode === 'fragment') {
           const hit = this.world.getCollider(other);
           const parent = hit?.parent();
-          if (hit && !parent?.isDynamic() && this.impacts.get(projectile) === undefined) {
-            this.impacts.set(projectile, parent?.isKinematic() ? other : undefined);
+          const fighter = hit && hit.collisionGroups() >>> 16 === fighterGroup;
+          if (hit && (fighter || !parent?.isDynamic()) && this.impacts.get(projectile) === undefined) {
+            this.impacts.set(projectile, fighter || parent?.isKinematic() ? other : undefined);
           }
         } else if (mode === 'impact') {
           this.impacts.set(projectile, undefined);
