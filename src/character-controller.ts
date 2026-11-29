@@ -172,6 +172,8 @@ export class CharacterController {
     const speed = direction * config.walkSpeed;
     const tangentX = -support.y * speed;
     const tangentY = support.x * speed;
+    const expectedProgress = Math.abs(tangentX) * dt / scale;
+    const minProgress = expectedProgress * config.walkMinProgressRatio;
     let move = this.computeMovement(tangentX - support.x * config.walkGroundBias,
       tangentY - support.y * config.walkGroundBias, dt, this.movement);
 
@@ -194,18 +196,22 @@ export class CharacterController {
     // Upward movement must still end on walkable support. A downhill edge
     // can be walked off normally and is handled by gravity on the next step.
     if (move.y < 0 && !supported(move)) move = stopped;
-    if (move.x * direction >= Math.abs(tangentX) * dt / scale * 0.9) return move;
+    if (move.x * direction >= expectedProgress * 0.9) return move;
 
     if (climbNormal) {
       const uphill = this.computeMovement(-climbNormal.y * speed, climbNormal.x * speed, dt, this.retryMovement);
-      if (uphill.x * direction > move.x * direction && supported(uphill)) return uphill;
+      const progress = uphill.x * direction;
+      if (progress >= minProgress && progress > move.x * direction && supported(uphill)) return uphill;
     }
 
     const retry = this.computeMovement(tangentX, tangentY, dt, this.retryMovement);
     const best = retry.x * direction > move.x * direction && (retry.y >= 0 || supported(retry)) ? retry : move;
-    if (best.x * direction >= Math.abs(tangentX) * dt / scale * config.walkMinProgressRatio) return best;
+    if (best.x * direction >= minProgress) return best;
     const step = this.stepUp(direction * config.walkSpeed * dt / scale);
-    return step && supported(step) ? step : best;
+    // At a blocked face Rapier can return separation or ground snap with
+    // almost no forward travel. Applying it would change the next support
+    // probe and let held input push the capsule back into the same contact.
+    return step && supported(step) ? step : stopped;
   }
 
   private stepUp(dx: number) {
@@ -220,7 +226,7 @@ export class CharacterController {
     // Sweep up and across, then require a walkable landing within one step.
     if (sweep(position, up, lift)) return;
     const raised = { x: position.x, y: position.y - lift };
-    if (sweep(raised, { x: Math.sign(dx), y: 0 }, Math.abs(dx))) return;
+    if (sweep(raised, { x: Math.sign(dx), y: 0 }, Math.abs(dx), offset)) return;
     const ground = sweep({ x: raised.x + dx, y: raised.y }, down, lift, offset);
     if (!ground || -ground.normal1.y < minGroundNormal || ground.time_of_impact >= lift) return;
     return { x: dx, y: ground.time_of_impact - lift };
