@@ -47,6 +47,8 @@ interface RetreatPlan {
 
 const idle: CharacterCommand = { direction: 0 };
 const radians = Math.PI / 180;
+const dynamiteRetreatDistance = Math.max(dynamite.explosion.forceRadius, dynamite.explosion.damageRadius,
+  dynamite.explosion.cutRadius) + 4;
 const hitscanAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -226,7 +228,7 @@ export class BotController {
 
   private tryDynamite(facing: Facing) {
     const controls = this.controls;
-    const { forceRadius, damageRadius } = dynamite.explosion;
+    const { damageRadius } = dynamite.explosion;
     if (!controls.grounded || Math.hypot(controls.target.x - controls.position.x,
       controls.target.y - controls.position.y) > damageRadius * 0.65) return false;
     const position = controls.dynamitePlacement();
@@ -235,7 +237,7 @@ export class BotController {
     const direction = facing === 1 ? -1 : 1;
     const walkBudget = (dynamite.projectile.lifetime - 0.25) * characterConfig.walkSpeed * 0.8;
     const destination = controls.destination(direction, 'walk', Math.floor(walkBudget / 16));
-    if (!destination || Math.abs(destination.x - position.x) < forceRadius + 4) return false;
+    if (!destination || Math.abs(destination.x - position.x) < dynamiteRetreatDistance) return false;
     if (!controls.equip(dynamiteId) || !controls.fireInstant()) return false;
     this.dynamiteRetreat = { direction, position };
     return true;
@@ -292,7 +294,7 @@ export class BotController {
     const controls = this.controls;
     if (this.dynamiteRetreat) {
       const { direction, position } = this.dynamiteRetreat;
-      const stillNear = (controls.position.x - position.x) * direction < dynamite.explosion.forceRadius + 4;
+      const stillNear = (controls.position.x - position.x) * direction < dynamiteRetreatDistance;
       return stillNear && controls.canWalk(direction) ? { direction } : idle;
     }
     const tactic = this.config.retreat;
