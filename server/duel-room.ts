@@ -1,3 +1,5 @@
+import { TimedTerrain } from './load/server-metrics';
+import type { ServerMetrics } from './load/server-metrics';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
@@ -16,7 +18,7 @@ import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import { reconnectSeconds, snapshotIntervalMs } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
-interface RoomOptions { source: SolidSource; polygons: TerrainPolygons }
+interface RoomOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics }
 interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
@@ -40,11 +42,26 @@ export class DuelRoom extends Room {
   private inputExpires = 0;
   private unsubscribeTerrain?: () => void;
 
-  onCreate({ source, polygons }: RoomOptions) {
-    this.terrain = new TerrainState(polygons, source);
+  private metrics?: ServerMetrics;
+  onUncaughtException?: Room['onUncaughtException'];
+
+  onCreate({ source, polygons, metrics }: RoomOptions) {
+    this.metrics = metrics;
+    if (metrics) {
+      this.onUncaughtException = (error, method) => {
+        metrics.error(method);
+        console.error(error);
+      };
+    }
+    this.terrain = metrics ? new TimedTerrain(polygons, source, metrics) : new TerrainState(polygons, source);
+    metrics?.created(this.roomId);
     this.hash = terrainHash(this.terrain);
     this.physics = new BattlePhysics(rapier, this.terrain, map.worldWidth, map.worldHeight,
-      (cue) => this.cues.push(cue), (...args) => new CharacterController(...args));
+      (cue) => {
+        if (cue.type === 'explosion') metrics?.explosion(this.roomId);
+        if (cue.type === 'rocket-shot') metrics?.shot();
+        this.cues.push(cue);
+      }, (...args) => new CharacterController(...args));
     this.rules = new DuelRules(this.physics, duelConfig, randomUUID, (event) => {
       if (event.damage) this.cues.push({ type: 'damage' });
       if (event.dead) this.cues.push({ type: 'death' });
@@ -79,6 +96,7 @@ export class DuelRoom extends Room {
     seat.deadline ??= now + reconnectSeconds * 1000;
     const remaining = (seat.deadline - now) / 1000;
     if (remaining <= 0) return;
+    this.metrics?.stop(this.roomId);
     this.input = idle;
     this.inputExpires = 0;
     this.physics.weapon.cancel();
@@ -152,6 +170,7 @@ export class DuelRoom extends Room {
     seat.ready = true;
     if (this.seats.size !== 2 || [...this.seats.values()].some((entry) => !entry.ready)) return;
     this.started = true;
+    this.metrics?.start(this.roomId);
     void this.lock();
     this.physics.resetScenario(2, this.rules);
     this.physics.weapon.aim.setDegrees(12);
@@ -171,6 +190,7 @@ export class DuelRoom extends Room {
     }
     seat.ready = true;
     seat.deadline = undefined;
+    if (!this.paused) this.metrics?.start(this.roomId);
     this.resolveAbsences();
     if (!this.ended) this.publish();
   }
@@ -226,14 +246,17 @@ export class DuelRoom extends Room {
     }
     this.tick++;
     const previous = this.rules.core.turn.playerId;
+    const start = this.metrics && performance.now();
     this.physics.fixedStep(() => {
       const input = this.tick <= this.inputExpires ? this.input : idle;
       this.input = { direction: input.direction };
       return input;
     });
+    if (start !== undefined) this.metrics?.step(performance.now() - start);
     if (previous !== this.rules.core.turn.playerId) {
       this.input = idle;
       this.turn++;
+      this.metrics?.turn();
     }
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
   }
@@ -261,12 +284,16 @@ export class DuelRoom extends Room {
 
   private publish() {
     this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
-    if (this.rules.finished) this.ended = true;
+    if (this.rules.finished) {
+      this.ended = true;
+      this.metrics?.stop(this.roomId);
+    }
   }
 
   onDispose() {
     this.unsubscribeTerrain?.();
     this.physics?.dispose();
     this.terrain?.dispose();
+    this.metrics?.disposed(this.roomId);
   }
 }
