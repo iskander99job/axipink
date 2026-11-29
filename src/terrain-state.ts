@@ -16,6 +16,8 @@ export interface SolidChunk {
   readonly remaining: readonly Ring[];
 }
 
+export interface TerrainCut extends Point { radius: number }
+
 export interface TerrainChange {
   chunks: readonly SolidChunk[];
   restored: boolean;
@@ -67,33 +69,46 @@ export class TerrainState {
   }
 
   cut(x: number, y: number, radius: number) {
-    if (![x, y, radius].every(Number.isFinite) || radius <= 0) return 0;
-    const firstColumn = Math.max(0, Math.floor((x - radius) / this.chunkSize));
-    const lastColumn = Math.min(this.columns - 1, Math.floor((x + radius) / this.chunkSize));
-    const firstRow = Math.max(0, Math.floor((y - radius) / this.chunkSize));
-    const lastRow = Math.min(this.rows - 1, Math.floor((y + radius) / this.chunkSize));
-    if (firstColumn > lastColumn || firstRow > lastRow) return 0;
+    return this.cutCircles([{ x, y, radius }]);
+  }
 
-    // Same circle polygon in every affected chunk, with a subpixel approximation at max zoom.
-    const step = 2 * Math.acos(1 - Math.min(1, 0.0125 / radius));
-    const segments = Math.max(12, Math.ceil(2 * Math.PI / step / 4) * 4);
-    const points: number[] = [];
-    for (let i = 0; i < segments; i++) {
-      const angle = i * 2 * Math.PI / segments;
-      points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+  cutCircles(circles: readonly TerrainCut[]) {
+    const byChunk = new Map<Chunk, Ring[]>();
+    for (const { x, y, radius } of circles) {
+      if (![x, y, radius].every(Number.isFinite) || radius <= 0) continue;
+      const firstColumn = Math.max(0, Math.floor((x - radius) / this.chunkSize));
+      const lastColumn = Math.min(this.columns - 1, Math.floor((x + radius) / this.chunkSize));
+      const firstRow = Math.max(0, Math.floor((y - radius) / this.chunkSize));
+      const lastRow = Math.min(this.rows - 1, Math.floor((y + radius) / this.chunkSize));
+      if (firstColumn > lastColumn || firstRow > lastRow) continue;
+
+      // Reuse the same circle in every intersected chunk to keep seams aligned.
+      const step = 2 * Math.acos(1 - Math.min(1, 0.0125 / radius));
+      const segments = Math.max(12, Math.ceil(2 * Math.PI / step / 4) * 4);
+      const points: number[] = [];
+      for (let i = 0; i < segments; i++) {
+        const angle = i * 2 * Math.PI / segments;
+        points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+      }
+      const ring = ringFromWorld(points);
+      for (let row = firstRow; row <= lastRow; row++) {
+        for (let column = firstColumn; column <= lastColumn; column++) {
+          const chunk = this.solidChunk(column, row);
+          if (!chunk?.remaining.length) continue;
+          const cuts = byChunk.get(chunk);
+          if (cuts) cuts.push(ring);
+          else byChunk.set(chunk, [ring]);
+        }
+      }
     }
-    const crater = ringFromWorld(points);
+
     const updates: { chunk: Chunk; remaining: readonly Ring[] }[] = [];
     let differenceMs = 0;
-    for (let row = firstRow; row <= lastRow; row++) {
-      for (let column = firstColumn; column <= lastColumn; column++) {
-        const chunk = this.chunks.get(row * this.columns + column);
-        if (!chunk?.remaining.length) continue;
-        const start = performance.now();
-        const remaining = this.polygons.difference(chunk.remaining, crater);
-        differenceMs += performance.now() - start;
-        if (remaining) updates.push({ chunk, remaining });
-      }
+    for (const [chunk, cuts] of byChunk) {
+      const start = performance.now();
+      const remaining = this.polygons.difference(chunk.remaining, cuts);
+      differenceMs += performance.now() - start;
+      if (remaining) updates.push({ chunk, remaining });
     }
     return this.commit(updates, false, differenceMs);
   }

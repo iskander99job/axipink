@@ -19,10 +19,10 @@ export function ringFromWorld(coordinates: number[]): Ring {
 export class TerrainPolygons {
   constructor(private readonly clipper: MainModule) {}
 
-  difference(current: readonly Ring[], crater: Ring) {
+  difference(current: readonly Ring[], cuts: readonly Ring[]) {
     const subject = this.paths(current);
     try {
-      const clip = this.paths([crater]);
+      const clip = this.paths(cuts);
       try {
         const next = this.clipper.Difference64(subject, clip, this.clipper.FillRule.NonZero);
         try {

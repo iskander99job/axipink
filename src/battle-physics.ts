@@ -155,21 +155,23 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   private traceHitscanVolley(shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) {
     const angle = Math.atan2(direction.y, direction.x);
-    // The barrel must clear terrain before any round can leave the muzzle.
-    const obstruction = this.terrainHit(shooter.position, muzzle);
-    if (obstruction) {
-      return { from: shooter.position, angle, rounds: [{ end: obstruction, impact: true, direction, target: undefined }] };
-    }
-
+    // Keep the ray origin on the near side when the weapon art clips through terrain.
+    const origin = shooter.position;
+    const insideTerrain = this.overlapsSolid(origin.x, origin.y, 0);
+    const from = insideTerrain || this.terrainHit(origin, muzzle) || this.overlapsSolid(muzzle.x, muzzle.y, 0)
+      ? origin : muzzle;
     const spread = config.spreadDegrees * Math.PI / 180;
     const rounds = Array.from({ length: config.rounds }, (_, index) => {
       const offset = config.rounds === 1 ? 0 : spread * (index / (config.rounds - 1) - 0.5);
       const ray = { x: Math.cos(angle + offset), y: Math.sin(angle + offset) };
-      const end = { x: muzzle.x + ray.x * config.range, y: muzzle.y + ray.y * config.range };
-      const hit = this.hitscanRay(shooter, muzzle, end);
-      return { end: hit?.position ?? end, impact: !!hit, direction: ray, target: hit?.collider.handle };
+      if (insideTerrain) return { end: from, terrain: true, direction: ray, target: undefined };
+      const end = { x: from.x + ray.x * config.range, y: from.y + ray.y * config.range };
+      const hit = this.hitscanRay(shooter, from, end);
+      const terrain = !!hit && !hit.collider.parent();
+      return { end: hit?.position ?? end, terrain, direction: ray,
+        target: terrain ? undefined : hit?.collider.handle };
     });
-    return { from: muzzle, angle, rounds };
+    return { from, angle, rounds };
   }
 
   hitscanHits(shooter: CharacterController, target: CharacterController, held: WeaponConfig['held'],
@@ -186,17 +188,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.emit({ type: 'hitscan-volley', weapon, from, angle, ends: rounds.map(({ end }) => end),
       slot: this.characters.findIndex((actor) => actor === shooter) });
 
-    // Keep one small crater per volley at the impact closest to the aim direction.
-    let crater: Point | undefined;
-    let closest = Infinity;
-    for (const [index, round] of rounds.entries()) {
-      const offset = Math.abs(index - (rounds.length - 1) / 2);
-      if (round.impact && offset < closest) {
-        crater = round.end;
-        closest = offset;
-      }
-    }
-    if (crater) this.terrain.cut(crater.x, crater.y, config.cutRadius);
+    const cuts = rounds.filter(({ terrain }) => terrain).map(({ end }) => ({ ...end, radius: config.cutRadius }));
+    if (cuts.length) this.terrain.cutCircles(cuts);
 
     for (const [slot, actor] of this.characters.entries()) {
       let hits = 0;
@@ -208,7 +201,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         y += round.direction.y;
       }
       if (!hits) continue;
-      actor.applyBlast(x * config.impulseSpeed / hits, Math.min(-48, y * config.impulseSpeed / hits));
+      const impulse = config.impulseSpeed / config.rounds;
+      actor.applyBlast(x * impulse, Math.min(-48 * hits / config.rounds, y * impulse));
       this.battle?.directHit(slot, hits * config.damage);
     }
   }

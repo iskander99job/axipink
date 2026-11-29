@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { TerrainState } from '../../src/terrain-state';
-import type { SolidSource } from '../../src/terrain-state';
+import type { SolidSource, TerrainCut } from '../../src/terrain-state';
 import type { TerrainPolygons } from '../../src/terrain-polygons';
 import { histogram, ProcessMetrics, recordMs, summarize } from './process-metrics';
 
@@ -112,11 +112,11 @@ export class TimedTerrain extends TerrainState {
     super(polygons, source);
   }
 
-  override cut(x: number, y: number, radius: number) {
+  override cutCircles(circles: readonly TerrainCut[]) {
     const start = performance.now();
     let changed = 0;
     try {
-      changed = super.cut(x, y, radius);
+      changed = super.cutCircles(circles);
       return changed;
     } catch (error) {
       this.metrics.error('terrain.cut');
