@@ -52,7 +52,8 @@ function message(child: ChildProcess, matches: (reply: MetricReply) => boolean, 
 const source: SolidSource = JSON.parse(await readFile(new URL('../../src/generated/terrain-solid.json', import.meta.url), 'utf8'));
 const polygons = new TerrainPolygons(await createClipper());
 const stats: WorkloadStats = { errors: 0, errorKinds: {}, terrainDesyncs: 0, terrainRecoveries: 0,
-  snapshotDesyncs: 0, completedBattles: 0, startedBattles: 0, burstReleases: 0,
+  snapshotDesyncs: 0, snapshotPairsCompared: 0, snapshotUnpaired: 0, snapshotDifferences: [],
+  completedBattles: 0, startedBattles: 0, burstReleases: 0,
   actions: { move: 0, jump: 0, aim: 0, charge: 0, release: 0 } };
 const child = fork(fileURLToPath(new URL('../index.ts', import.meta.url)), {
   execArgv: ['--import', 'tsx'],

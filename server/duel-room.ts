@@ -35,6 +35,7 @@ export class DuelRoom extends Room {
   private started = false;
   private ended = false;
   private tick = 0;
+  private snapshotSequence = 0;
   private turn = 0;
   private revision: TerrainRevision = 0;
   private hash: TerrainHash = '';
@@ -270,7 +271,7 @@ export class DuelRoom extends Room {
       ? Math.max(0, ...Array.from(this.seats.values(), (seat) => seat.ready || seat.expired ? 0 : (seat.deadline ?? now) - now))
       : undefined;
     return {
-      tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
+      sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {

@@ -43,6 +43,7 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
 };
 
 export interface BattleSnapshot {
+  sequence: number;
   tick: number;
   turn: number;
   pauseMs?: number;

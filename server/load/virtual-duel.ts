@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { duelRoom } from '../../src/network/protocol';
@@ -13,10 +14,45 @@ export interface WorkloadStats {
   terrainDesyncs: number;
   terrainRecoveries: number;
   snapshotDesyncs: number;
+  snapshotPairsCompared: number;
+  snapshotUnpaired: number;
+  snapshotDifferences: SnapshotDifference[];
   completedBattles: number;
   startedBattles: number;
   burstReleases: number;
   actions: { move: number; jump: number; aim: number; charge: number; release: number };
+}
+
+interface FieldDifference {
+  path: string;
+  seat0: unknown;
+  seat1: unknown;
+}
+
+interface SnapshotDifference {
+  roomId: string;
+  sequence: number;
+  serverTick: [number, number];
+  terrainRevision: [number, number];
+  fields: FieldDifference[];
+}
+
+function differingFields(a: unknown, b: unknown, path = ''): FieldDifference[] {
+  if (isDeepStrictEqual(a, b)) return [];
+  if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
+    const left = a as Record<string, unknown>;
+    const right = b as Record<string, unknown>;
+    return [...new Set([...Object.keys(left), ...Object.keys(right)])].flatMap((key) => {
+      const field = Array.isArray(a) ? `${path}[${key}]` : path ? `${path}.${key}` : key;
+      if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) {
+        const missing = { missing: true };
+        return [{ path: field, seat0: Object.hasOwn(left, key) ? left[key] : missing,
+          seat1: Object.hasOwn(right, key) ? right[key] : missing }];
+      }
+      return differingFields(left[key], right[key], field);
+    });
+  }
+  return [{ path, seat0: a, seat1: b }];
 }
 
 export function reportError(stats: WorkloadStats, kind: string) {
@@ -177,7 +213,8 @@ async function openRoom(join: Promise<Room>, signal: AbortSignal) {
 
 export class VirtualDuel {
   private readonly players: VirtualPlayer[] = [];
-  private readonly comparison = new Map<number, { seat: number; state: string }>();
+  private readonly comparison = new Map<number, { seat: number; snapshot: BattleSnapshot }>();
+  private readonly latestSequences = [-1, -1];
   burstAt?: number;
 
   constructor(private readonly endpoint: string, private readonly source: SolidSource,
@@ -191,21 +228,35 @@ export class VirtualDuel {
     connect.throwIfAborted();
     const second = await openRoom(client.joinById(first.roomId), connect);
     this.players.push(this.player(second));
+    if (second.roomId !== first.roomId) throw Error('Виртуальные игроки подключились к разным комнатам.');
     connect.throwIfAborted();
   }
 
   private player(room: Room) {
     return new VirtualPlayer(room, this.source, this.polygons, this.stats, (snapshot, seat) => {
-      // Cues are consumed locally. Pause deadlines are relative to the send time.
-      const { cues: _cues, pauseMs: _pause, ...state } = snapshot;
-      const data = JSON.stringify(state);
-      const previous = this.comparison.get(snapshot.tick);
+      const { sequence } = snapshot;
+      this.latestSequences[seat] = sequence;
+      const previous = this.comparison.get(sequence);
       if (previous && previous.seat !== seat) {
-        if (previous.state !== data) this.stats.snapshotDesyncs++;
-        this.comparison.delete(snapshot.tick);
+        this.comparison.delete(sequence);
+        this.stats.snapshotPairsCompared++;
+        const [left, right] = seat === 0 ? [snapshot, previous.snapshot] : [previous.snapshot, snapshot];
+        const fields = differingFields(left, right);
+        if (fields.length) {
+          const mismatch: SnapshotDifference = { roomId: room.roomId, sequence,
+            serverTick: [left.tick, right.tick], terrainRevision: [left.terrainRevision, right.terrainRevision], fields };
+          this.stats.snapshotDesyncs++;
+          this.stats.snapshotDifferences.push(mismatch);
+          console.error('Расхождение сетевого снимка', JSON.stringify(mismatch));
+        }
       } else {
-        this.comparison.set(snapshot.tick, { seat, state: data });
-        if (this.comparison.size > 8) this.comparison.delete(this.comparison.keys().next().value!);
+        this.comparison.set(sequence, { seat, snapshot });
+      }
+      // WebSocket preserves order for each seat. A later sequence rules out a missing peer.
+      for (const [pendingSequence, entry] of this.comparison) {
+        if (pendingSequence >= this.latestSequences[1 - entry.seat]) continue;
+        this.comparison.delete(pendingSequence);
+        this.stats.snapshotUnpaired++;
       }
     });
   }
@@ -219,5 +270,9 @@ export class VirtualDuel {
   get finished() { return this.players.some((player) => player.result); }
   get failed() { return this.players.some((player) => player.closed || player.stalled); }
   drive(now: number) { this.players.forEach((player) => player.drive(now, this.burstAt)); }
-  async close() { await Promise.all(this.players.map((player) => player.close())); }
+  async close() {
+    await Promise.all(this.players.map((player) => player.close()));
+    this.stats.snapshotUnpaired += this.comparison.size;
+    this.comparison.clear();
+  }
 }
