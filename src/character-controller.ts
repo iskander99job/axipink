@@ -100,6 +100,7 @@ export class CharacterController {
     const input = readInput();
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
+    let edgeStep: Rapier.Vector | undefined;
     if (input.jump && (this.grounded || (this.supportNormal && !this.blastTime))) {
       const flip = input.jump === 'backflip';
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
@@ -116,6 +117,13 @@ export class CharacterController {
         this.vx = input.direction * config.walkSpeed;
       }
       this.vy = config.groundStickSpeed;
+    } else if (!this.blastTime && input.direction && this.supportNormal &&
+        input.direction * this.supportNormal.x < 0 &&
+        (edgeStep = this.stepUp(input.direction * config.walkSpeed * dt / scale))) {
+      // The rounded foot can still be on the steep part of a short lip.
+      this.walkDirection = input.direction;
+      this.vx = input.direction * config.walkSpeed;
+      this.vy = 0;
     } else {
       if (input.direction) {
         // Let the player reverse immediately down a steep face. Keep gravity
@@ -129,9 +137,9 @@ export class CharacterController {
       this.vy = Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
     }
 
-    const movement = this.walkDirection && this.supportNormal
+    const movement = edgeStep ?? (this.walkDirection && this.supportNormal
       ? this.walkMovement(this.walkDirection, this.supportNormal, dt)
-      : this.computeMovement(this.vx, this.vy, dt, this.movement);
+      : this.computeMovement(this.vx, this.vy, dt, this.movement));
     if (movement === stopped) this.vx = this.vy = 0;
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
@@ -148,13 +156,15 @@ export class CharacterController {
   }
 
   canWalk(direction: -1 | 1, dt: number) {
-    if (!this.grounded || !this.supportNormal || this.pendingSpawn || this.body.isDynamic()) return false;
-    const move = this.walkMovement(direction, this.supportNormal, dt);
+    if (!this.supportNormal || this.pendingSpawn || this.body.isDynamic()) return false;
+    const move = this.grounded ? this.walkMovement(direction, this.supportNormal, dt) :
+      direction * this.supportNormal.x < 0 ? this.stepUp(direction * config.walkSpeed * dt / scale) : undefined;
+    if (!move || move.x * direction <= config.collisionOffset / scale) return false;
     const position = this.body.translation();
     const x = position.x + move.x;
     const normal = this.probeGround({ x, y: position.y + move.y });
     return x >= config.radius / scale && x <= (this.width - config.radius) / scale &&
-      move.x * direction > config.collisionOffset / scale && !!normal && -normal.y >= minGroundNormal;
+      !!normal && (-normal.y >= minGroundNormal || move.y < 0);
   }
 
   private walkMovement(direction: -1 | 1, support: Rapier.Vector, dt: number) {
@@ -178,15 +188,19 @@ export class CharacterController {
       tangentY - support.y * config.walkGroundBias, dt, this.movement);
 
     let climbNormal: Rapier.Vector | undefined;
+    let steepFace = false;
     for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
       const normal = this.controller.computedCollision(i, this.collision)?.normal1;
       if (!normal || normal.x * direction >= support.x * direction) continue;
       const upDot = -normal.y;
-      // A steep inclined face is a slope limit, even if a higher walkable
-      // edge falls within the step height. Keep the last supported position.
-      if (upDot > maxWallNormalY && upDot < minGroundNormal) return stopped;
+      if (upDot > maxWallNormalY && upDot < minGroundNormal) steepFace = true;
       if (!climbNormal && upDot >= minGroundNormal) climbNormal = normal;
     }
+
+    const stepDx = speed * dt / scale;
+    // A steep contact can be a short rim. Require a clear capsule path to
+    // walkable ground before letting the character climb it.
+    if (steepFace) return this.stepUp(stepDx) ?? stopped;
 
     const position = this.body.translation();
     const supported = (candidate: Rapier.Vector) => {
@@ -207,11 +221,10 @@ export class CharacterController {
     const retry = this.computeMovement(tangentX, tangentY, dt, this.retryMovement);
     const best = retry.x * direction > move.x * direction && (retry.y >= 0 || supported(retry)) ? retry : move;
     if (best.x * direction >= minProgress) return best;
-    const step = this.stepUp(direction * config.walkSpeed * dt / scale);
     // At a blocked face Rapier can return separation or ground snap with
     // almost no forward travel. Applying it would change the next support
     // probe and let held input push the capsule back into the same contact.
-    return step && supported(step) ? step : stopped;
+    return this.stepUp(stepDx) ?? stopped;
   }
 
   private stepUp(dx: number) {
@@ -223,13 +236,25 @@ export class CharacterController {
       this.world.castShape(from, 0, travel, this.capsule, clearance, distance, false,
         flags, fighterCollisionGroups, this.collider, undefined, this.characterObstacle);
 
-    // Sweep up and across, then require a walkable landing within one step.
+    // Use the rounded capsule for both clearance and landing. The first
+    // contact at the new position may still be on the side of an edge.
     if (sweep(position, up, lift)) return;
     const raised = { x: position.x, y: position.y - lift };
-    if (sweep(raised, { x: Math.sign(dx), y: 0 }, Math.abs(dx), offset)) return;
+    const direction = Math.sign(dx);
+    const across = { x: direction, y: 0 };
+    if (sweep(raised, across, Math.abs(dx), offset)) return;
     const ground = sweep({ x: raised.x + dx, y: raised.y }, down, lift, offset);
-    if (!ground || -ground.normal1.y < minGroundNormal || ground.time_of_impact >= lift) return;
-    return { x: dx, y: ground.time_of_impact - lift };
+    if (!ground || ground.time_of_impact >= lift) return;
+    const dy = ground.time_of_impact - lift;
+    const landing = this.probeGround({ x: position.x + dx, y: position.y + dy });
+    if (!landing) return;
+    if (-ground.normal1.y < minGroundNormal || -landing.y < minGroundNormal) {
+      const ahead = dx + direction * config.stepWidth / scale;
+      if (sweep(raised, across, Math.abs(ahead), offset)) return;
+      const top = sweep({ x: raised.x + ahead, y: raised.y }, down, lift, offset);
+      if (!top || -top.normal1.y < minGroundNormal) return;
+    }
+    return { x: dx, y: dy };
   }
 
   private computeMovement(vx: number, vy: number, dt: number, out: Rapier.Vector) {
