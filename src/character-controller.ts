@@ -22,6 +22,7 @@ const minGroundNormal = Math.cos(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
 // Steep slopes keep their tangent motion. Only near-vertical contacts stop horizontal flight.
 const maxWallNormalY = 0.1;
+const stopped = { x: 0, y: 0 };
 // Reserve one membership bit for fighters and exclude it from their contact mask.
 const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
 
@@ -131,6 +132,7 @@ export class CharacterController {
     const movement = this.walkDirection && this.supportNormal
       ? this.walkMovement(this.walkDirection, this.supportNormal, dt)
       : this.computeMovement(this.vx, this.vy, dt, this.movement);
+    if (movement === stopped) this.vx = this.vy = 0;
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
     if (!this.walkDirection || this.vy < 0) {
@@ -156,31 +158,54 @@ export class CharacterController {
   }
 
   private walkMovement(direction: -1 | 1, support: Rapier.Vector, dt: number) {
+    // Let the walk solver classify the faces before attempting a step. Native
+    // autostep can otherwise boost the capsule onto an unwalkable crater face.
+    this.controller.disableAutostep();
+    try {
+      return this.solveWalkMovement(direction, support, dt);
+    } finally {
+      this.controller.enableAutostep(config.stepHeight / scale, config.stepWidth / scale, false);
+    }
+  }
+
+  private solveWalkMovement(direction: -1 | 1, support: Rapier.Vector, dt: number) {
     const speed = direction * config.walkSpeed;
     const tangentX = -support.y * speed;
     const tangentY = support.x * speed;
-    // Bias into the ground along its normal so the bias has no downhill component.
-    const move = this.computeMovement(tangentX - support.x * config.walkGroundBias,
+    let move = this.computeMovement(tangentX - support.x * config.walkGroundBias,
       tangentY - support.y * config.walkGroundBias, dt, this.movement);
-    if (move.x * direction >= Math.abs(tangentX) * dt / scale * 0.9) return move;
 
+    let climbNormal: Rapier.Vector | undefined;
     for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
       const normal = this.controller.computedCollision(i, this.collision)?.normal1;
-      if (!normal || -normal.y < minGroundNormal || normal.x * direction >= support.x * direction) continue;
-      // Recompute from the steeper climb normal where two walkable faces meet.
-      const uphill = this.computeMovement(-normal.y * speed, normal.x * speed, dt, this.retryMovement);
-      if (uphill.x * direction > move.x * direction) {
-        const pos = this.body.translation();
-        const ground = this.probeGround({ x: pos.x + uphill.x, y: pos.y + uphill.y });
-        if (ground && -ground.y >= minGroundNormal) return uphill;
-      }
-      break;
+      if (!normal || normal.x * direction >= support.x * direction) continue;
+      const upDot = -normal.y;
+      // A steep inclined face is a slope limit, even if a higher walkable
+      // edge falls within the step height. Keep the last supported position.
+      if (upDot > maxWallNormalY && upDot < minGroundNormal) return stopped;
+      if (!climbNormal && upDot >= minGroundNormal) climbNormal = normal;
+    }
+
+    const position = this.body.translation();
+    const supported = (candidate: Rapier.Vector) => {
+      const ground = this.probeGround({ x: position.x + candidate.x, y: position.y + candidate.y });
+      return !!ground && -ground.y >= minGroundNormal;
+    };
+    // Upward movement must still end on walkable support. A downhill edge
+    // can be walked off normally and is handled by gravity on the next step.
+    if (move.y < 0 && !supported(move)) move = stopped;
+    if (move.x * direction >= Math.abs(tangentX) * dt / scale * 0.9) return move;
+
+    if (climbNormal) {
+      const uphill = this.computeMovement(-climbNormal.y * speed, climbNormal.x * speed, dt, this.retryMovement);
+      if (uphill.x * direction > move.x * direction && supported(uphill)) return uphill;
     }
 
     const retry = this.computeMovement(tangentX, tangentY, dt, this.retryMovement);
-    const best = retry.x * direction > move.x * direction ? retry : move;
+    const best = retry.x * direction > move.x * direction && (retry.y >= 0 || supported(retry)) ? retry : move;
     if (best.x * direction >= Math.abs(tangentX) * dt / scale * config.walkMinProgressRatio) return best;
-    return this.stepUp(direction * config.walkSpeed * dt / scale) ?? best;
+    const step = this.stepUp(direction * config.walkSpeed * dt / scale);
+    return step && supported(step) ? step : best;
   }
 
   private stepUp(dx: number) {
