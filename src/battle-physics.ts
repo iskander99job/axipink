@@ -230,7 +230,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   command(action: BattleAction) { return this.battle?.command(action) ?? true; }
 
   protected resizeRoster(count: number) {
-    this.weapon.detach();
+    this.weapon.activate(undefined);
     if (this.activeIndex >= count) this.activeIndex = 0;
     while (this.characters.length > count) this.characters.pop()!.dispose();
     while (this.characters.length < count) {
@@ -246,6 +246,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       this.characters.push(character);
       this.actorAdded(character);
     }
+    this.weapon.activate(this.character);
     if (this.character) this.bringActiveCharacterToFront();
   }
 
@@ -255,8 +256,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
-      this.weapon.detach();
       this.activeIndex = index;
+      this.weapon.activate(this.character);
       this.bringActiveCharacterToFront();
     }
   }

@@ -230,6 +230,12 @@ export class DuelRoom extends Room {
         if (command.type === 'release') weapon.release();
         break;
       }
+      case 'equip':
+        if (typeof command.weapon === 'string') weapon.equip(character, command.weapon);
+        break;
+      case 'fuse':
+        if (command.mode === 'rest' || command.mode === 'timed') weapon.setFuse(character, command.mode);
+        break;
       case 'charge':
         if (dispatch({ type: 'CHARGE' })) weapon.hold(character);
         break;
@@ -274,6 +280,7 @@ export class DuelRoom extends Room {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
+      loadouts: core.participants.fighters.map((_, slot) => weapon.loadout(this.physics.fighterAt(slot))),
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);
         return { ...actor.position, ...actor.animationFrame(1, timestep, actor === character),

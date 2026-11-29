@@ -3,7 +3,8 @@ import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
-import type { Point, WeaponConfig } from './weapon-config';
+import { ThrowableProjectile } from './throwable-projectile';
+import type { Point, ThrowableMode, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
@@ -18,6 +19,7 @@ interface Projectile {
   lastBounce: number;
   speedBeforeStep: number;
   nextTrail: number;
+  throwable?: ThrowableProjectile;
 }
 
 export interface ProjectilePose extends Point {
@@ -62,7 +64,7 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number, fuse: ThrowableMode = 'rest') {
     if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
@@ -104,6 +106,10 @@ export class ProjectileManager {
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
       .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
+    if (projectile.mode === 'throwable') {
+      body.setLinearDamping(projectile.throwable.linearDamping);
+      body.setAngularDamping(projectile.throwable.angularDamping);
+    }
     try {
       const collider = this.world.createCollider(this.api.ColliderDesc.ball(projectile.radius / scale)
         .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
@@ -113,7 +119,9 @@ export class ProjectileManager {
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
-      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
+      const entry: Projectile = { id, body, collider, owner, config, previous: { x, y }, angle,
+        age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0,
+        throwable: projectile.mode === 'throwable' ? new ThrowableProjectile(projectile.throwable, fuse) : undefined };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
@@ -128,7 +136,7 @@ export class ProjectileManager {
       const position = projectile.body.translation();
       projectile.previous.x = position.x;
       projectile.previous.y = position.y;
-      if (projectile.config.projectile.mode === 'timer') {
+      if (projectile.throwable) {
         const velocity = projectile.body.linvel();
         projectile.speedBeforeStep = Math.hypot(velocity.x, velocity.y) * scale;
       }
@@ -156,8 +164,10 @@ export class ProjectileManager {
       const x = position.x * scale, y = position.y * scale;
       const { mode, lifetime } = entry.config.projectile;
       const expired = entry.age >= lifetime;
-      const detonate = this.impacts.has(entry) || (mode === 'timer' && expired);
-      if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
+      const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
+      const detonate = this.impacts.has(entry) || (entry.throwable &&
+        (expired || entry.throwable.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider)));
+      if (detonate || expired || (mode === 'impact' && outside)) {
         this.remove(entry);
         if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
       } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||

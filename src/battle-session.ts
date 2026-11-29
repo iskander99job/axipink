@@ -7,7 +7,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { weapons } from './weapon-config';
+import { defaultWeapon, weaponRegistry } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -30,7 +30,7 @@ export class BattleSession extends DuelRules {
     const { players, fighters } = this.core.participants;
     if (difficulty) {
       this.botId = players[1].id;
-      const weapon = weapons.bazooka;
+      const bazooka = weaponRegistry.get(defaultWeapon)!;
       const session = this;
       this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
@@ -41,16 +41,16 @@ export class BattleSession extends DuelRules {
         get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
         get power() { return physics.weapon.power; },
-        weapon,
-        gravity: physics.gravity * weapon.projectile.gravityScale,
-        get wind() { return windAcceleration(session.wind); },
+        get weapon() { return physics.weapon.selected ?? bazooka; },
+        get gravity() { return physics.gravity * this.weapon.projectile.gravityScale; },
+        get wind() { return this.weapon.projectile.mode === 'impact' ? windAcceleration(session.wind) : 0; },
         width: physics.arenaWidth,
         height: physics.arenaHeight,
         destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
-        projectileHit: (from, to) => physics.projectileTerrainHit(from, to, weapon.projectile.radius),
+        projectileHit(from, to) { return physics.projectileTerrainHit(from, to, this.weapon.projectile.radius); },
         canWalk: (direction) => physics.canWalk(direction),
-        ray: (angle, facing) => {
-          const { muzzle, direction } = physics.character.renderer.weaponRay(weapon.held, angle, facing);
+        ray(angle, facing) {
+          const { muzzle, direction } = physics.character.weaponRay(this.weapon.held, angle, facing);
           const { x, y } = physics.character.position;
           return { muzzle: { x: x + muzzle.x, y: y + muzzle.y }, direction };
         },
@@ -65,6 +65,8 @@ export class BattleSession extends DuelRules {
           physics.weapon.aim.setDegrees(degrees);
           return true;
         },
+        equip: (id) => physics.weapon.equip(physics.character, id),
+        timedFuse: () => physics.weapon.setFuse(physics.character, 'timed'),
         charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
         fire: () => physics.weapon.release(),
         cancelCharge: () => physics.weapon.cancel(),

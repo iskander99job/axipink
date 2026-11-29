@@ -1,5 +1,11 @@
-import { minAimAngle, maxAimAngle } from './weapon-config';
+import { minAimAngle, maxAimAngle, weaponRegistry } from './weapon-config';
+import type { ThrowableMode } from './weapon-config';
+import type { WeaponLoadout } from './weapon-controller';
+
 export interface WeaponInputPort {
+  readonly loadout?: WeaponLoadout;
+  equip(id: string): void;
+  setFuse(mode: ThrowableMode): void;
   readonly canAim: boolean;
   readonly angle: number;
   readonly power: number;
@@ -17,6 +23,12 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
+  const selector = document.querySelector<HTMLSelectElement>('#weapon-select')!;
+  const fuse = document.querySelector<HTMLButtonElement>('#weapon-fuse')!;
+  const choices = [...weaponRegistry.entries()].map(([id, config]) => ({
+    id, config, option: new Option(config.label, id),
+  }));
+  selector.replaceChildren(...choices.map(({ option }) => option));
   const power = document.querySelector<HTMLProgressElement>('#weapon-power')!;
   const abort = new AbortController();
   const options = { signal: abort.signal };
@@ -25,6 +37,17 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   let physics: WeaponInputPort | undefined;
   let held: FireSource | undefined;
   let wasBlocked = true;
+
+  function toggleFuse() {
+    const loadout = physics?.loadout;
+    if (!loadout || !physics?.canAim || locked() || weaponRegistry.get(loadout.selected)?.projectile.mode !== 'throwable') return;
+    physics?.setFuse(loadout.fuse === 'timed' ? 'rest' : 'timed');
+  }
+
+  selector.addEventListener('change', () => {
+    if (!locked() && held === undefined) physics?.equip(selector.value);
+  }, options);
+  fuse.addEventListener('click', toggleFuse, options);
 
   function syncButtons() {
     up.classList.toggle('held', [...aimPointers.values(), ...aimKeys.values()].includes(1));
@@ -95,6 +118,12 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   window.addEventListener('keydown', (event) => {
     if (!physics || locked() || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target;
+    if (event.key === 'Shift' && !event.repeat && target !== selector &&
+        weaponRegistry.get(physics.loadout?.selected ?? '')?.projectile.mode === 'throwable') {
+      event.preventDefault();
+      toggleFuse();
+      return;
+    }
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, select, textarea'))) return;
     const activation = event.code === 'Space' || event.code === 'Enter';
     if (event.code === 'KeyF' || (target === fire && activation)) {
@@ -135,6 +164,19 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
         if (blocked) cancel();
         up.disabled = down.disabled = blocked;
       }
+      const loadout = physics?.loadout;
+      selector.disabled = blocked || !loadout || !physics?.canAim || held !== undefined;
+      if (loadout && selector.value !== loadout.selected) selector.value = loadout.selected;
+      for (const { id, config, option } of choices) {
+        const ammo = loadout ? loadout.ammo[id] : config.ammo;
+        const label = `${config.label} · ${ammo ?? '∞'}`;
+        if (option.text !== label) option.text = label;
+        option.disabled = ammo === 0;
+      }
+      fuse.hidden = weaponRegistry.get(loadout?.selected ?? '')?.projectile.mode !== 'throwable';
+      fuse.disabled = blocked || !physics?.canAim;
+      const timed = String(loadout?.fuse === 'timed');
+      if (fuse.getAttribute('aria-pressed') !== timed) fuse.setAttribute('aria-pressed', timed);
       const fireDisabled = blocked || !physics?.canAim;
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;

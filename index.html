@@ -166,6 +166,11 @@
               <button class="hud-button right" type="button" data-action="right" aria-label="Вправо" disabled>→</button>
             </div>
             <div class="hud-actions" id="weapon-controls" role="group" aria-label="Выстрел и прыжки">
+              <div class="weapon-loadout">
+                <select id="weapon-select" aria-label="Оружие" disabled></select>
+                <button id="weapon-fuse" type="button" aria-label="Режим гранаты: взрыв через одну секунду"
+                  aria-pressed="false" title="Shift" hidden>1 с</button>
+              </div>
               <button class="hud-button shoot" id="weapon-fire" type="button" aria-label="Выстрел" disabled><span class="target-icon" aria-hidden="true"></span></button>
               <progress id="weapon-power" aria-label="Сила выстрела" max="1" value="0"></progress>
               <button class="hud-button jump-forward" type="button" data-action="jump" aria-label="Прыжок вперёд" disabled><span class="jump-icon" aria-hidden="true"></span></button>

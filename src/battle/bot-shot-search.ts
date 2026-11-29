@@ -141,3 +141,53 @@ export class BotShotSearch {
     return false;
   }
 }
+
+// The timed throw is planned along an unobstructed arc. Bounced shots remain
+// possible for players, but a bot doesn't rely on a predicted terrain bounce.
+export function timedThrowImpact(world: ShotWorld, shot: Shot, facing: Facing, position: Point, segments: number) {
+  const { weapon } = world;
+  const { projectile } = weapon;
+  if (projectile.mode !== 'throwable') return;
+  const { muzzle, direction } = world.ray(shot.angle * radians, facing);
+  if (world.projectileHit(position, muzzle)) return;
+  const speed = weapon.minSpeed + (weapon.maxSpeed - weapon.minSpeed) * shot.power;
+  const { fuseSeconds, linearDamping } = projectile.throwable;
+  const traveled = (time: number) => linearDamping ? -Math.expm1(-linearDamping * time) / linearDamping : time;
+  let from = muzzle;
+  for (let i = 1; i <= segments; i++) {
+    const time = fuseSeconds * i / segments;
+    const distance = traveled(time);
+    const drop = linearDamping ? world.gravity * (time - distance) / linearDamping : world.gravity * time * time / 2;
+    const to = { x: muzzle.x + speed * direction.x * distance, y: muzzle.y + speed * direction.y * distance + drop };
+    if (world.projectileHit(from, to)) return;
+    from = to;
+  }
+  return from;
+}
+
+export function* planTimedThrow(world: ShotWorld, position: Point, target: Point, facing: Facing,
+  angles: readonly number[], segments: number, margin: number): Generator<void, Shot | undefined, void> {
+  const { weapon } = world;
+  const { projectile } = weapon;
+  if (projectile.mode !== 'throwable') return;
+  const { fuseSeconds, linearDamping } = projectile.throwable;
+  const travel = linearDamping ? -Math.expm1(-linearDamping * fuseSeconds) / linearDamping : fuseSeconds;
+  let best: Shot | undefined;
+  let error = weapon.explosion.damageRadius * 0.65;
+  for (const angle of angles) {
+    yield;
+    const { muzzle, direction } = world.ray(angle * radians, facing);
+    if (Math.abs(direction.x) < 0.05) continue;
+    const speed = (target.x - muzzle.x) / (direction.x * travel);
+    if (speed < weapon.minSpeed || speed > weapon.maxSpeed) continue;
+    const shot = { angle, power: (speed - weapon.minSpeed) / (weapon.maxSpeed - weapon.minSpeed) };
+    const impact = timedThrowImpact(world, shot, facing, position, segments);
+    if (!impact || distance(position, impact) < weapon.explosion.forceRadius + margin) continue;
+    const miss = distance(target, impact);
+    if (miss < error) {
+      best = shot;
+      error = miss;
+    }
+  }
+  return best;
+}

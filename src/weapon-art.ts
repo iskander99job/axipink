@@ -1,10 +1,10 @@
 import { decodeVectorLayer } from './map-mesh';
-import { weapons } from './weapon-config';
+import { defaultWeapon, weaponRegistry } from './weapon-config';
 
 const urls = import.meta.glob<string>('./generated/weapon-*.bin', { eager: true, query: '?url', import: 'default' });
 
 export async function loadWeaponArt() {
-  const names = new Set(Object.values(weapons).flatMap((weapon) => [weapon.held.art, weapon.projectile.art]));
+  const names = new Set([...weaponRegistry.entries()].flatMap(([, weapon]) => [weapon.held.art, weapon.projectile.art]));
   const assets = new Map(await Promise.all([...names].map(async (name) => {
     const url = urls[`./generated/weapon-${name}.bin`];
     if (!url) throw Error(`Отсутствует векторный ресурс ${name}`);
@@ -12,7 +12,7 @@ export async function loadWeaponArt() {
     if (!response.ok) throw Error(`Ресурс ${name} недоступен: HTTP ${response.status}`);
     return [name, await response.arrayBuffer()] as const;
   })));
-  const meshes = new Map([...assets].map(([name, buffer]) => [name, decodeVectorLayer(buffer, 0, name === weapons.bazooka.held.art)] as const));
+  const meshes = new Map([...assets].map(([name, buffer]) => [name, decodeVectorLayer(buffer, 0, name === weaponRegistry.get(defaultWeapon)?.held.art)] as const));
   return {
     instantiate(name: string) {
       const mesh = meshes.get(name)!;

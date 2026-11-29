@@ -1,10 +1,10 @@
 import type { CharacterCommand } from '../character-controller';
-import { maxAimAngle, minAimAngle } from '../weapon-config';
+import { defaultWeapon, maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
-import { BotShotSearch } from './bot-shot-search';
+import { BotShotSearch, planTimedThrow, timedThrowImpact } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
 
@@ -22,6 +22,8 @@ interface BotControls extends ShotWorld, CoverWorld {
   canWalk(direction: Facing): boolean;
   face(direction: Facing): boolean;
   aim(degrees: number): boolean;
+  equip(id: string): boolean;
+  timedFuse(): boolean;
   charge(): boolean;
   fire(): void;
   cancelCharge(): void;
@@ -52,6 +54,8 @@ export class BotController {
   private moved = false;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
+  private grenadeTried = false;
+  private grenadeSearch?: ReturnType<typeof planTimedThrow>;
 
   constructor(private readonly config: BotConfig, private readonly controls: BotControls,
     private readonly random = Math.random) {
@@ -68,11 +72,16 @@ export class BotController {
     this.moved = false;
     this.cover = undefined;
     this.coverAttempts = 0;
+    this.grenadeTried = false;
+    this.grenadeSearch = undefined;
   }
 
   private retry() {
+    const tried = this.grenadeTried;
     this.controls.cancelCharge();
+    this.controls.equip(defaultWeapon);
     this.reset();
+    this.grenadeTried = tried;
   }
 
   step(seconds: number): CharacterCommand {
@@ -85,6 +94,30 @@ export class BotController {
     if (this.elapsed < this.delay) return idle;
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;
+
+    const facing = controls.target.x < controls.position.x ? -1 : 1;
+    if (this.phase === 'wait' && !this.grenadeTried) {
+      if (!controls.grounded && (this.config.search || controls.weapon.projectile.mode === 'throwable')) return idle;
+      this.grenadeTried = true;
+      const range = Math.abs(controls.target.x - controls.position.x);
+      if (controls.grounded && range > 90 && range < 350 && controls.equip('grenade')) {
+        this.grenadeSearch = planTimedThrow(controls, { ...controls.position }, { ...controls.target }, facing,
+          this.config.shotAngles, this.config.trajectorySegments, this.config.search?.blastMargin ?? 8);
+      } else {
+        controls.equip(defaultWeapon);
+      }
+    }
+    if (this.grenadeSearch) {
+      const result = this.grenadeSearch.next();
+      if (!result.done) return idle;
+      this.grenadeSearch = undefined;
+      if (result.value && controls.timedFuse()) {
+        this.shot = result.value;
+        this.phase = 'plan';
+      } else {
+        controls.equip(defaultWeapon);
+      }
+    }
 
     if (this.config.search && this.phase === 'wait') {
       if (!controls.grounded) return idle;
@@ -102,7 +135,6 @@ export class BotController {
       this.phase = 'plan';
     }
 
-    const facing = controls.target.x < controls.position.x ? -1 : 1;
     if (this.phase === 'wait') {
       const far = Math.abs(controls.target.x - controls.position.x) > this.config.approachDistance;
       const forward = controls.canWalk(facing);
@@ -147,7 +179,8 @@ export class BotController {
         else this.retry();
       }
     } else if (controls.power >= shot.power) {
-      if (this.config.search && !this.safeToFire(shot, controls.power)) {
+      if ((this.config.search || controls.weapon.projectile.mode === 'throwable') &&
+          !this.safeToFire(shot, controls.power)) {
         this.retry();
       } else {
         controls.fire();
@@ -267,6 +300,13 @@ export class BotController {
 
   private safeToFire(shot: Shot, power: number) {
     const controls = this.controls;
+    if (controls.weapon.projectile.mode === 'throwable') {
+      const impact = timedThrowImpact(controls, { angle: shot.angle, power }, controls.facing, controls.position,
+        this.config.trajectorySegments);
+      const { position, target, weapon } = controls;
+      return !!impact && Math.hypot(impact.x - position.x, impact.y - position.y) >= weapon.explosion.forceRadius &&
+        Math.hypot(impact.x - target.x, impact.y - target.y) < weapon.explosion.damageRadius;
+    }
     const search = new BotShotSearch(controls, this.config.search!, this.config.trajectorySegments,
       controls.position, controls.target, controls.position, controls.facing);
     return search.isSafe({ angle: shot.angle, power });

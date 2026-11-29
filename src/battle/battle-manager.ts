@@ -1,3 +1,4 @@
+import type { ThrowableMode } from '../weapon-config';
 import type { BattleConfig } from './battle-config';
 import { PlayerManager } from './player-manager';
 import { TurnManager } from './turn-manager';
@@ -8,10 +9,11 @@ import type { DamagePoint, DamageProfile } from './damage-system';
 export type BattleAction =
   { type: 'MOVE'; direction: -1 | 0 | 1; jump?: 'jump' | 'backflip' } |
   { type: 'EQUIP'; weapon: string } |
+  { type: 'FUSE'; mode: ThrowableMode } |
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |
-  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number };
+  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
 export type BattleEvent = { id: string; damage: number; dead: boolean };
@@ -45,7 +47,7 @@ export class BattleManager {
     if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
     if (command.type === 'MOVE') return this.canMove;
     if (!this.canControl) return false;
-    if (command.type === 'ATTACK') this.turn.attack();
+    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle);
     return true;
   }
 

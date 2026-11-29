@@ -11,8 +11,8 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
-import { weapons } from '../weapon-config';
-import type { WeaponConfig } from '../weapon-config';
+import { defaultWeapon, weaponRegistry } from '../weapon-config';
+import type { ThrowableMode, WeaponConfig } from '../weapon-config';
 import { neutralBody, weaponRay } from '../weapon-pose';
 import type { LanClient } from './lan-client';
 import { snapshotIntervalMs } from './protocol';
@@ -116,6 +116,11 @@ export class RemoteBattle implements WeaponInputPort {
     this.aimChanged = true;
   }
 
+  get loadout() { return this.network.latest?.loadouts[this.network.info.slot]; }
+
+  equip(weapon: string) { if (this.canControl) this.network.send({ type: 'equip', weapon }); }
+  setFuse(mode: ThrowableMode) { if (this.canControl) this.network.send({ type: 'fuse', mode }); }
+
   startCharge() { return this.canAim && this.network.send({ type: 'charge' }); }
   release() {
     if (this.canAim) this.network.send({ type: 'release', angle: this.angle });
@@ -161,10 +166,14 @@ export class RemoteBattle implements WeaponInputPort {
     const actor = this.fighters[shown.activeSlot];
     for (const cue of this.network.drainCues()) {
       if (cue.type === 'rocket-trail') continue;
-      if (cue.type === 'rocket-shot') this.fighters[latest.activeSlot]?.renderer.playRecoil(weapons.bazooka.held);
+      if (cue.type === 'rocket-shot') {
+        const bazooka = weaponRegistry.get(defaultWeapon);
+        if (bazooka) this.fighters[latest.activeSlot]?.renderer.playRecoil(bazooka.held);
+      }
       this.emit(cue);
     }
-    const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished ? weapons.bazooka : undefined;
+    const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished
+      ? weaponRegistry.get(shown.loadouts[shown.activeSlot]?.selected ?? defaultWeapon) : undefined;
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);
     this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));

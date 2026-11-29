@@ -1,3 +1,5 @@
+import type { ThrowableMode } from '../weapon-config';
+import type { WeaponLoadout } from '../weapon-controller';
 import type { BattleResult } from '../battle/battle-manager';
 import type { Player, Fighter } from '../battle/player-manager';
 import type { TurnPhase } from '../battle/turn-manager';
@@ -56,6 +58,7 @@ export interface BattleSnapshot {
   canAim: boolean;
   angle: number;
   power: number;
+  loadouts: WeaponLoadout[];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];
   terrainRevision: TerrainRevision;
@@ -66,6 +69,8 @@ export interface BattleSnapshot {
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
   { type: 'aim' | 'release'; angle: number } |
+  { type: 'equip'; weapon: string } |
+  { type: 'fuse'; mode: ThrowableMode } |
   { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };
