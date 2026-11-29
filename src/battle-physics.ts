@@ -146,11 +146,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const ray = new this.api.Ray({ x: from.x / unitsPerMeter, y: from.y / unitsPerMeter },
       { x: (to.x - from.x) / unitsPerMeter, y: (to.y - from.y) / unitsPerMeter });
     const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS | this.api.QueryFilterFlags.EXCLUDE_DYNAMIC;
-    const hit = this.world.castRay(ray, 1, true, flags, undefined, undefined, undefined,
+    const hit = this.world.castRayAndGetNormal(ray, 1, true, flags, undefined, undefined, undefined,
       (collider) => collider.handle !== shooter.colliderHandle && !this.weapon.projectiles.ignores(collider));
     if (!hit) return;
     const { x, y } = ray.pointAt(hit.timeOfImpact);
-    return { collider: hit.collider, position: { x: x * unitsPerMeter, y: y * unitsPerMeter } };
+    return { collider: hit.collider, normal: hit.normal, position: { x: x * unitsPerMeter, y: y * unitsPerMeter } };
   }
 
   private traceHitscanVolley(shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) {
@@ -164,11 +164,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const rounds = Array.from({ length: config.rounds }, (_, index) => {
       const offset = config.rounds === 1 ? 0 : spread * (index / (config.rounds - 1) - 0.5);
       const ray = { x: Math.cos(angle + offset), y: Math.sin(angle + offset) };
-      if (insideTerrain) return { end: from, terrain: true, direction: ray, target: undefined };
+      if (insideTerrain) return { end: from, terrain: true, normal: undefined, direction: ray, target: undefined };
       const end = { x: from.x + ray.x * config.range, y: from.y + ray.y * config.range };
       const hit = this.hitscanRay(shooter, from, end);
       const terrain = !!hit && !hit.collider.parent();
-      return { end: hit?.position ?? end, terrain, direction: ray,
+      return { end: hit?.position ?? end, terrain, direction: ray, normal: hit?.normal,
         target: terrain ? undefined : hit?.collider.handle };
     });
     return { from, angle, rounds };
@@ -188,7 +188,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.emit({ type: 'hitscan-volley', weapon, from, angle, ends: rounds.map(({ end }) => end),
       slot: this.characters.findIndex((actor) => actor === shooter) });
 
-    const cuts = rounds.filter(({ terrain }) => terrain).map(({ end }) => ({ ...end, radius: config.cutRadius }));
+    const cuts = rounds.filter(({ terrain }) => terrain).map(({ end, normal, direction: ray }) => {
+      let depth = 0;
+      if (normal && config.cutDepth) {
+        const incidence = Math.min(1, Math.abs(ray.x * normal.x + ray.y * normal.y));
+        depth = config.cutDepth * incidence * (0.35 + Math.random() * 0.65);
+      }
+      return { x: end.x + ray.x * depth, y: end.y + ray.y * depth, radius: config.cutRadius };
+    });
     if (cuts.length) this.terrain.cutCircles(cuts);
 
     for (const [slot, actor] of this.characters.entries()) {
