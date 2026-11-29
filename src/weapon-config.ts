@@ -53,7 +53,7 @@ export interface ProjectilePayload {
 export interface WeaponConfig extends ProjectilePayload {
   ammo: number | null;
   label: string;
-  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean };
+  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number };
   projectile: ImpactProjectile | ThrownProjectile;
 }
 
@@ -86,7 +86,7 @@ const baseWeapons = {
   },
   grenade: {
     label: 'Граната', ammo: null,
-    held: { art: 'grenade', fixedLaunchPose: true, scale: 4.2, pivot: { x: 9, y: 13 }, mount: { x: 252, y: 343 },
+    held: { art: 'grenade', fixedLaunchPose: true, scale: 4.2, visualScale: 1.75, pivot: { x: 9, y: 13 }, mount: { x: 252, y: 343 },
       nearGrip: { x: 9, y: 14 }, muzzle: { x: 17, y: 11 } },
     projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: ballisticGravityScale,
       restitution: 0.64, mode: 'throwable', lifetime: 6, orientToVelocity: false,

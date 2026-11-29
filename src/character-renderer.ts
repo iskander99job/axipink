@@ -98,8 +98,11 @@ export class CharacterRenderer {
     }
     if (!held || !instantiate) return;
     const node = instantiate(held.art).node;
-    node.pivot.set(held.pivot.x, held.pivot.y);
-    node.scale.set(held.scale * nativeDirection * (held.nativeDirection ?? 1), held.scale);
+    // Scale held artwork around the hand. The launch ray still uses the original rig.
+    const pivot = held.visualScale === undefined ? held.pivot : held.nearGrip;
+    const scale = held.scale * (held.visualScale ?? 1);
+    node.pivot.set(pivot.x, pivot.y);
+    node.scale.set(scale * nativeDirection * (held.nativeDirection ?? 1), scale);
     node.alpha = held.farGrip ? 0 : 1;
     this.mirror.addChild(node);
     this.equipped = { node, held, aim, wanted: true, progress: held.farGrip ? 0 : 1 };
@@ -142,14 +145,16 @@ export class CharacterRenderer {
 
     const { node, held, aim, progress } = weapon;
     const frame = weaponFrame(held, pose.body, aim, progress, this.recoil);
-    node.position.set(frame.x, frame.y);
+    const nearGrip = weaponPoint(held, frame, held.nearGrip);
+    const anchor = held.visualScale === undefined ? frame : nearGrip;
+    node.position.set(anchor.x, anchor.y);
     node.rotation = frame.angle;
     node.alpha = ease((progress - grasp) / 0.12);
     this.setWeaponLayers(held.farGrip !== undefined && progress >= layerSwitch);
     this.layers.get('arm_far')!.alpha = held.farGrip && progress < grasp
       ? ease(Math.abs(progress - layerSwitch) / layerSwitch) : 1;
     const weight = ease(progress / grasp);
-    this.grip('arm_near', weaponPoint(held, frame, held.nearGrip), body, pose.arm_near,
+    this.grip('arm_near', nearGrip, body, pose.arm_near,
       held.farGrip ? frame.angle : undefined, weight);
     if (held.farGrip) {
       this.grip('arm_far', weaponPoint(held, frame, held.farGrip), body, pose.arm_far, frame.angle, weight);
