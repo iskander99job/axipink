@@ -56,6 +56,8 @@ export interface BattleSnapshot {
   result?: BattleResult;
   canMove: boolean;
   canAim: boolean;
+  attackWeapon?: string;
+  shotgunShotsRemaining?: number;
   angle: number;
   power: number;
   charging: boolean;
@@ -69,7 +71,7 @@ export interface BattleSnapshot {
 
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
-  { type: 'aim' | 'release'; angle: number } |
+  { type: 'aim' | 'release' | 'fire'; angle: number } |
   { type: 'equip'; weapon: string } |
   { type: 'charge' | 'cancel' | 'surrender' };
 

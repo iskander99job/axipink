@@ -17,7 +17,7 @@ import { unitsPerMeter } from './physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
-import type { Point, WeaponConfig } from './weapon-config';
+import type { HitscanConfig, Point, WeaponConfig } from './weapon-config';
 import { WeaponController } from './weapon-controller';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
 export const timestep = 1 / 60;
@@ -78,7 +78,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       }, emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit,
       (owner, position) => this.teleport(owner, position));
-    this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action), recoil);
+    this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action),
+      (shooter, muzzle, direction, config) => this.fireHitscan(shooter, muzzle, direction, config), recoil);
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
@@ -140,6 +141,44 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   get arenaWidth() { return this.width; }
   get arenaHeight() { return this.height; }
   get gravity() { return this.world.gravity.y * unitsPerMeter; }
+
+  private hitscanRay(shooter: CharacterController, from: Point, to: Point) {
+    const ray = new this.api.Ray({ x: from.x / unitsPerMeter, y: from.y / unitsPerMeter },
+      { x: (to.x - from.x) / unitsPerMeter, y: (to.y - from.y) / unitsPerMeter });
+    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS | this.api.QueryFilterFlags.EXCLUDE_DYNAMIC;
+    const hit = this.world.castRay(ray, 1, true, flags, undefined, undefined, undefined,
+      (collider) => collider.handle !== shooter.colliderHandle && !this.weapon.projectiles.ignores(collider));
+    if (!hit) return;
+    const { x, y } = ray.pointAt(hit.timeOfImpact);
+    return { collider: hit.collider, position: { x: x * unitsPerMeter, y: y * unitsPerMeter } };
+  }
+
+  private traceHitscan(shooter: CharacterController, muzzle: Point, direction: Point, range: number) {
+    const end = { x: muzzle.x + direction.x * range, y: muzzle.y + direction.y * range };
+    // A barrel that extends into or through a wall still hits the near face.
+    const obstruction = this.terrainHit(shooter.position, muzzle);
+    if (obstruction) return { from: shooter.position, to: obstruction, impact: true };
+    const hit = this.hitscanRay(shooter, muzzle, end);
+    return { from: muzzle, to: hit?.position ?? end, impact: !!hit, target: hit?.collider.handle };
+  }
+
+  hitscanTarget(shooter: CharacterController, held: WeaponConfig['held'], config: HitscanConfig, angle: number, facing: number) {
+    const { muzzle, direction } = shooter.weaponRay(held, angle, facing);
+    const origin = { x: shooter.position.x + muzzle.x, y: shooter.position.y + muzzle.y };
+    return this.traceHitscan(shooter, origin, direction, config.range).target;
+  }
+
+  private fireHitscan(shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) {
+    const { from, to, impact, target } = this.traceHitscan(shooter, muzzle, direction, config.range);
+    this.emit({ type: 'shotgun-shot', from, to, angle: Math.atan2(direction.y, direction.x),
+      slot: this.characters.findIndex((actor) => actor === shooter) });
+    if (!impact) return;
+    this.terrain.cut(to.x, to.y, config.cutRadius);
+    const slot = this.characters.findIndex(({ colliderHandle }) => colliderHandle === target);
+    if (slot < 0) return;
+    this.characters[slot].applyBlast(direction.x * config.impulseSpeed, Math.min(-48, direction.y * config.impulseSpeed));
+    this.battle?.directHit(slot, config.damage);
+  }
 
   terrainHit(from: Point, to: Point): Point | undefined {
     const dx = to.x - from.x;

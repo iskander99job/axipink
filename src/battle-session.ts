@@ -7,7 +7,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { defaultWeapon, weaponRegistry } from './weapon-config';
+import { defaultWeapon, shotgunId, weaponRegistry } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -31,6 +31,8 @@ export class BattleSession extends DuelRules {
     if (difficulty) {
       this.botId = players[1].id;
       const bazooka = weaponRegistry.get(defaultWeapon)!;
+      if (!bazooka.projectile) throw Error('Базука должна использовать снаряд');
+      const shotgun = weaponRegistry.get(shotgunId)!;
       const session = this;
       this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
@@ -41,9 +43,18 @@ export class BattleSession extends DuelRules {
         get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
         get power() { return physics.weapon.power; },
+        get shotgunCommitted() { return session.core.turn.attackWeapon === shotgunId; },
+        shotgunHits(angle, facing) {
+          return physics.hitscanTarget(physics.character, shotgun.held, shotgun.hitscan!, angle, facing) ===
+            physics.fighterAt(0).colliderHandle;
+        },
+        fireShotgun: () => physics.weapon.fire(physics.character),
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
         teleportLanding: (impact) => physics.teleportLanding(impact),
-        get weapon() { return physics.weapon.selected ?? bazooka; },
+        get weapon() {
+          const selected = physics.weapon.selected;
+          return selected?.projectile ? selected : bazooka;
+        },
         get gravity() { return physics.gravity * this.weapon.projectile.gravityScale; },
         get wind() { return this.weapon.projectile.mode === 'impact' ? windAcceleration(session.wind) : 0; },
         width: physics.arenaWidth,

@@ -53,11 +53,24 @@ export type ProjectilePayload = ProjectileOutcome & {
   projectile: ImpactProjectile | ThrownProjectile | FragmentProjectile;
 };
 
-export type WeaponConfig = ProjectileOutcome & {
+export interface HitscanConfig {
+  shotsPerTurn: number;
+  range: number;
+  damage: number;
+  cutRadius: number;
+  impulseSpeed: number;
+}
+
+export type ProjectileWeaponConfig = ProjectileOutcome & {
+  projectile: ImpactProjectile | ThrownProjectile;
+  hitscan?: never;
+};
+
+export type WeaponConfig = (ProjectileWeaponConfig |
+  { hitscan: HitscanConfig; projectile?: never; explosion?: never; fragments?: never; teleport?: never }) & {
   ammo: number | null;
   label: string;
   held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number };
-  projectile: ImpactProjectile | ThrownProjectile;
 };
 
 export class WeaponRegistry {
@@ -72,6 +85,7 @@ export class WeaponRegistry {
   entries() { return this.entriesById.entries(); }
 }
 
+export const shotgunId = 'shotgun';
 export const defaultWeapon = 'bazooka';
 export const weaponRegistry = new WeaponRegistry();
 
@@ -131,8 +145,15 @@ const portableTeleport: WeaponConfig = {
   projectile: { ...baseWeapons.grenade.projectile, art: 'portable-teleport' },
 };
 
+const shotgun = {
+  label: 'Дробовик', ammo: null,
+  held: { art: shotgunId, scale: 6, pivot: { x: 21, y: 9 }, mount: bazooka.offset,
+    nearGrip: { x: 22, y: 10 }, farGrip: { x: 36, y: 8 }, muzzle: { x: 52, y: 6 } },
+  hitscan: { shotsPerTurn: 2, range: 320, damage: 25, cutRadius: 11, impulseSpeed: 145 },
+} satisfies WeaponConfig;
+
 for (const [id, config] of Object.entries({
-  ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
+  ...baseWeapons, [shotgunId]: shotgun, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
 })) {
   weaponRegistry.register(id, config);
 }

@@ -1,6 +1,6 @@
 import { powerForSpeed, weaponCharge } from '../weapon-charge';
 import type { CharacterCommand } from '../character-controller';
-import { defaultWeapon, maxAimAngle, minAimAngle } from '../weapon-config';
+import { defaultWeapon, maxAimAngle, minAimAngle, shotgunId, weaponRegistry } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
@@ -20,6 +20,9 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly ready: boolean;
   readonly aimDegrees: number;
   readonly power: number;
+  readonly shotgunCommitted: boolean;
+  shotgunHits(angle: number, facing: Facing): boolean;
+  fireShotgun(): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
   canWalk(direction: Facing): boolean;
@@ -42,6 +45,8 @@ interface RetreatPlan {
 
 const idle: CharacterCommand = { direction: 0 };
 const radians = Math.PI / 180;
+const shotgunRange = weaponRegistry.get(shotgunId)!.hitscan!.range;
+const shotgunAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export class BotController {
@@ -57,6 +62,8 @@ export class BotController {
   private cover?: RetreatPlan;
   private coverAttempts = 0;
   private grenadeTried = false;
+  private shotgunRetryAt = 0;
+  private shotgunApproaching = false;
   private teleportTried = false;
   private teleportSearch?: Generator<void, Shot | undefined, void>;
   private grenadeSearch?: ReturnType<typeof planRestingThrow>;
@@ -77,6 +84,8 @@ export class BotController {
     this.cover = undefined;
     this.coverAttempts = 0;
     this.grenadeTried = this.teleportTried = false;
+    this.shotgunRetryAt = 0;
+    this.shotgunApproaching = false;
     this.teleportSearch = undefined;
     this.grenadeSearch = undefined;
   }
@@ -94,6 +103,15 @@ export class BotController {
     const controls = this.controls;
     if (controls.teleportInFlight) return idle;
     this.elapsed += seconds;
+    const facing = controls.target.x < controls.position.x ? -1 : 1;
+    if (controls.shotgunCommitted) {
+      if (!controls.ready) return idle;
+      if (this.elapsed >= this.shotgunRetryAt) {
+        this.shotgunRetryAt = this.elapsed + 0.12;
+        this.shotgunApproaching = !this.tryShotgun(facing);
+      }
+      return this.shotgunApproaching && controls.canWalk(facing) ? { direction: facing } : idle;
+    }
     if (this.elapsed >= this.config.actionLimit || this.phase === 'fired') {
       this.retry();
       return idle;
@@ -102,7 +120,11 @@ export class BotController {
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;
 
-    const facing = controls.target.x < controls.position.x ? -1 : 1;
+    if (this.phase === 'wait' && !this.teleportSearch && !this.grenadeSearch &&
+        this.tryShotgun(facing)) {
+      this.shotgunRetryAt = this.elapsed + 0.32;
+      return idle;
+    }
     if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
       this.teleportTried = true;
       if (!controls.canWalk(1) && !controls.canWalk(-1) && controls.equip('portable-teleport')) {
@@ -212,6 +234,20 @@ export class BotController {
       }
     }
     return idle;
+  }
+
+  private tryShotgun(facing: Facing) {
+    const controls = this.controls;
+    const dx = Math.abs(controls.target.x - controls.position.x);
+    const dy = controls.position.y - controls.target.y;
+    if (Math.hypot(dx, dy) > shotgunRange) return false;
+    const center = Math.atan2(dy, dx) / radians;
+    for (const offset of shotgunAimOffsets) {
+      const angle = clamp(center + offset, minAimAngle, maxAimAngle);
+      if (!controls.shotgunHits(angle * radians, facing)) continue;
+      return controls.equip(shotgunId) && controls.face(facing) && controls.aim(angle) && controls.fireShotgun();
+    }
+    return false;
   }
 
   retreat(remaining: number): CharacterCommand {

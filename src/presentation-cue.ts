@@ -1,6 +1,7 @@
 type Point = { x: number; y: number };
 
 export type PresentationCue =
+  | { type: 'shotgun-shot'; from: Point; to: Point; angle: number; slot: number }
   | { type: 'teleport'; from: Point; to: Point }
   | ({ type: 'explosion'; radius: number; terrainHit: boolean } & Point)
   | ({ type: 'rocket-shot'; angle: number } & Point)

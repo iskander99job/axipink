@@ -1,14 +1,14 @@
 import { launchSpeed, powerForSpeed, weaponCharge } from '../weapon-charge';
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { characterConfig } from '../character-config';
-import type { Point, WeaponConfig } from '../weapon-config';
+import type { Point, ProjectileWeaponConfig, WeaponConfig } from '../weapon-config';
 import type { BotSearchConfig } from './bot-config';
 
 type Facing = -1 | 1;
 export interface Shot { angle: number; power: number }
 
 export interface ShotWorld {
-  readonly weapon: WeaponConfig;
+  readonly weapon: ProjectileWeaponConfig & Pick<WeaponConfig, 'held'>;
   readonly wind: number;
   readonly gravity: number;
   readonly width: number;

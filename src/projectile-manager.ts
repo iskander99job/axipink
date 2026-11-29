@@ -5,7 +5,7 @@ import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { fighterGroup, unitsPerMeter as scale } from './physics-units';
 import { ThrowableProjectile } from './throwable-projectile';
-import type { FragmentBurstConfig, Point, ProjectilePayload, WeaponConfig } from './weapon-config';
+import type { FragmentBurstConfig, Point, ProjectilePayload, ProjectileWeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
@@ -73,7 +73,7 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
+  launch(config: ProjectileWeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
     let reserved = 0;
     for (const entry of this.projectiles.values()) {
       reserved += Math.max(0, (entry.config.fragments?.count ?? 0) - 1);

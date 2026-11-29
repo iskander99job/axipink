@@ -8,6 +8,7 @@ export interface BattlePort {
   readonly finished: boolean;
   command(action: BattleAction): boolean;
   fall(slot: number): void;
+  directHit(slot: number, amount: number): void;
   explosion(id: string, position: DamagePoint, profile: DamageProfile, directSlot?: number): void;
   botInput?(seconds: number): CharacterCommand | undefined;
   step(seconds: number, projectiles: number, moving: boolean): void;

@@ -5,7 +5,7 @@ import { AimController } from './aim-controller';
 import type { ExplosionSystem } from './explosion-system';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponRegistry } from './weapon-config';
-import type { WeaponConfig } from './weapon-config';
+import type { HitscanConfig, Point, WeaponConfig } from './weapon-config';
 
 export interface WeaponLoadout {
   selected: string;
@@ -17,7 +17,7 @@ export class WeaponController {
   private readonly loadouts = new WeakMap<CharacterController, WeaponLoadout>();
   private active?: CharacterController;
   private charging?: CharacterController;
-  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
+  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; aim?: number; facing?: -1 | 1 };
   power = 0;
 
   get isCharging() { return this.charging !== undefined; }
@@ -25,6 +25,7 @@ export class WeaponController {
   constructor(readonly projectiles: ProjectileManager,
     private readonly explosions: ExplosionSystem,
     private readonly authorize: (action: BattleAction) => boolean,
+    private readonly hitscan: (shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) => void,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {}
 
   loadout(actor: CharacterController) {
@@ -53,12 +54,20 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (shooter !== this.active || !this.selected || !shooter.canAim || this.charging || this.pending ||
+    if (shooter !== this.active || !this.selected?.projectile || !shooter.canAim || this.charging || this.pending ||
       this.projectiles.teleportInFlight) return false;
     const loadout = this.loadout(shooter);
     if (loadout.ammo[loadout.selected] === 0) return false;
     this.charging = shooter;
     this.power = 0;
+    return true;
+  }
+
+  fire(shooter: CharacterController) {
+    const config = this.selected;
+    if (shooter !== this.active || !config?.hitscan || !shooter.canAim || this.charging || this.pending ||
+        this.projectiles.teleportInFlight) return false;
+    this.pending = { shooter, config, power: 0, aim: this.aim.angle, facing: shooter.facing };
     return true;
   }
 
@@ -81,21 +90,25 @@ export class WeaponController {
     if (!shot) return;
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim) return;
-    const facing = active.facing;
+    const facing = shot.facing ?? active.facing;
+    const aim = shot.aim ?? this.aim.angle;
     const loadout = this.loadout(active);
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
     if (ammo === 0 || this.projectiles.teleportInFlight) return;
     const authorized = shot.config.teleport
       ? this.authorize({ type: 'USE_UTILITY' })
-      : this.authorize({ type: 'ATTACK', weapon: key, angle: this.aim.angle, direction: facing,
-        power: shot.power, boundedSettle: shot.config.projectile.mode === 'throwable' && !shot.config.fragments });
+      : this.authorize({ type: 'ATTACK', weapon: key, angle: aim, direction: facing,
+        power: shot.power, boundedSettle: !!shot.config.hitscan || (shot.config.projectile.mode === 'throwable' && !shot.config.fragments) });
     if (!authorized) return;
     const { held } = shot.config;
-    const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
+    const { muzzle, direction } = active.weaponRay(held, aim, facing);
     const pos = active.position;
-    if (this.projectiles.launch(shot.config, active.colliderHandle, pos,
-      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind)) {
+    const origin = { x: pos.x + muzzle.x, y: pos.y + muzzle.y };
+    if (shot.config.hitscan) {
+      this.hitscan(active, origin, direction, shot.config.hitscan);
+      this.recoil?.(active, held);
+    } else if (this.projectiles.launch(shot.config, active.colliderHandle, pos, origin, direction, shot.power, wind)) {
       if (ammo !== null) loadout.ammo[key] = ammo - 1;
       this.recoil?.(active, held);
     }

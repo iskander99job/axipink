@@ -11,7 +11,7 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
-import { defaultWeapon, weaponRegistry } from '../weapon-config';
+import { defaultWeapon, shotgunId, weaponRegistry } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { neutralBody, weaponRay } from '../weapon-pose';
 import type { LanClient } from './lan-client';
@@ -119,6 +119,10 @@ export class RemoteBattle implements WeaponInputPort {
     this.aimChanged = true;
   }
 
+  get attackWeapon() { return this.localTurn ? this.network.latest?.attackWeapon : undefined; }
+  get shotgunShotsRemaining() { return this.localTurn ? this.network.latest?.shotgunShotsRemaining : undefined; }
+  fire() { return this.canAim && this.network.send({ type: 'fire', angle: this.angle }); }
+
   get loadout() { return this.network.latest?.loadouts[this.network.info.slot]; }
 
   equip(weapon: string) { if (this.canControl) this.network.send({ type: 'equip', weapon }); }
@@ -177,6 +181,10 @@ export class RemoteBattle implements WeaponInputPort {
       if (cue.type === 'rocket-shot') {
         const bazooka = weaponRegistry.get(defaultWeapon);
         if (bazooka) this.fighters[latest.activeSlot]?.renderer.playRecoil(bazooka.held);
+      }
+      if (cue.type === 'shotgun-shot') {
+        const shotgun = weaponRegistry.get(shotgunId);
+        if (shotgun) this.fighters[cue.slot]?.renderer.playRecoil(shotgun.held);
       }
       this.emit(cue);
     }
