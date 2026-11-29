@@ -112,11 +112,11 @@ export class TimedTerrain extends TerrainState {
     super(polygons, source);
   }
 
-  override cutCircles(circles: readonly TerrainCut[]) {
+  override cutBatch(cuts: readonly TerrainCut[]) {
     const start = performance.now();
     let changed = 0;
     try {
-      changed = super.cutCircles(circles);
+      changed = super.cutBatch(cuts);
       return changed;
     } catch (error) {
       this.metrics.error('terrain.cut');

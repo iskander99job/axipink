@@ -164,7 +164,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const rounds = Array.from({ length: config.rounds }, (_, index) => {
       const offset = config.rounds === 1 ? 0 : spread * (index / (config.rounds - 1) - 0.5);
       const ray = { x: Math.cos(angle + offset), y: Math.sin(angle + offset) };
-      if (insideTerrain) return { end: from, terrain: true, normal: undefined, direction: ray, target: undefined };
+      if (insideTerrain) return { end: from, terrain: false, normal: undefined, direction: ray, target: undefined };
       const end = { x: from.x + ray.x * config.range, y: from.y + ray.y * config.range };
       const hit = this.hitscanRay(shooter, from, end);
       const terrain = !!hit && !hit.collider.parent();
@@ -189,14 +189,20 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       slot: this.characters.findIndex((actor) => actor === shooter) });
 
     const cuts = rounds.filter(({ terrain }) => terrain).map(({ end, normal, direction: ray }) => {
-      let depth = 0;
-      if (normal && config.cutDepth) {
-        const incidence = Math.min(1, Math.abs(ray.x * normal.x + ray.y * normal.y));
-        depth = config.cutDepth * incidence * (0.35 + Math.random() * 0.65);
-      }
-      return { x: end.x + ray.x * depth, y: end.y + ray.y * depth, radius: config.cutRadius };
+      const radius = config.cutRadius;
+      if (!normal || !config.cutDepth) return { ...end, radius };
+      const { min, max } = config.cutDepth;
+      const incidence = Math.min(1, Math.abs(ray.x * normal.x + ray.y * normal.y));
+      const depth = min + (max - min) * Math.random() ** (2 - incidence);
+      // Start the sweep on the entry side and place the far cap within the sampled depth.
+      return {
+        x: end.x - ray.x * radius,
+        y: end.y - ray.y * radius,
+        to: { x: end.x + ray.x * (depth - radius), y: end.y + ray.y * (depth - radius) },
+        radius,
+      };
     });
-    if (cuts.length) this.terrain.cutCircles(cuts);
+    if (cuts.length) this.terrain.cutBatch(cuts);
 
     for (const [slot, actor] of this.characters.entries()) {
       let hits = 0;

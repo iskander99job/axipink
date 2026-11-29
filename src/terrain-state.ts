@@ -16,7 +16,7 @@ export interface SolidChunk {
   readonly remaining: readonly Ring[];
 }
 
-export interface TerrainCut extends Point { radius: number }
+export interface TerrainCut extends Point { radius: number; to?: Point }
 
 export interface TerrainChange {
   chunks: readonly SolidChunk[];
@@ -69,34 +69,49 @@ export class TerrainState {
   }
 
   cut(x: number, y: number, radius: number) {
-    return this.cutCircles([{ x, y, radius }]);
+    return this.cutBatch([{ x, y, radius }]);
   }
 
-  cutCircles(circles: readonly TerrainCut[]) {
+  cutBatch(cuts: readonly TerrainCut[]) {
     const byChunk = new Map<Chunk, Ring[]>();
-    for (const { x, y, radius } of circles) {
-      if (![x, y, radius].every(Number.isFinite) || radius <= 0) continue;
-      const firstColumn = Math.max(0, Math.floor((x - radius) / this.chunkSize));
-      const lastColumn = Math.min(this.columns - 1, Math.floor((x + radius) / this.chunkSize));
-      const firstRow = Math.max(0, Math.floor((y - radius) / this.chunkSize));
-      const lastRow = Math.min(this.rows - 1, Math.floor((y + radius) / this.chunkSize));
+    for (const { x, y, radius, to } of cuts) {
+      const endX = to?.x ?? x, endY = to?.y ?? y;
+      if (![x, y, endX, endY, radius].every(Number.isFinite) || radius <= 0) continue;
+      const firstColumn = Math.max(0, Math.floor((Math.min(x, endX) - radius) / this.chunkSize));
+      const lastColumn = Math.min(this.columns - 1, Math.floor((Math.max(x, endX) + radius) / this.chunkSize));
+      const firstRow = Math.max(0, Math.floor((Math.min(y, endY) - radius) / this.chunkSize));
+      const lastRow = Math.min(this.rows - 1, Math.floor((Math.max(y, endY) + radius) / this.chunkSize));
       if (firstColumn > lastColumn || firstRow > lastRow) continue;
 
-      // Reuse the same circle in every intersected chunk to keep seams aligned.
+      // Reuse each cutter polygon in every intersected chunk to keep seams aligned.
       const step = 2 * Math.acos(1 - Math.min(1, 0.0125 / radius));
       const segments = Math.max(12, Math.ceil(2 * Math.PI / step / 4) * 4);
       const points: number[] = [];
-      for (let i = 0; i < segments; i++) {
-        const angle = i * 2 * Math.PI / segments;
-        points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+      if (x === endX && y === endY) {
+        for (let i = 0; i < segments; i++) {
+          const angle = i * 2 * Math.PI / segments;
+          points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+        }
+      } else {
+        const heading = Math.atan2(endY - y, endX - x);
+        const half = segments / 2;
+        // The two semicircles are joined by the straight sides of the swept circle.
+        for (let i = 0; i <= half; i++) {
+          const angle = heading - Math.PI / 2 + i * Math.PI / half;
+          points.push(endX + radius * Math.cos(angle), endY + radius * Math.sin(angle));
+        }
+        for (let i = 0; i <= half; i++) {
+          const angle = heading + Math.PI / 2 + i * Math.PI / half;
+          points.push(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+        }
       }
       const ring = ringFromWorld(points);
       for (let row = firstRow; row <= lastRow; row++) {
         for (let column = firstColumn; column <= lastColumn; column++) {
           const chunk = this.solidChunk(column, row);
           if (!chunk?.remaining.length) continue;
-          const cuts = byChunk.get(chunk);
-          if (cuts) cuts.push(ring);
+          const chunkCuts = byChunk.get(chunk);
+          if (chunkCuts) chunkCuts.push(ring);
           else byChunk.set(chunk, [ring]);
         }
       }
