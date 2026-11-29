@@ -59,6 +59,7 @@ export interface BattleSnapshot {
   angle: number;
   power: number;
   charging: boolean;
+  tool?: { angle: number; elapsed: number };
   loadouts: WeaponLoadout[];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];

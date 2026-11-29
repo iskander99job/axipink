@@ -10,7 +10,7 @@ import type { TurnPhase } from './battle/turn-manager';
 export class DuelRules implements BattlePort {
   readonly core: BattleManager;
 
-  constructor(private readonly physics: BattlePhysics, config: BattleConfig, createId: () => string,
+  constructor(protected readonly physics: BattlePhysics, config: BattleConfig, createId: () => string,
     private readonly onDamage?: (event: BattleEvent, actor: CharacterController) => void,
     private readonly onStep?: (phase: TurnPhase) => void) {
     this.core = new BattleManager(config, createId);
@@ -71,6 +71,7 @@ export class DuelRules implements BattlePort {
     const phase = this.core.turn.phase;
     this.core.tick(seconds, projectiles, moving);
     if (phase === 'PLAYER_CONTROL' && this.core.turn.phase !== 'PLAYER_CONTROL') this.physics.weapon.cancel();
+    if (phase === 'FIRING' && this.core.turn.phase !== 'FIRING') this.physics.weapon.stopTool(false);
     this.onStep?.(phase);
     if (previous === this.core.turn.playerId) return;
     const slot = this.core.participants.fighters.findIndex(({ ownerId }) => ownerId === this.core.turn.playerId);

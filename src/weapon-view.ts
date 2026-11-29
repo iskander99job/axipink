@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { CharacterRenderer } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
+import { toolAim } from './weapon-config';
 import type { Point, WeaponConfig } from './weapon-config';
 
 interface WeaponActor {
@@ -38,18 +39,19 @@ export class WeaponView {
     layer.addChild(this.chargeBar);
   }
 
-  mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number) {
+  mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number, toolElapsed?: number) {
     if (this.heldBy !== active || !config || !active?.canAim) this.detach();
     if (!config || !active?.canAim) return;
     this.heldBy = active;
-    active.renderer.setWeapon(config.held, angle, this.art.instantiate);
+    active.renderer.setWeapon(config.held, config.tool ? toolAim(config.tool, angle) : angle, this.art.instantiate, toolElapsed);
   }
 
-  render(config: WeaponConfig | undefined, angle: number, power?: number) {
+  render(config: WeaponConfig | undefined, angle: number, power?: number, toolActive = false) {
     const active = this.heldBy;
     this.cursor = undefined;
-    this.chargeBar.visible = !!active && !!config && power !== undefined;
-    if (!active || !config) return;
+    this.chargeBar.visible = !!active && !!config && power !== undefined && !toolActive;
+    if (!active || !config || toolActive) return;
+    if (config.tool) angle = toolAim(config.tool, angle);
     const { muzzle, direction } = active.weaponRay(config.held, angle, active.facing);
     const x = active.view.x + muzzle.x, y = active.view.y + muzzle.y;
     if (power === undefined) {

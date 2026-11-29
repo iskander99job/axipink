@@ -7,6 +7,7 @@ export interface WeaponInputPort {
   fire(): boolean;
   readonly canAim: boolean;
   readonly isFiring: boolean;
+  readonly toolActive: boolean;
   readonly angle: number;
   startCharge(): boolean;
   release(): void;
@@ -113,10 +114,15 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   }
 
   function press(source: FireSource) {
-    if (!physics || locked() || !grid.hidden || held !== undefined || !physics.canAim || physics.isFiring) return false;
+    if (!physics || locked() || !grid.hidden || held !== undefined) return false;
+    if (physics.toolActive) {
+      physics.fire();
+      return false;
+    }
+    if (!physics.canAim || physics.isFiring) return false;
     const loadout = physics.loadout;
     const weapon = loadout && weaponRegistry.get(loadout.selected);
-    if (weapon?.hitscan || weapon?.projectile?.mode === 'placed') {
+    if (weapon?.tool || weapon?.hitscan || weapon?.projectile?.mode === 'placed') {
       physics.fire();
       return false;
     }
@@ -232,8 +238,12 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
       }
       const firing = physics?.isFiring === true;
       const empty = loadout?.ammo[loadout.selected] === 0;
-      const aimDisabled = blocked || !physics?.canAim || (empty && !firing);
-      const fireDisabled = aimDisabled || firing;
+      const tooling = physics?.toolActive === true;
+      const aimDisabled = blocked || !physics?.canAim || tooling || (empty && !firing);
+      const fireDisabled = blocked || (!tooling && (aimDisabled || firing));
+      const fireLabel = tooling ? 'Остановить инструмент' : 'Выстрел';
+      if (fire.getAttribute('aria-label') !== fireLabel) fire.setAttribute('aria-label', fireLabel);
+      fire.classList.toggle('tool-active', tooling);
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;
         if (fireDisabled && held !== undefined) cancelFire();
@@ -249,7 +259,11 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
           lowering ||= direction === -1;
         }
         const degrees = physics.angle * 180 / Math.PI;
-        const next = Math.max(minAimAngle, Math.min(maxAimAngle, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
+        const toolLimit = current?.config.tool && current.config.tool.maxAngle * 180 / Math.PI;
+        const min = toolLimit === undefined ? minAimAngle : -toolLimit;
+        const max = toolLimit ?? maxAimAngle;
+        const base = Math.max(min, Math.min(max, degrees));
+        const next = Math.max(min, Math.min(max, base + (Number(raising) - Number(lowering)) * aimSpeed * delta));
         if (next !== degrees) physics.setAim(next);
       }
     },

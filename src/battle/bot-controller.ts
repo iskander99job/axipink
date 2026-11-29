@@ -1,7 +1,7 @@
 import { characterConfig } from '../character-config';
 import { powerForSpeed, weaponCharge } from '../weapon-charge';
 import type { CharacterCommand } from '../character-controller';
-import { defaultWeapon, dynamite, dynamiteId, maxAimAngle, minAimAngle, shotgun, shotgunId, uzi, uziId } from '../weapon-config';
+import { defaultWeapon, drill, drillId, dynamite, dynamiteId, maxAimAngle, minAimAngle, shotgun, shotgunId, uzi, uziId } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
@@ -182,7 +182,7 @@ export class BotController {
     }
     if (this.phase === 'wait' && !this.closeWeaponsTried && !this.teleportSearch && !this.grenadeSearch) {
       this.closeWeaponsTried = true;
-      if (this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing)) return idle;
+      if (this.tryDrill(facing) || this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing)) return idle;
     }
     if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
       this.teleportTried = true;
@@ -341,6 +341,23 @@ export class BotController {
     const { angle } = this.uziAim(facing);
     return angle !== undefined && controls.equip(uziId) &&
       controls.face(facing) && controls.aim(angle) && controls.fireInstant();
+  }
+
+  private tryDrill(facing: Facing) {
+    const controls = this.controls;
+    const { position, target } = controls;
+    const range = Math.abs(target.x - position.x);
+    const elevation = Math.atan2(position.y - target.y, range);
+    if (!controls.grounded || range < drill.tool.reach || range > drill.tool.reach + drill.tool.speed * 1.6 ||
+        Math.abs(elevation) > drill.tool.maxAngle || !controls.terrainHit(position, target)) return false;
+    return controls.equip(drillId) && controls.face(facing) && controls.aim(elevation / radians) && controls.fireInstant();
+  }
+
+  trackTool(elapsed: number) {
+    const { position, target, facing } = this.controls;
+    if (elapsed >= 2 || (target.x - position.x) * facing < drill.tool.reach - drill.tool.hitRadius) {
+      this.controls.fireInstant();
+    }
   }
 
   trackBurst() {

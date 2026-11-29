@@ -73,13 +73,32 @@ export interface HitscanConfig {
 export type ProjectileWeaponConfig = ProjectileOutcome & {
   projectile: ImpactProjectile | ThrownProjectile | PlacedProjectile;
   hitscan?: never;
+  tool?: never;
 };
 
+export interface TerrainToolConfig {
+  maxAngle: number;
+  speed: number;
+  cutRadius: number;
+  reach: number;
+  cutLead: number;
+  cutStride: number;
+  hitRadius: number;
+  hitInterval: number;
+  damage: number;
+  impulseSpeed: number;
+}
+
+export function toolAim(config: TerrainToolConfig, angle: number) {
+  return Math.max(-config.maxAngle, Math.min(config.maxAngle, angle));
+}
+
 export type WeaponConfig = (ProjectileWeaponConfig |
-  { hitscan: HitscanConfig; projectile?: never; explosion?: never; fragments?: never; teleport?: never }) & {
+  { tool: TerrainToolConfig; hitscan?: never; projectile?: never; explosion?: never; fragments?: never; teleport?: never } |
+  { tool?: never; hitscan: HitscanConfig; projectile?: never; explosion?: never; fragments?: never; teleport?: never }) & {
   ammo: number | null;
   label: string;
-  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number; recoilRecoveryMs?: number };
+  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; rotor?: { art: string; axisY: number }; fixedLaunchPose?: boolean; visualScale?: number; recoilRecoveryMs?: number };
 };
 
 export class WeaponRegistry {
@@ -180,8 +199,18 @@ export const dynamite = {
   explosion: { ...baseWeapons.bazooka.explosion, cutRadius: 68, maxDamage: 75, damageRadius: 125 },
 } satisfies WeaponConfig;
 
+export const drillId = 'drill';
+export const drill = {
+  label: 'Бур', ammo: null,
+  held: { art: drillId, scale: 7, pivot: { x: 14, y: 13 }, mount: { x: 245, y: 310 },
+    nearGrip: { x: 14, y: 18 }, farGrip: { x: 27, y: 15 }, muzzle: { x: 56, y: 13 },
+    rotor: { art: 'drill-rotor', axisY: 13 } },
+  tool: { maxAngle: Math.PI / 12, speed: 46, cutRadius: 16, reach: 17, cutLead: 7, cutStride: 3.5,
+    hitRadius: 5, hitInterval: 0.4, damage: 4, impulseSpeed: 32 },
+} satisfies WeaponConfig;
+
 for (const [id, config] of Object.entries({
-  ...baseWeapons, [shotgunId]: shotgun, [uziId]: uzi, [dynamiteId]: dynamite, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
+  ...baseWeapons, [drillId]: drill, [shotgunId]: shotgun, [uziId]: uzi, [dynamiteId]: dynamite, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
 })) {
   weaponRegistry.register(id, config);
 }

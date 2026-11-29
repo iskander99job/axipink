@@ -15,6 +15,7 @@ export class TurnManager {
   private quietElapsed = 0;
   private shotTaken = false;
   private boundedSettle = false;
+  private continuous = false;
 
   constructor(private readonly config: BattleConfig, private readonly random: () => number) {
     this.remaining = config.turnSeconds;
@@ -23,16 +24,17 @@ export class TurnManager {
   begin(playerId: string) {
     this.playerId = playerId;
     this.windLevel = rollWind(this.random);
-    this.shotTaken = this.boundedSettle = false;
+    this.shotTaken = this.boundedSettle = this.continuous = false;
     this.remaining = this.config.turnSeconds;
     this.phase = 'TURN_START';
   }
 
-  attack(boundedSettle = false, firingSeconds = 0) {
+  attack(boundedSettle = false, firingSeconds = 0, continuous = false) {
     this.boundedSettle = boundedSettle;
     this.shotTaken = true;
-    if (firingSeconds > 0) {
-      this.remaining = firingSeconds;
+    this.continuous = continuous;
+    if (continuous || firingSeconds > 0) {
+      if (!continuous) this.remaining = firingSeconds;
       this.phase = 'FIRING';
     } else {
       this.retreat();
@@ -64,6 +66,7 @@ export class TurnManager {
         break;
       case 'FIRING':
         this.remaining = this.countDown(delta);
+        if (this.continuous && !this.remaining) this.retreat();
         break;
       case 'RETREAT':
         this.remaining = this.countDown(delta);

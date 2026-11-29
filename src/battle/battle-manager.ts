@@ -11,7 +11,7 @@ export type BattleAction =
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' | 'USE_UTILITY' | 'FINISH_ATTACK' } |
-  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean; firingSeconds?: number };
+  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean; firingSeconds?: number; continuous?: boolean };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
 export type BattleEvent = { id: string; damage: number; dead: boolean };
@@ -55,7 +55,7 @@ export class BattleManager {
       return true;
     }
     if (!this.canControl) return false;
-    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle, command.firingSeconds);
+    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle, command.firingSeconds, command.continuous);
     return true;
   }
 

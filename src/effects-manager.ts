@@ -92,6 +92,14 @@ export class EffectsManager {
         }
         break;
       }
+      case 'terrain-tool-dust':
+        for (let i = 0; i < 3; i++) {
+          this.spawn('debris', cue.x, cue.y + random(-7, 7), 0xaa7552, random(1, 2.8), 0.34,
+            { vx: -cue.direction * random(24, 65), vy: random(-32, 14), gravity: 155, spin: random(-8, 8) });
+        }
+        this.spawn('dust', cue.x, cue.y + random(-5, 5), 0xcbb2a0, 4, 0.26,
+          { vx: -cue.direction * 19, vy: -8, expansion: 5, opacity: 0.58 });
+        break;
       case 'teleport':
         for (const { x, y } of [cue.from, cue.to]) {
           this.spawn('flash', x, y, 0xbd7dff, 6, 0.18, { expansion: 12 });

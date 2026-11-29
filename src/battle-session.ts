@@ -107,7 +107,11 @@ export class BattleSession extends DuelRules {
   botInput(seconds: number) {
     if (!this.botTurn || !this.bot) return;
     if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining);
-    if (this.core.turn.phase === 'FIRING') this.bot.trackBurst();
+    if (this.core.turn.phase === 'FIRING') {
+      const tool = this.physics.weapon.toolPose;
+      if (tool) this.bot.trackTool(tool.elapsed);
+      else this.bot.trackBurst();
+    }
     else if (this.core.canControl) return this.bot.step(seconds);
   }
   private onPhase(phase: TurnPhase) {
@@ -127,7 +131,8 @@ export class BattleSession extends DuelRules {
 
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
-    this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result }, this.hpAt, this.viewAt);
+    const toolLabel = this.physics.weapon.toolPose ? this.physics.weapon.selected?.label : undefined;
+    this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result, toolLabel }, this.hpAt, this.viewAt);
   }
 
   dispose() { this.hud.dispose(); }

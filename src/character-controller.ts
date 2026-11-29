@@ -491,6 +491,14 @@ export class CharacterController {
     this.blastTime = 0;
   }
 
+  driveThroughTerrain(position: Rapier.Vector) {
+    this.walkDirection = position.x < this.current.x ? -1 : 1;
+    this.body.setNextKinematicTranslation({ x: position.x / scale, y: position.y / scale });
+    this.vx = this.vy = 0;
+  }
+
+  get canDriveTerrainTool() { return this.enabled && this.visible && !this.blastTime && !this.body.isDynamic(); }
+
   applyBlast(x: number, y: number) {
     if (this.body.isDynamic()) this.applyVelocityImpulse(x / scale, y / scale);
     this.vx += x;

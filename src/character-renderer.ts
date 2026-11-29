@@ -52,7 +52,7 @@ export class CharacterRenderer {
   private readonly mirror = new Container();
   private readonly joints = new Map<Part, Container>();
   private readonly layers = new Map<Part, Container>();
-  private equipped?: { node: Container; held: HeldWeapon; aim: number; wanted: boolean; progress: number };
+  private equipped?: { node: Container; rotor?: Container; held: HeldWeapon; aim: number; wanted: boolean; progress: number };
   private front = false;
   private recoilElapsed?: number;
   private recoil = 0;
@@ -88,12 +88,16 @@ export class CharacterRenderer {
     }
   }
 
-  setWeapon(held?: HeldWeapon, aim = 0, instantiate?: WeaponArt['instantiate']) {
+  setWeapon(held?: HeldWeapon, aim = 0, instantiate?: WeaponArt['instantiate'], toolElapsed?: number) {
+    const rotorScale = Math.cos((toolElapsed ?? 0) * 2 * Math.PI * 8);
     const weapon = this.equipped;
     if (weapon) {
       const wanted = weapon.held === held;
       weapon.wanted = wanted;
-      if (wanted) weapon.aim = aim;
+      if (wanted) {
+        weapon.aim = aim;
+        if (weapon.rotor) weapon.rotor.scale.y = rotorScale;
+      }
       return;
     }
     if (!held || !instantiate) return;
@@ -104,8 +108,15 @@ export class CharacterRenderer {
     node.pivot.set(pivot.x, pivot.y);
     node.scale.set(scale * nativeDirection * (held.nativeDirection ?? 1), scale);
     node.alpha = held.farGrip ? 0 : 1;
+    let rotor: Container | undefined;
+    if (held.rotor) {
+      rotor = instantiate(held.rotor.art).node;
+      rotor.pivot.y = rotor.y = held.rotor.axisY;
+      rotor.scale.y = rotorScale;
+      node.addChild(rotor);
+    }
     this.mirror.addChild(node);
-    this.equipped = { node, held, aim, wanted: true, progress: held.farGrip ? 0 : 1 };
+    this.equipped = { node, rotor, held, aim, wanted: true, progress: held.farGrip ? 0 : 1 };
   }
 
   playRecoil(held: HeldWeapon) {

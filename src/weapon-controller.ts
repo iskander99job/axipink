@@ -4,8 +4,8 @@ import type { CharacterController } from './character-controller';
 import { AimController } from './aim-controller';
 import type { ExplosionSystem } from './explosion-system';
 import type { ProjectileManager } from './projectile-manager';
-import { defaultWeapon, weaponRegistry } from './weapon-config';
-import type { HitscanConfig, Point, WeaponConfig } from './weapon-config';
+import { defaultWeapon, toolAim, weaponRegistry } from './weapon-config';
+import type { HitscanConfig, Point, TerrainToolConfig, WeaponConfig } from './weapon-config';
 
 export interface WeaponLoadout {
   selected: string;
@@ -23,6 +23,16 @@ interface Burst {
   untilNext: number;
 }
 
+export interface TerrainToolRun {
+  shooter: CharacterController;
+  config: TerrainToolConfig;
+  angle: number;
+  direction: Point;
+  elapsed: number;
+  cutFront?: Point;
+  nextHit: Map<CharacterController, number>;
+}
+
 export class WeaponController {
   readonly aim = new AimController();
   private readonly loadouts = new WeakMap<CharacterController, WeaponLoadout>();
@@ -30,15 +40,21 @@ export class WeaponController {
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; aim?: number; facing?: -1 | 1 };
   private burst?: Burst;
+  private tool?: TerrainToolRun;
   power = 0;
 
-  get isFiring() { return this.burst !== undefined; }
+  get isFiring() { return this.burst !== undefined || this.tool !== undefined; }
+  get toolPose() {
+    return this.tool && { angle: this.tool.angle, elapsed: this.tool.elapsed };
+  }
+  drives(actor: CharacterController) { return this.tool?.shooter === actor; }
   get isCharging() { return this.charging !== undefined; }
 
   constructor(readonly projectiles: ProjectileManager,
     private readonly explosions: ExplosionSystem,
     private readonly authorize: (action: BattleAction) => boolean,
     private readonly hitscan: (weapon: string, shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) => void,
+    private readonly driveTool: (tool: TerrainToolRun, dt: number) => boolean,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {}
 
   loadout(actor: CharacterController) {
@@ -59,7 +75,7 @@ export class WeaponController {
   }
 
   equip(actor: CharacterController, key: string) {
-    if (actor !== this.active || !actor.canAim || this.charging || this.pending || this.burst || !weaponRegistry.get(key)) return false;
+    if (actor !== this.active || !actor.canAim || this.charging || this.pending || this.isFiring || !weaponRegistry.get(key)) return false;
     const loadout = this.loadout(actor);
     if (loadout.ammo[key] === 0 || !this.authorize({ type: 'EQUIP', weapon: key })) return false;
     loadout.selected = key;
@@ -68,7 +84,7 @@ export class WeaponController {
 
   hold(shooter: CharacterController) {
     const projectile = this.selected?.projectile;
-    if (shooter !== this.active || !projectile || projectile.mode === 'placed' || !shooter.canAim || this.charging || this.pending || this.burst ||
+    if (shooter !== this.active || !projectile || projectile.mode === 'placed' || !shooter.canAim || this.charging || this.pending || this.isFiring ||
       this.projectiles.teleportInFlight) return false;
     const loadout = this.loadout(shooter);
     if (loadout.ammo[loadout.selected] === 0) return false;
@@ -78,9 +94,12 @@ export class WeaponController {
   }
 
   fire(shooter: CharacterController) {
+    if (shooter !== this.active) return false;
+    if (this.tool?.shooter === shooter) return this.stopTool();
     const config = this.selected;
-    if (shooter !== this.active || (!config?.hitscan && config?.projectile?.mode !== 'placed') || !shooter.canAim || this.charging || this.pending || this.burst ||
+    if ((!config?.tool && !config?.hitscan && config?.projectile?.mode !== 'placed') || !shooter.canAim || this.charging || this.pending || this.burst ||
         this.projectiles.teleportInFlight) return false;
+    if (config.tool && (!shooter.onGround || !shooter.canDriveTerrainTool)) return false;
     this.pending = { shooter, config, power: 0, aim: this.aim.angle, facing: shooter.facing };
     return true;
   }
@@ -98,7 +117,18 @@ export class WeaponController {
     this.power = 0;
   }
 
+  stopTool(finish = true) {
+    if (!this.tool) return false;
+    this.tool = undefined;
+    if (finish) this.authorize({ type: 'FINISH_ATTACK' });
+    return true;
+  }
+
   beforeStep(dt: number, active: CharacterController, wind: number) {
+    if (this.tool) {
+      this.stepTool(this.tool, dt, active);
+      return;
+    }
     if (this.burst) {
       this.stepBurst(this.burst, dt, active);
       return;
@@ -109,11 +139,13 @@ export class WeaponController {
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim) return;
     const facing = shot.facing ?? active.facing;
-    const aim = shot.aim ?? this.aim.angle;
+    const rawAim = shot.aim ?? this.aim.angle;
+    const aim = shot.config.tool ? toolAim(shot.config.tool, rawAim) : rawAim;
     const loadout = this.loadout(active);
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
     if (ammo === 0 || this.projectiles.teleportInFlight) return;
+    if (shot.config.tool && (!active.onGround || !active.canDriveTerrainTool)) return;
     const projectile = shot.config.projectile;
     const placement = projectile?.mode === 'placed'
       ? this.projectiles.placement(active.position, projectile) : undefined;
@@ -123,9 +155,17 @@ export class WeaponController {
     const authorized = shot.config.teleport
       ? this.authorize({ type: 'USE_UTILITY' })
       : this.authorize({ type: 'ATTACK', weapon: key, angle: aim, direction: facing,
-        power: shot.power, firingSeconds, boundedSettle: !!shot.config.hitscan || (shot.config.projectile.mode === 'throwable' && !shot.config.fragments) });
+        power: shot.power, firingSeconds, continuous: !!shot.config.tool,
+        boundedSettle: !!(shot.config.tool || shot.config.hitscan || (projectile?.mode === 'throwable' && !shot.config.fragments)) });
     if (!authorized) return;
-    const { held, hitscan } = shot.config;
+    const { held, hitscan, tool } = shot.config;
+    if (tool) {
+      if (ammo !== null) loadout.ammo[key] = ammo - 1;
+      this.tool = { shooter: active, config: tool, angle: aim,
+        direction: { x: facing * Math.cos(aim), y: -Math.sin(aim) }, elapsed: 0, nextHit: new Map() };
+      this.stepTool(this.tool, dt, active);
+      return;
+    }
     if (hitscan && interval && firingSeconds > 0) {
       if (ammo !== null) loadout.ammo[key] = ammo - 1;
       this.burst = { shooter: active, key, held, bullet: { ...hitscan, rounds: 1 },
@@ -145,6 +185,14 @@ export class WeaponController {
     }
     if (ammo !== null) loadout.ammo[key] = ammo - 1;
     this.recoil?.(active, held);
+  }
+
+  private stepTool(tool: TerrainToolRun, dt: number, active: CharacterController) {
+    if (active !== tool.shooter || !active.enabled || !this.driveTool(tool, dt)) {
+      this.stopTool();
+      return;
+    }
+    tool.elapsed += dt;
   }
 
   private stepBurst(burst: Burst, dt: number, active: CharacterController, aim = this.aim.angle, facing = active.facing) {
@@ -180,6 +228,7 @@ export class WeaponController {
   detach() {
     this.cancel();
     this.burst = undefined;
+    this.stopTool(false);
   }
 
   dispose() {

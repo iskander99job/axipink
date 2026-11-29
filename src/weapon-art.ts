@@ -7,6 +7,7 @@ export async function loadWeaponArt() {
   const names = new Set<string>();
   for (const [, weapon] of weaponRegistry.entries()) {
     names.add(weapon.held.art);
+    if (weapon.held.rotor) names.add(weapon.held.rotor.art);
     if (weapon.projectile) names.add(weapon.projectile.art);
     if (weapon.fragments) names.add(weapon.fragments.projectile.art);
   }

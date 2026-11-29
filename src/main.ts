@@ -229,6 +229,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     weaponInput.enable({
       get angle() { return local.weapon.aim.angle; },
       get isFiring() { return local.weapon.isFiring; },
+      get toolActive() { return !!local.weapon.toolPose; },
       get canAim() { return local.character.canAim && !local.weapon.projectiles.teleportInFlight; },
       get loadout() { return local.weapon.loadout(battle && difficulty ? local.fighterAt(0) : local.character); },
       equip: (id) => { local.weapon.equip(local.character, id); },

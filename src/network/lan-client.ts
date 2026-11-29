@@ -209,7 +209,7 @@ export class LanClient {
       const cues = state.cues.splice(0);
       if (state.sequence <= visibleSequence) return cues;
       return cues.filter((cue) => {
-        if (cue.type !== 'teleport') return true;
+        if (cue.type !== 'teleport' && cue.type !== 'terrain-tool-dust') return true;
         state.cues.push(cue);
         return false;
       });

@@ -1,5 +1,6 @@
 import type { EmitCue } from './presentation-cue';
 import type { BattleAction } from './battle/battle-manager';
+import { duelConfig } from './battle/battle-config';
 import type { BattlePort } from './battle-port';
 import { chooseDuelSpawns } from './battle/duel-spawn';
 import type { SpawnPosition } from './battle/duel-spawn';
@@ -18,6 +19,7 @@ import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
 import type { HitscanConfig, Point, WeaponConfig } from './weapon-config';
+import type { TerrainToolRun } from './weapon-controller';
 import { WeaponController } from './weapon-controller';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
 export const timestep = 1 / 60;
@@ -79,7 +81,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit,
       (owner, position) => this.teleport(owner, position));
     this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action),
-      (weapon, shooter, muzzle, direction, config) => this.fireHitscan(weapon, shooter, muzzle, direction, config), recoil);
+      (weapon, shooter, muzzle, direction, config) => this.fireHitscan(weapon, shooter, muzzle, direction, config),
+      (tool, dt) => this.driveTerrainTool(tool, dt), recoil);
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
@@ -443,6 +446,54 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return false;
   }
 
+  private driveTerrainTool(run: TerrainToolRun, dt: number) {
+    const { shooter, config, direction } = run;
+    if ((!this.battle && run.elapsed >= duelConfig.turnSeconds) || !shooter.canDriveTerrainTool ||
+        (this.battle && !this.characters.some((actor) => actor !== shooter && actor.enabled))) return false;
+    const origin = shooter.position;
+    const move = config.speed * dt;
+    const next = { x: origin.x + direction.x * move, y: origin.y + direction.y * move };
+    const { radius, halfSegment, collisionOffset } = characterConfig;
+    if (next.x < radius || next.x > this.width - radius ||
+        next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) return false;
+    const tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
+    const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead };
+    const cutFront = run.cutFront ?? origin;
+    if (!run.cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
+      try {
+        if (this.terrain.cutBatch([{ ...cutFront, to: cutter, radius: config.cutRadius }])) {
+          this.emit({ type: 'terrain-tool-dust', ...tip, direction: direction.x > 0 ? 1 : -1 });
+        }
+      } catch (error: unknown) {
+        console.error('Не удалось прорезать грунт.', error);
+        return false;
+      }
+      run.cutFront = cutter;
+    }
+    // Three slightly wider disks cover the capsule, including the gaps
+    // between their centers. Check the actual polygons committed by Clipper.
+    const clearance = Math.hypot(radius, halfSegment / 2) + collisionOffset;
+    if ([-halfSegment, 0, halfSegment].some((offset) => this.overlapsSolid(next.x, next.y + offset, clearance))) {
+      return false;
+    }
+    shooter.driveThroughTerrain(next);
+
+    if (this.overlapsSolid(tip.x, tip.y, 0)) return true;
+    const reach = config.hitRadius + radius;
+    for (const [slot, target] of this.characters.entries()) {
+      if (target === shooter || !target.enabled || !target.visible || run.elapsed < (run.nextHit.get(target) ?? 0)) continue;
+      const contact = {
+        x: target.position.x,
+        y: Math.max(target.position.y - halfSegment, Math.min(tip.y, target.position.y + halfSegment)),
+      };
+      if (Math.hypot(contact.x - tip.x, contact.y - tip.y) > reach || this.terrainHit(tip, contact)) continue;
+      run.nextHit.set(target, run.elapsed + config.hitInterval);
+      this.battle?.directHit(slot, config.damage);
+      if (target.enabled) target.applyBlast(direction.x * config.impulseSpeed, -config.impulseSpeed / 3);
+    }
+    return true;
+  }
+
   fixedStep(readInput: () => CharacterCommand) {
     if (this.battle?.finished) return;
     const botInput = this.battle?.botInput?.(timestep);
@@ -451,6 +502,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
     };
     for (const character of this.characters) {
+      if (this.weapon.drives(character)) continue;
       character.beforeStep(timestep, character === this.character ? commandInput : noInput);
     }
     this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);

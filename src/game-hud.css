@@ -300,6 +300,12 @@
   mask: var(--icon) center / contain no-repeat;
 }
 
+.shoot.tool-active .target-icon {
+  width: 37%;
+  border-radius: 3px;
+  mask: none;
+}
+
 .jump-icon { --icon: url('./assets/hud/jump.png'); }
 .target-icon { --icon: url('./assets/hud/target.png'); }
 .jump-icon-back { transform: scaleX(-1); }

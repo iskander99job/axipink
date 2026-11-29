@@ -108,6 +108,7 @@ export class RemoteBattle implements WeaponInputPort {
   get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get isFiring() { return this.network.latest?.phase === 'FIRING'; }
+  get toolActive() { return !!this.network.latest?.tool; }
   get canAim() { return this.canControl; }
   get angle() {
     const state = this.network.latest;
@@ -193,7 +194,11 @@ export class RemoteBattle implements WeaponInputPort {
     const equipped = (shown.phase === 'PLAYER_CONTROL' || shown.phase === 'FIRING') && !this.finished
       ? weaponRegistry.get(shown.loadouts[shown.activeSlot]?.selected ?? defaultWeapon) : undefined;
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
-    this.weaponView.mount(actor, equipped, angle);
+    const tool = shown.tool;
+    const toolElapsed = from.tool && to.tool && from.turn === to.turn
+      ? from.tool.elapsed + (to.tool.elapsed - from.tool.elapsed) * alpha : tool?.elapsed;
+    const shownAngle = tool?.angle ?? angle;
+    this.weaponView.mount(actor, equipped, shownAngle, toolElapsed);
     this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));
     const local = shown.activeSlot === this.network.info.slot;
     const charge = local ? latest : shown;
@@ -201,7 +206,7 @@ export class RemoteBattle implements WeaponInputPort {
       shown.turn === latest.turn && shown.activeSlot === latest.activeSlot &&
       shown.loadouts[shown.activeSlot]?.selected === latest.loadouts[latest.activeSlot]?.selected &&
       (!local || !this.chargeReleased);
-    this.weaponView.render(equipped, angle, showCharge ? charge.power : undefined);
+    this.weaponView.render(equipped, shownAngle, showCharge ? charge.power : undefined, !!tool);
 
     const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
     this.projectileView.render(shown.projectiles.map((pose) => {
@@ -231,7 +236,9 @@ export class RemoteBattle implements WeaponInputPort {
       this.lastHp[slot] = hp;
     });
     const playerId = this.network.info.players[state.activeSlot]?.id;
-    this.hud.render(now, shake, { ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected },
+    const toolLabel = state.tool ? weaponRegistry.get(state.loadouts[state.activeSlot]?.selected)?.label : undefined;
+    this.hud.render(now, shake, { ...state, playerId, toolLabel, pauseStatus: this.network.pauseStatus,
+      disconnected: !state.result && this.network.disconnected },
       this.hpAt, this.viewAt);
   }
 
