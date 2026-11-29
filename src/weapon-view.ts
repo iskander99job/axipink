@@ -21,13 +21,20 @@ export class WeaponView {
     .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
     .stroke({ color: 0xffedaa, width: 1 });
   private readonly chargeBar = new Container({ visible: false, eventMode: 'none' });
-  private readonly chargeSegments = chargeColors.map((color, index) => {
-    const segment = new Graphics().roundRect(index * 3, -2.5, 2.7, 5, 1).fill(color);
-    return this.chargeBar.addChild(segment);
-  });
+  private readonly chargeSegments: Graphics[];
   private heldBy?: WeaponActor;
 
-  constructor(layer: Container, private readonly art: WeaponArt) {
+  constructor(private readonly layer: Container, private readonly art: WeaponArt) {
+    const track = new Graphics();
+    this.chargeBar.addChild(track);
+    this.chargeSegments = chargeColors.map((color, index) => {
+      const x = index * 3;
+      track.roundRect(x, -2.5, 2.7, 5, 1);
+      const segment = new Graphics().roundRect(0, -2.5, 2.7, 5, 1).fill(color);
+      segment.x = x;
+      return this.chargeBar.addChild(segment);
+    });
+    track.fill({ color: 0x332b27, alpha: 0.88 }).stroke({ color: 0xffe4b7, width: 0.35, alpha: 0.8 });
     this.cursor.visible = false;
     layer.addChild(this.cursor, this.chargeBar);
   }
@@ -52,9 +59,14 @@ export class WeaponView {
     }
     this.chargeBar.position.set(x + direction.x * 3, y + direction.y * 3);
     this.chargeBar.rotation = Math.atan2(direction.y, direction.x);
-    const filled = Math.ceil(power * this.chargeSegments.length);
+    // Fighter art can overlap the throw point. Keep the entire meter above it.
+    const front = this.layer.children.length - 1;
+    if (this.layer.children[front] !== this.chargeBar) this.layer.setChildIndex(this.chargeBar, front);
+    const filled = power * this.chargeSegments.length;
     for (const [index, segment] of this.chargeSegments.entries()) {
-      segment.alpha = index < filled ? 1 : 0.18;
+      const fraction = Math.max(0, Math.min(1, filled - index));
+      segment.visible = fraction > 0;
+      segment.scale.x = fraction;
     }
   }
 
