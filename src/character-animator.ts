@@ -59,6 +59,7 @@ export interface AnimationFrame {
   facing: number;
   walking: boolean;
   walkDistance: number;
+  drilling: boolean;
   rising: boolean;
   flipProgress?: number;
   flipDirection: number;
@@ -84,7 +85,7 @@ export class CharacterAnimator {
 
   update(delta: number, input: AnimationFrame) {
     const landing = this.flipLanding ? backflip : jump;
-    const next: State = !input.grounded
+    const next: State = input.drilling && input.walking ? 'WALK' : !input.grounded
       ? input.flipProgress !== undefined ? 'BACKFLIP' : input.rising ? 'JUMP' : 'FALL'
       : !this.wasGrounded || (this.state === 'LAND' && this.elapsed < landing.landingDurationMs)
         ? 'LAND' : input.walking ? 'WALK' : 'IDLE';

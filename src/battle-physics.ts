@@ -482,7 +482,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (next.x < radius || next.x > this.width - radius ||
         next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) return false;
     const tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
-    const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead };
+    const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead - config.cutLift };
     if (run.cutFront) {
       // Probe the leading cap of the next cut. The current bit position
       // can be clear because the previous cut already reached ahead of it.
@@ -491,10 +491,15 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         return false;
       }
     }
-    const cutFront = run.cutFront ?? origin;
-    if (!run.cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
+    const cutFront = run.cutFront;
+    if (!cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
+      // Overlapping circles leave shallow rounded ridges. Lift their centers
+      // to gain headroom while keeping the step down from the original floor small.
+      const profile = { radius: config.cutRadius, arcTolerance: config.cutArcTolerance };
+      const cuts = [{ ...cutter, ...profile }];
+      if (!cutFront) cuts.push({ x: origin.x, y: origin.y - config.cutLift, ...profile });
       try {
-        if (this.terrain.cutBatch([{ ...cutFront, to: cutter, radius: config.cutRadius }])) {
+        if (this.terrain.cutBatch(cuts)) {
           this.emit({ type: 'terrain-tool-dust', ...tip, direction: direction.x > 0 ? 1 : -1 });
         }
       } catch (error: unknown) {

@@ -50,6 +50,7 @@ export class CharacterController {
   private vy = 0;
   private motionX = 0;
   private motionY = 0;
+  private drilling = false;
   private walkDirection: CharacterCommand['direction'] = 0;
   private previousWalkDistance = 0;
   private walkDistance = 0;
@@ -96,6 +97,7 @@ export class CharacterController {
 
   beforeStep(dt: number, readInput: () => CharacterCommand) {
     this.walkDirection = 0;
+    this.drilling = false;
     if (this.dead || this.pendingSpawn || this.terrainDirty || this.body.isDynamic()) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
@@ -229,7 +231,7 @@ export class CharacterController {
 
   private stepUp(dx: number) {
     const position = this.body.translation();
-    const lift = config.stepHeight / scale;
+    const maxLift = config.stepHeight / scale;
     const offset = config.collisionOffset / scale;
     const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
     const sweep = (from: Rapier.Vector, travel: Rapier.Vector, distance: number, clearance = 0) =>
@@ -238,7 +240,9 @@ export class CharacterController {
 
     // Use the rounded capsule for both clearance and landing. The first
     // contact at the new position may still be on the side of an edge.
-    if (sweep(position, up, lift)) return;
+    const ceiling = sweep(position, up, maxLift, offset);
+    const lift = ceiling ? ceiling.time_of_impact - offset * 0.1 : maxLift;
+    if (lift <= 0) return;
     const raised = { x: position.x, y: position.y - lift };
     const direction = Math.sign(dx);
     const across = { x: direction, y: 0 };
@@ -322,8 +326,9 @@ export class CharacterController {
     this.supportNormal = this.vy >= (dynamic ? -1 : 0) ? this.probeGround(pos) : undefined;
     this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
     this.previousWalkDistance = this.walkDistance;
-    if (this.grounded && this.walkDirection) {
-      this.walkDistance += Math.max(0, (x - this.previous.x) * this.walkDirection);
+    const forward = (x - this.previous.x) * this.walkDirection;
+    if (forward > 0 && (this.grounded || this.drilling)) {
+      this.walkDistance += this.drilling ? Math.hypot(forward, y - this.previous.y) : forward;
     }
     this.dustCooldown = Math.max(0, this.dustCooldown - dt);
     if (this.grounded) {
@@ -384,6 +389,7 @@ export class CharacterController {
   spawnAt({ x, y }: { x: number; y: number }, facing: -1 | 1) {
     if (this.body.isDynamic()) this.resumeKinematicMovement();
     this.direction = facing;
+    this.drilling = false;
     const position = { x: x / scale, y: y / scale };
     this.body.setTranslation(position, true);
     this.body.setNextKinematicTranslation(position);
@@ -424,7 +430,8 @@ export class CharacterController {
     return {
       grounded: this.grounded,
       facing: this.direction,
-      walking: active && this.grounded && this.walkDirection * this.motionX > config.walkAnimationMinSpeed,
+      drilling: active && this.drilling,
+      walking: active && (this.grounded || this.drilling) && this.walkDirection * this.motionX > config.walkAnimationMinSpeed,
       walkDistance: active ? walkDelta : 0,
       rising: this.vy < 0,
       flipProgress: this.airborne === 'backflip'
@@ -492,6 +499,7 @@ export class CharacterController {
   }
 
   driveThroughTerrain(position: Rapier.Vector) {
+    this.drilling = true;
     this.walkDirection = position.x < this.current.x ? -1 : 1;
     this.body.setNextKinematicTranslation({ x: position.x / scale, y: position.y / scale });
     this.vx = this.vy = 0;

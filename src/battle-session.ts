@@ -40,6 +40,7 @@ export class BattleSession extends DuelRules {
         get facing() { return physics.character.facing; },
         get terrainRevision() { return physics.botTerrainRevision; },
         get grounded() { return physics.character.onGround; },
+        get settled() { return physics.character.onGround && !physics.character.moving; },
         get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
         get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
         get power() { return physics.weapon.power; },

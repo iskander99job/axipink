@@ -21,6 +21,7 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly facing: Facing;
   readonly terrainRevision: number;
   readonly grounded: boolean;
+  readonly settled: boolean;
   readonly ready: boolean;
   readonly aimDegrees: number;
   readonly power: number;
@@ -60,6 +61,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export class BotController {
   private phase: 'wait' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' | 'tactics' | 'hold' = 'wait';
   private elapsed = 0;
+  private teleportPause?: number;
   private dynamiteRetreat?: { direction: Facing; position: Point };
   private delay = 0;
   private walkUntil = 0;
@@ -92,6 +94,7 @@ export class BotController {
   reset() {
     this.dynamiteRetreat = undefined;
     this.elapsed = 0;
+    this.teleportPause = undefined;
     this.delay = this.config.delay[0] + this.random() * (this.config.delay[1] - this.config.delay[0]);
     this.shot = undefined;
     this.search = undefined;
@@ -166,20 +169,26 @@ export class BotController {
   step(seconds: number): CharacterCommand {
     const controls = this.controls;
     if (controls.teleportInFlight || this.phase === 'hold') return idle;
-    this.elapsed += seconds;
-    const facing = controls.target.x < controls.position.x ? -1 : 1;
-    if (this.elapsed >= this.config.actionLimit) {
-      controls.cancelCharge();
-      this.tactics = this.grenadeSearch = this.search = undefined;
-      this.phase = 'hold';
-      return idle;
-    }
     if (this.phase === 'fired') {
       if (!controls.weapon.teleport) {
         this.phase = 'hold';
         return idle;
       }
-      controls.equip(defaultWeapon);
+      if (!controls.settled) {
+        this.teleportPause = undefined;
+        return idle;
+      }
+      if (this.teleportPause === undefined) {
+        this.teleportPause = 0.8 + this.random() * 0.4;
+        return idle;
+      }
+      this.teleportPause -= seconds;
+      if (this.teleportPause > 1e-9) return idle;
+      this.teleportPause = undefined;
+      if (!controls.equip(defaultWeapon)) {
+        this.phase = 'hold';
+        return idle;
+      }
       this.shot = undefined;
       if (this.planningOrigin && positionDistance(controls.position, this.planningOrigin) >= positionTolerance) {
         this.beginPosition();
@@ -187,6 +196,14 @@ export class BotController {
         this.phase = 'wait';
       }
     }
+    this.elapsed += seconds;
+    if (this.elapsed >= this.config.actionLimit) {
+      controls.cancelCharge();
+      this.tactics = this.grenadeSearch = this.search = undefined;
+      this.phase = 'hold';
+      return idle;
+    }
+    const facing = controls.target.x < controls.position.x ? -1 : 1;
     if (this.elapsed < this.delay) return idle;
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;

@@ -43,7 +43,9 @@ class RemoteFighter {
     const teleported = from.teleportRevision !== to.teleportRevision;
     const x = teleported ? pose.x : mix(from.x, to.x, alpha);
     const y = teleported ? pose.y : mix(from.y, to.y, alpha);
-    const walkDistance = !teleported && this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
+    const dx = x - this.view.x, dy = y - this.view.y;
+    const walkDistance = !teleported && this.view.visible && pose.walking
+      ? pose.drilling ? Math.hypot(dx, dy) : Math.abs(dx) : 0;
     this.view.visible = pose.visible;
     this.view.position.set(x, y);
     this.facing = pose.facing;

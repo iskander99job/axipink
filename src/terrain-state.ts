@@ -16,7 +16,7 @@ export interface SolidChunk {
   readonly remaining: readonly Ring[];
 }
 
-export interface TerrainCut extends Point { radius: number; to?: Point }
+export interface TerrainCut extends Point { radius: number; to?: Point; arcTolerance?: number }
 
 export interface TerrainChange {
   chunks: readonly SolidChunk[];
@@ -74,7 +74,7 @@ export class TerrainState {
 
   cutBatch(cuts: readonly TerrainCut[]) {
     const byChunk = new Map<Chunk, Ring[]>();
-    for (const { x, y, radius, to } of cuts) {
+    for (const { x, y, radius, to, arcTolerance = 0.0125 } of cuts) {
       const endX = to?.x ?? x, endY = to?.y ?? y;
       if (![x, y, endX, endY, radius].every(Number.isFinite) || radius <= 0) continue;
       const firstColumn = Math.max(0, Math.floor((Math.min(x, endX) - radius) / this.chunkSize));
@@ -84,7 +84,8 @@ export class TerrainState {
       if (firstColumn > lastColumn || firstRow > lastRow) continue;
 
       // Reuse each cutter polygon in every intersected chunk to keep seams aligned.
-      const step = 2 * Math.acos(1 - Math.min(1, 0.0125 / radius));
+      const tolerance = Number.isFinite(arcTolerance) ? Math.max(0.0125, arcTolerance) : 0.0125;
+      const step = 2 * Math.acos(1 - Math.min(1, tolerance / radius));
       const segments = Math.max(12, Math.ceil(2 * Math.PI / step / 4) * 4);
       const points: number[] = [];
       if (x === endX && y === endY) {
