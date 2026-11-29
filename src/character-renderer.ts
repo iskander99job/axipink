@@ -94,10 +94,8 @@ export class CharacterRenderer {
     if (weapon) {
       const wanted = weapon.held === held;
       weapon.wanted = wanted;
-      if (wanted) {
-        weapon.aim = aim;
-        if (weapon.rotor) weapon.rotor.scale.y = rotorScale;
-      }
+      if (wanted) weapon.aim = aim;
+      if (weapon.rotor) weapon.rotor.scale.y = wanted ? rotorScale : 1;
       return;
     }
     if (!held || !instantiate) return;

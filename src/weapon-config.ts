@@ -82,6 +82,7 @@ export interface TerrainToolConfig {
   cutRadius: number;
   reach: number;
   cutLead: number;
+  contactRadius: number;
   cutStride: number;
   hitRadius: number;
   hitInterval: number;
@@ -205,7 +206,7 @@ export const drill = {
   held: { art: drillId, scale: 7, pivot: { x: 14, y: 13 }, mount: { x: 245, y: 310 },
     nearGrip: { x: 14, y: 18 }, farGrip: { x: 27, y: 15 }, muzzle: { x: 56, y: 13 },
     rotor: { art: 'drill-rotor', axisY: 13 } },
-  tool: { maxAngle: Math.PI / 12, speed: 46, cutRadius: 16, reach: 17, cutLead: 7, cutStride: 3.5,
+  tool: { maxAngle: Math.PI / 12, speed: 46, cutRadius: 16, reach: 17, cutLead: 7, contactRadius: 5, cutStride: 3.5,
     hitRadius: 5, hitInterval: 0.4, damage: 4, impulseSpeed: 32 },
 } satisfies WeaponConfig;
 

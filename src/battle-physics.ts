@@ -18,7 +18,7 @@ import { fighterGroup, unitsPerMeter } from './physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
-import type { HitscanConfig, Point, WeaponConfig } from './weapon-config';
+import type { HitscanConfig, Point, TerrainToolConfig, WeaponConfig } from './weapon-config';
 import type { TerrainToolRun } from './weapon-controller';
 import { WeaponController } from './weapon-controller';
 const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
@@ -82,6 +82,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       (owner, position) => this.teleport(owner, position));
     this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action),
       (weapon, shooter, muzzle, direction, config) => this.fireHitscan(weapon, shooter, muzzle, direction, config),
+      (origin, direction, config) => this.terrainToolContact(origin, direction, config),
       (tool, dt) => this.driveTerrainTool(tool, dt), recoil);
     try {
       const start = performance.now();
@@ -446,6 +447,18 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return false;
   }
 
+  private terrainToolContact(origin: Point, direction: Point, config: TerrainToolConfig) {
+    // Keep the activation probe on the forward axis. The floor beneath the
+    // shooter is outside the drill head's contact radius.
+    const samples = Math.ceil(config.reach / config.contactRadius);
+    for (let i = 1; i <= samples; i++) {
+      const distance = config.reach * i / samples;
+      if (this.overlapsSolid(origin.x + direction.x * distance, origin.y + direction.y * distance,
+        config.contactRadius)) return true;
+    }
+    return false;
+  }
+
   private driveTerrainTool(run: TerrainToolRun, dt: number) {
     const { shooter, config, direction } = run;
     if ((!this.battle && run.elapsed >= duelConfig.turnSeconds) || !shooter.canDriveTerrainTool ||
@@ -458,6 +471,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) return false;
     const tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
     const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead };
+    if (run.cutFront) {
+      // Probe the leading cap of the next cut. The current bit position
+      // can be clear because the previous cut already reached ahead of it.
+      const front = config.cutRadius - config.contactRadius;
+      if (!this.overlapsSolid(cutter.x + direction.x * front, cutter.y + direction.y * front, config.contactRadius)) {
+        return false;
+      }
+    }
     const cutFront = run.cutFront ?? origin;
     if (!run.cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
       try {
@@ -501,11 +522,15 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       const input = botInput ?? readInput();
       return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
     };
+    const droveTool = this.weapon.drives(this.character);
+    // Resolve the running tool before character movement so losing contact
+    // hands control back to the ordinary gravity solver on this same step.
+    if (droveTool) this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
     for (const character of this.characters) {
       if (this.weapon.drives(character)) continue;
       character.beforeStep(timestep, character === this.character ? commandInput : noInput);
     }
-    this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
+    if (!droveTool) this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
     this.weapon.projectiles.step();
     for (const character of this.characters) character.afterStep(timestep);
     this.afterPhysicsStep();
