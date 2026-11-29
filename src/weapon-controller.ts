@@ -30,6 +30,7 @@ export interface TerrainToolRun {
   direction: Point;
   elapsed: number;
   cutFront?: Point;
+  cutEnd?: Point;
   nextHit: Map<CharacterController, number>;
 }
 
@@ -69,6 +70,7 @@ export class WeaponController {
     private readonly hitscan: (weapon: string, shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) => void,
     private readonly hasToolContact: (origin: Point, direction: Point, config: TerrainToolConfig) => boolean,
     private readonly driveTool: (tool: TerrainToolRun, dt: number) => boolean,
+    private readonly closeToolCut: (tool: TerrainToolRun) => void,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {}
 
   loadout(actor: CharacterController) {
@@ -136,8 +138,10 @@ export class WeaponController {
   }
 
   stopTool(finish = true) {
-    if (!this.tool) return false;
+    const tool = this.tool;
+    if (!tool) return false;
     this.tool = undefined;
+    this.closeToolCut(tool);
     if (finish) this.authorize({ type: 'FINISH_ATTACK' });
     return true;
   }
@@ -271,7 +275,7 @@ export class WeaponController {
   detach() {
     this.cancel();
     this.burst = undefined;
-    this.stopTool(false);
+    this.tool = undefined;
   }
 
   dispose() {

@@ -39,8 +39,20 @@ function sameEdges(a: Segment[], b: Segment[]) {
 
 function distanceSquared([ax, ay, bx, by]: Segment, x: number, y: number) {
   const dx = bx - ax, dy = by - ay;
-  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length)) : 0;
   return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+}
+
+function sweepTouchesEdge(sweep: Segment, edge: Segment, radiusSquared: number) {
+  const [ax, ay, bx, by] = sweep, [cx, cy, dx, dy] = edge;
+  if (distanceSquared(edge, ax, ay) <= radiusSquared || distanceSquared(edge, bx, by) <= radiusSquared ||
+      distanceSquared(sweep, cx, cy) <= radiusSquared || distanceSquared(sweep, dx, dy) <= radiusSquared) return true;
+  // The closest points can also be an intersection inside both segments.
+  const side = (x: number, y: number, ux: number, uy: number, vx: number, vy: number) =>
+    (vx - ux) * (y - uy) - (vy - uy) * (x - ux);
+  return side(cx, cy, ax, ay, bx, by) * side(dx, dy, ax, ay, bx, by) < 0 &&
+    side(ax, ay, cx, cy, dx, dy) * side(bx, by, cx, cy, dx, dy) < 0;
 }
 
 export class BattlePhysics<Actor extends CharacterController = CharacterController> {
@@ -82,7 +94,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action),
       (weapon, shooter, muzzle, direction, config) => this.fireHitscan(weapon, shooter, muzzle, direction, config),
       (origin, direction, config) => this.terrainToolContact(origin, direction, config),
-      (tool, dt) => this.driveTerrainTool(tool, dt), recoil);
+      (tool, dt) => this.driveTerrainTool(tool, dt), (tool) => this.closeTerrainToolCut(tool), recoil);
     try {
       const start = performance.now();
       for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
@@ -459,15 +471,46 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   }
 
   private terrainToolContact(origin: Point, direction: Point, config: TerrainToolConfig) {
-    // Keep the activation probe on the forward axis. The floor beneath the
-    // shooter is outside the drill head's contact radius.
-    const samples = Math.ceil(config.reach / config.contactRadius);
-    for (let i = 1; i <= samples; i++) {
-      const distance = config.reach * i / samples;
-      if (this.overlapsSolid(origin.x + direction.x * distance, origin.y + direction.y * distance,
-        config.contactRadius)) return true;
+    return this.terrainToolSweep({ x: origin.x, y: origin.y - config.cutLift }, {
+      x: origin.x + direction.x * config.cutLead,
+      y: origin.y + direction.y * config.cutLead - config.cutLift,
+    }, config.cutRadius);
+  }
+
+  private terrainToolSweep(from: Point, to: Point, radius: number) {
+    const size = this.terrain.chunkSize;
+    const sweep: Segment = [from.x * polygonScale, from.y * polygonScale, to.x * polygonScale, to.y * polygonScale];
+    const radiusSquared = (radius * polygonScale) ** 2;
+    for (let row = Math.floor((Math.min(from.y, to.y) - radius) / size);
+      row <= Math.floor((Math.max(from.y, to.y) + radius) / size); row++) {
+      for (let column = Math.floor((Math.min(from.x, to.x) - radius) / size);
+        column <= Math.floor((Math.max(from.x, to.x) + radius) / size); column++) {
+        const chunk = this.terrain.solidChunk(column, row);
+        if (!chunk?.remaining.length) continue;
+        if (containsSolid(chunk, sweep[0], sweep[1]) || containsSolid(chunk, sweep[2], sweep[3]) ||
+            this.boundaries.get(chunk)?.edges.some((edge) => sweepTouchesEdge(sweep, edge, radiusSquared))) return true;
+      }
     }
     return false;
+  }
+
+  private cutTerrainTool(run: TerrainToolRun, end: Point, start?: Point) {
+    const { cutRadius: radius, cutArcTolerance: arcTolerance } = run.config;
+    try {
+      if (this.terrain.cutBatch([{ ...(start ?? end), to: end, radius, arcTolerance }])) {
+        this.emit({ type: 'terrain-tool-dust', ...end, direction: run.direction.x > 0 ? 1 : -1 });
+      }
+      return true;
+    } catch (error: unknown) {
+      console.error('Не удалось прорезать грунт.', error);
+      return false;
+    }
+  }
+
+  private closeTerrainToolCut(run: TerrainToolRun) {
+    const { cutFront, cutEnd } = run;
+    run.cutFront = run.cutEnd = undefined;
+    if (cutFront && cutEnd && cutFront !== cutEnd) this.cutTerrainTool(run, cutEnd, cutFront);
   }
 
   private terrainToolFooting(position: Point) {
@@ -511,32 +554,25 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       // successive cut follow that drop. Reanchor after falling out of range.
       const axisY = run.cutFront.y + (cutter.x - run.cutFront.x) * direction.y / direction.x;
       if (Math.abs(cutter.y - axisY) <= config.cutRadius - radius - halfSegment) cutter.y = axisY;
-      else run.cutFront = undefined;
+      else this.closeTerrainToolCut(run);
     }
-    const front = config.cutRadius - config.contactRadius;
-    const contact = run.cutFront
-      ? this.overlapsSolid(cutter.x + direction.x * front, cutter.y + direction.y * front, config.contactRadius)
-      : this.terrainToolContact(origin, direction, config);
+    const cutFront = run.cutFront;
+    const start = cutFront ?? { x: origin.x, y: origin.y - config.cutLift };
+    const contact = this.terrainToolSweep(start, cutter, config.cutRadius);
     let advancing = false;
     if (!contact || next.x < radius || next.x > this.width - radius ||
         next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) {
-      run.cutFront = undefined;
+      this.closeTerrainToolCut(run);
     } else {
-      const cutFront = run.cutFront;
-      if (!cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
-        // Overlapping circles leave shallow rounded ridges. Lift their centers
-        // to gain headroom while keeping the step down from the original floor small.
-        const profile = { radius: config.cutRadius, arcTolerance: config.cutArcTolerance };
-        const cuts = [{ ...cutter, ...profile }];
-        if (!cutFront) cuts.push({ x: origin.x, y: origin.y - config.cutLift, ...profile });
-        try {
-          if (this.terrain.cutBatch(cuts)) {
-            this.emit({ type: 'terrain-tool-dust', ...tip, direction: direction.x > 0 ? 1 : -1 });
-          }
-        } catch (error: unknown) {
-          console.error('Не удалось прорезать грунт.', error);
-          return false;
-        }
+      run.cutEnd = cutter;
+      const diskContact = this.overlapsSolid(cutter.x, cutter.y, config.cutRadius);
+      if (!cutFront || !diskContact || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
+        const front = config.cutRadius - config.contactRadius;
+        const deepContact = this.overlapsSolid(cutter.x + direction.x * front,
+          cutter.y + direction.y * front, config.contactRadius);
+        // Round stamps keep the usual marks within solid terrain. At a rim
+        // sweep the full width between stamps to remove the remaining lips.
+        if (!this.cutTerrainTool(run, cutter, cutFront && deepContact && diskContact ? undefined : start)) return false;
         run.cutFront = cutter;
       }
       // Three slightly wider disks cover the capsule, including the gaps
