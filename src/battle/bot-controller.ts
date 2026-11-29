@@ -302,7 +302,7 @@ export class BotController {
     const position = { ...controls.position }, target = { ...controls.target };
     const angles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
     const margin = this.config.search?.blastMargin ?? 8;
-    const choices = range >= 145 ? ['fragmentation-grenade', 'grenade'] : ['grenade'];
+    const choices = range >= 145 ? ['sticky-grenade', 'fragmentation-grenade', 'grenade'] : ['grenade'];
     for (const weapon of choices) {
       if (!controls.equip(weapon)) continue;
       const shot = yield* planRestingThrow(controls, position, target, facing, angles, margin);

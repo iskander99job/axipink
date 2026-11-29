@@ -19,6 +19,7 @@ interface Projectile {
   age: number;
   lastBounce: number;
   speedBeforeStep: number;
+  velocityBeforeStep?: Point;
   nextTrail: number;
   throwable?: ThrowableProjectile;
 }
@@ -109,7 +110,14 @@ export class ProjectileManager {
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
-    this.createProjectile(id, config, x, y, direction, launchSpeed(charge) / scale, owner, wind);
+    const entry = this.createProjectile(id, config, x, y, direction, launchSpeed(charge) / scale, owner, wind);
+    if (hit && projectile.mode === 'throwable' && projectile.throwable.stickToTerrain && !hit.collider.parent()) {
+      entry.throwable?.stick(entry.body, {
+        x: origin.x / scale + movement.x * hit.time_of_impact,
+        y: origin.y / scale + movement.y * hit.time_of_impact,
+      }, hit.normal1, entry.age);
+      entry.previous = entry.body.translation();
+    }
   }
 
   private createProjectile(id: string, config: ProjectilePayload, x: number, y: number,
@@ -136,6 +144,7 @@ export class ProjectileManager {
         throwable: projectile.mode === 'throwable' ? new ThrowableProjectile(projectile.throwable) : undefined };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
+      return entry;
     } catch (error) {
       this.world.removeRigidBody(body);
       throw error;
@@ -151,12 +160,15 @@ export class ProjectileManager {
       if (projectile.throwable) {
         const velocity = projectile.body.linvel();
         projectile.speedBeforeStep = Math.hypot(velocity.x, velocity.y) * scale;
+        const config = projectile.config.projectile;
+        if (config.mode === 'throwable' && config.throwable.stickToTerrain) projectile.velocityBeforeStep = velocity;
       }
     }
     this.world.step(this.events, this.hooks);
   }
 
   resolve(dt: number) {
+    let contacts: Map<Projectile, { center: Point; normal: Point }> | undefined;
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -173,6 +185,18 @@ export class ProjectileManager {
         } else if (mode === 'impact') {
           this.impacts.set(projectile, undefined);
         } else {
+          const config = projectile.config.projectile;
+          if (config.mode === 'throwable' && config.throwable.stickToTerrain) {
+            const surface = this.world.getCollider(other);
+            if (surface && !surface.parent() && !contacts?.has(projectile)) {
+              const contact = this.terrainAttachment(projectile, surface, dt);
+              if (contact) {
+                (contacts ??= new Map()).set(projectile, contact);
+                return;
+              }
+            }
+          }
+          if (contacts?.has(projectile)) return;
           projectile.throwable?.onContact(projectile.body);
           if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
             projectile.lastBounce = projectile.age;
@@ -181,22 +205,26 @@ export class ProjectileManager {
         }
       }
     });
-    let bursts: { config: FragmentBurstConfig; position: Point }[] | undefined;
+    let bursts: { config: FragmentBurstConfig; position: Point; normal?: Point }[] | undefined;
     for (const entry of this.projectiles.values()) {
       entry.age += dt;
+      const contact = contacts?.get(entry);
+      if (contact) entry.throwable?.stick(entry.body, contact.center, contact.normal, entry.age);
       const position = entry.body.translation();
       const x = position.x * scale, y = position.y * scale;
       const { mode, lifetime } = entry.config.projectile;
-      const expired = entry.age >= lifetime;
+      const normal = entry.throwable?.surfaceNormal;
+      const sticky = entry.config.projectile.mode === 'throwable' && entry.config.projectile.throwable.stickToTerrain;
+      const expired = !normal && entry.age >= lifetime;
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       const detonate = this.impacts.has(entry) || (entry.throwable &&
-        (expired || entry.throwable.shouldDetonate(dt, this.world, entry.body, entry.collider)));
+        ((expired && !sticky) || entry.throwable.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider)));
       if (detonate || expired || (mode !== 'throwable' && outside)) {
         this.remove(entry);
         if (detonate) {
           const position = { x, y };
           this.explosions.detonate(entry.id, position, entry.config.explosion, this.impacts.get(entry));
-          if (entry.config.fragments) (bursts ??= []).push({ config: entry.config.fragments, position });
+          if (entry.config.fragments) (bursts ??= []).push({ config: entry.config.fragments, position, normal });
         }
       } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
@@ -206,15 +234,44 @@ export class ProjectileManager {
     }
     this.impacts.clear();
     // Register children after resolving this step, so their age and contacts start together.
-    if (bursts) for (const { config, position } of bursts) this.spawnFragments(config, position);
+    if (bursts) for (const { config, position, normal } of bursts) this.spawnFragments(config, position, normal);
   }
 
-  private spawnFragments(config: FragmentBurstConfig, origin: Point) {
+  private terrainAttachment(entry: Projectile, surface: Rapier.Collider, dt: number) {
+    const radius = entry.config.projectile.radius / scale;
+    const contact = surface.contactCollider(entry.collider, radius);
+    if (contact) {
+      const { point1: point, normal1: normal } = contact;
+      return { center: { x: point.x + normal.x * radius, y: point.y + normal.y * radius }, normal };
+    }
+    let normal: Point | undefined;
+    this.world.contactPair(surface, entry.collider, (manifold, flipped) => {
+      if (normal || !manifold.numContacts()) return;
+      const vector = manifold.normal();
+      const sign = flipped ? -1 : 1;
+      normal = { x: vector.x * sign, y: vector.y * sign };
+    });
+    if (normal) return { center: entry.body.translation(), normal };
+
+    // A transient CCD contact may have no remaining manifold by the end of the step.
+    const velocity = entry.velocityBeforeStep;
+    if (!velocity) return;
+    const travel = { x: velocity.x * dt, y: (velocity.y + this.world.gravity.y * entry.config.projectile.gravityScale * dt) * dt };
+    const hit = this.world.castShape(entry.previous, 0, travel, new this.api.Ball(radius), 0, 1, true,
+      this.api.QueryFilterFlags.ONLY_FIXED, undefined, undefined, undefined, (other) => other.handle === surface.handle);
+    if (hit) return {
+      center: { x: entry.previous.x + travel.x * hit.time_of_impact, y: entry.previous.y + travel.y * hit.time_of_impact },
+      normal: hit.normal1,
+    };
+  }
+
+  private spawnFragments(config: FragmentBurstConfig, origin: Point, normal?: Point) {
     const halfAngle = config.halfAngleDegrees * Math.PI / 180;
     const offset = config.projectile.radius + 1;
+    const axis = normal ? Math.atan2(normal.y, normal.x) : -Math.PI / 2;
     for (let i = 0; i < config.count; i++) {
       const spread = config.count > 1 ? 2 * i / (config.count - 1) - 1 : 0;
-      const angle = -Math.PI / 2 + halfAngle * spread;
+      const angle = axis + halfAngle * spread;
       const direction = { x: Math.cos(angle), y: Math.sin(angle) };
       this.createProjectile(`projectile-${++this.serial}`, config,
         (origin.x + direction.x * offset) / scale, (origin.y + direction.y * offset) / scale,

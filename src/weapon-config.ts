@@ -18,6 +18,7 @@ export interface ThrowableConfig {
   restSeconds: number;
   contactLinearDamping: number;
   angularDamping: number;
+  stickToTerrain?: { delaySeconds: number };
 }
 
 type ProjectileArt = { art: string; width: number; pivot: Point; radius: number; gravityScale: number;
@@ -95,7 +96,7 @@ const baseWeapons = {
   },
 } satisfies Record<string, WeaponConfig>;
 
-const fragmentationGrenade: WeaponConfig = {
+const fragmentationGrenade = {
   ...baseWeapons.grenade,
   label: 'Осколочная граната',
   held: { ...baseWeapons.grenade.held, art: 'fragmentation-grenade' },
@@ -107,8 +108,23 @@ const fragmentationGrenade: WeaponConfig = {
       gravityScale: ballisticGravityScale, restitution: 0, mode: 'fragment', lifetime: 3, orientToVelocity: true },
     explosion: { cutRadius: 12, forceRadius: 26, impulseSpeed: 95, maxDamage: 15, damageRadius: 27 },
   },
+} satisfies WeaponConfig;
+
+const stickyGrenade: WeaponConfig = {
+  ...fragmentationGrenade,
+  label: 'Липучая граната',
+  held: { ...baseWeapons.grenade.held, art: 'sticky-grenade' },
+  projectile: { ...baseWeapons.grenade.projectile, art: 'sticky-grenade', restitution: 0,
+    throwable: { ...baseWeapons.grenade.projectile.throwable, stickToTerrain: { delaySeconds: 1 } } },
+  fragments: {
+    ...fragmentationGrenade.fragments,
+    count: 7,
+    explosion: { ...fragmentationGrenade.fragments.explosion, maxDamage: 20 },
+  },
 };
 
-for (const [id, config] of Object.entries({ ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade })) {
+for (const [id, config] of Object.entries({
+  ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade,
+})) {
   weaponRegistry.register(id, config);
 }

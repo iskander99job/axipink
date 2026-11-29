@@ -152,7 +152,9 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
   const { projectile } = world.weapon;
   if (projectile.mode !== 'throwable') return;
   const { muzzle, direction } = world.ray(shot.angle * radians, facing);
-  if (world.projectileHit(position, muzzle)) return;
+  const sticky = projectile.throwable.stickToTerrain;
+  const launchHit = world.throwTerrainHit(position, muzzle);
+  if (launchHit) return sticky ? launchHit.position : undefined;
   const speed = launchSpeed(shot.power);
   let vx = speed * direction.x, vy = speed * direction.y;
   let from = muzzle;
@@ -167,6 +169,7 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
     vy = nextVy;
     const hit = world.throwTerrainHit(from, to);
     if (hit) {
+      if (sticky) return hit.position;
       damping = contactDamping;
       const { normalX: nx, normalY: ny } = hit;
       const normalSpeed = vx * nx + vy * ny;
@@ -180,7 +183,7 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
       from = to;
     }
   }
-  return from;
+  return sticky ? undefined : from;
 }
 
 export function throwSafetyRadius(world: ThrowWorld) {
