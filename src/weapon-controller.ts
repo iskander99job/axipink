@@ -192,7 +192,7 @@ export class WeaponController {
     const authorized = shot.config.teleport
       ? this.authorize({ type: 'USE_UTILITY' })
       : this.authorize({ type: 'ATTACK', weapon: key, angle: aim, direction: facing,
-        power: shot.power, firingSeconds, continuous: !!shot.config.tool,
+        power: shot.power, firingSeconds: tool?.maxSeconds ?? firingSeconds, continuous: !!shot.config.tool,
         boundedSettle: !!(shot.config.tool || shot.config.hitscan || (projectile?.mode === 'throwable' && !shot.config.fragments)) });
     if (!authorized) return false;
     const { held, hitscan } = shot.config;
@@ -224,6 +224,10 @@ export class WeaponController {
     if (ammo !== null) loadout.ammo[key] = ammo - 1;
     this.recoil?.(active, held);
     return true;
+  }
+
+  finishExpiredTool() {
+    if (this.tool && this.tool.elapsed + 1e-9 >= this.tool.config.maxSeconds) this.stopTool();
   }
 
   private stepTool(tool: TerrainToolRun, dt: number, active: CharacterController) {

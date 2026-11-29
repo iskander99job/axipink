@@ -1,6 +1,5 @@
 import type { EmitCue } from './presentation-cue';
 import type { BattleAction } from './battle/battle-manager';
-import { duelConfig } from './battle/battle-config';
 import type { BattlePort } from './battle-port';
 import { chooseDuelSpawns } from './battle/duel-spawn';
 import type { SpawnPosition } from './battle/duel-spawn';
@@ -499,7 +498,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   private driveTerrainTool(run: TerrainToolRun, dt: number) {
     const { shooter, config, direction } = run;
-    if ((!this.battle && run.elapsed >= duelConfig.turnSeconds) || !shooter.canDriveTerrainTool ||
+    if (!shooter.canDriveTerrainTool ||
         (this.battle && !this.characters.some((actor) => actor !== shooter && actor.enabled))) return false;
     const origin = shooter.position;
     const move = config.speed * dt;
@@ -590,6 +589,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.weapon.projectiles.resolve(timestep);
     this.battle?.step(timestep, this.weapon.projectiles.count,
       this.characters.some((character) => character.moving));
+    this.weapon.finishExpiredTool();
   }
 
   protected afterPhysicsStep() {}

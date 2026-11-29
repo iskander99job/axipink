@@ -34,7 +34,7 @@ export class TurnManager {
     this.shotTaken = true;
     this.continuous = continuous;
     if (continuous || firingSeconds > 0) {
-      if (!continuous) this.remaining = firingSeconds;
+      if (firingSeconds > 0) this.remaining = continuous ? Math.min(this.remaining, firingSeconds) : firingSeconds;
       this.phase = 'FIRING';
     } else {
       this.retreat();
