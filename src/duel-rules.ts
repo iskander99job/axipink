@@ -17,7 +17,7 @@ export class DuelRules implements BattlePort {
   }
 
   get wind() { return this.core.turn.wind; }
-  get canAct() { return this.core.canControl; }
+  get canAct() { return this.core.canAim; }
   get finished() { return this.core.result !== undefined; }
 
   dispatch(command: BattleCommand) { return this.core.dispatch(command); }
@@ -29,7 +29,7 @@ export class DuelRules implements BattlePort {
 
   surrender(playerId: string) {
     if (!this.core.surrender(playerId)) return false;
-    this.physics.weapon.cancel();
+    this.physics.weapon.detach();
     this.physics.weapon.projectiles.clear();
     return true;
   }

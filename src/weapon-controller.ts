@@ -12,14 +12,27 @@ export interface WeaponLoadout {
   ammo: Record<string, number | null>;
 }
 
+interface Burst {
+  shooter: CharacterController;
+  key: string;
+  held: WeaponConfig['held'];
+  bullet: HitscanConfig;
+  spread: number;
+  interval: number;
+  remaining: number;
+  untilNext: number;
+}
+
 export class WeaponController {
   readonly aim = new AimController();
   private readonly loadouts = new WeakMap<CharacterController, WeaponLoadout>();
   private active?: CharacterController;
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; aim?: number; facing?: -1 | 1 };
+  private burst?: Burst;
   power = 0;
 
+  get isFiring() { return this.burst !== undefined; }
   get isCharging() { return this.charging !== undefined; }
 
   constructor(readonly projectiles: ProjectileManager,
@@ -46,7 +59,7 @@ export class WeaponController {
   }
 
   equip(actor: CharacterController, key: string) {
-    if (actor !== this.active || !actor.canAim || this.charging || this.pending || !weaponRegistry.get(key)) return false;
+    if (actor !== this.active || !actor.canAim || this.charging || this.pending || this.burst || !weaponRegistry.get(key)) return false;
     const loadout = this.loadout(actor);
     if (loadout.ammo[key] === 0 || !this.authorize({ type: 'EQUIP', weapon: key })) return false;
     loadout.selected = key;
@@ -54,7 +67,7 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (shooter !== this.active || !this.selected?.projectile || !shooter.canAim || this.charging || this.pending ||
+    if (shooter !== this.active || !this.selected?.projectile || !shooter.canAim || this.charging || this.pending || this.burst ||
       this.projectiles.teleportInFlight) return false;
     const loadout = this.loadout(shooter);
     if (loadout.ammo[loadout.selected] === 0) return false;
@@ -65,7 +78,7 @@ export class WeaponController {
 
   fire(shooter: CharacterController) {
     const config = this.selected;
-    if (shooter !== this.active || !config?.hitscan || !shooter.canAim || this.charging || this.pending ||
+    if (shooter !== this.active || !config?.hitscan || !shooter.canAim || this.charging || this.pending || this.burst ||
         this.projectiles.teleportInFlight) return false;
     this.pending = { shooter, config, power: 0, aim: this.aim.angle, facing: shooter.facing };
     return true;
@@ -85,6 +98,10 @@ export class WeaponController {
   }
 
   beforeStep(dt: number, active: CharacterController, wind: number) {
+    if (this.burst) {
+      this.stepBurst(this.burst, dt, active);
+      return;
+    }
     if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / weaponCharge.seconds);
     const shot = this.pending;
     if (!shot) return;
@@ -96,12 +113,21 @@ export class WeaponController {
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
     if (ammo === 0 || this.projectiles.teleportInFlight) return;
+    const interval = shot.config.hitscan?.shotInterval;
+    const firingSeconds = interval && shot.config.hitscan ? (shot.config.hitscan.rounds - 1) * interval : 0;
     const authorized = shot.config.teleport
       ? this.authorize({ type: 'USE_UTILITY' })
       : this.authorize({ type: 'ATTACK', weapon: key, angle: aim, direction: facing,
-        power: shot.power, boundedSettle: !!shot.config.hitscan || (shot.config.projectile.mode === 'throwable' && !shot.config.fragments) });
+        power: shot.power, firingSeconds, boundedSettle: !!shot.config.hitscan || (shot.config.projectile.mode === 'throwable' && !shot.config.fragments) });
     if (!authorized) return;
-    const { held } = shot.config;
+    const { held, hitscan } = shot.config;
+    if (hitscan && interval && firingSeconds > 0) {
+      if (ammo !== null) loadout.ammo[key] = ammo - 1;
+      this.burst = { shooter: active, key, held, bullet: { ...hitscan, rounds: 1 },
+        spread: hitscan.spreadDegrees * Math.PI / 180, interval, remaining: hitscan.rounds, untilNext: 0 };
+      this.stepBurst(this.burst, 0, active, aim, facing);
+      return;
+    }
     const { muzzle, direction } = active.weaponRay(held, aim, facing);
     const pos = active.position;
     const origin = { x: pos.x + muzzle.x, y: pos.y + muzzle.y };
@@ -114,6 +140,28 @@ export class WeaponController {
     this.recoil?.(active, held);
   }
 
+  private stepBurst(burst: Burst, dt: number, active: CharacterController, aim = this.aim.angle, facing = active.facing) {
+    if (active !== burst.shooter || !active.enabled) {
+      this.burst = undefined;
+      return;
+    }
+    burst.untilNext -= dt;
+    if (burst.untilNext > 1e-9) return;
+
+    const { muzzle, direction } = active.weaponRay(burst.held, aim, facing);
+    const position = active.position;
+    const origin = { x: position.x + muzzle.x, y: position.y + muzzle.y };
+    const angle = Math.atan2(direction.y, direction.x) + (Math.random() - 0.5) * burst.spread;
+    this.hitscan(burst.key, active, origin, { x: Math.cos(angle), y: Math.sin(angle) }, burst.bullet);
+    this.recoil?.(active, burst.held);
+    burst.untilNext += burst.interval;
+    burst.remaining--;
+    if (!burst.remaining) {
+      this.burst = undefined;
+      this.authorize({ type: 'FINISH_ATTACK' });
+    }
+  }
+
   stats() { return { projectiles: this.projectiles.count, explosionMs: this.explosions.lastMs }; }
 
   reset() {
@@ -124,6 +172,7 @@ export class WeaponController {
 
   detach() {
     this.cancel();
+    this.burst = undefined;
   }
 
   dispose() {

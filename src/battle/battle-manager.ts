@@ -10,8 +10,8 @@ export type BattleAction =
   { type: 'EQUIP'; weapon: string } |
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
-  { type: 'CHARGE' | 'USE_UTILITY' } |
-  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean };
+  { type: 'CHARGE' | 'USE_UTILITY' | 'FINISH_ATTACK' } |
+  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number; boundedSettle?: boolean; firingSeconds?: number };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
 export type BattleEvent = { id: string; damage: number; dead: boolean };
@@ -39,13 +39,23 @@ export class BattleManager {
 
   get canControl() { return this.turn.phase === 'PLAYER_CONTROL' && this.activeFighter !== undefined; }
 
+  get canAim() {
+    return (this.turn.phase === 'PLAYER_CONTROL' || this.turn.phase === 'FIRING') && this.activeFighter !== undefined;
+  }
+
   get canMove() { return (this.turn.phase === 'PLAYER_CONTROL' || this.turn.phase === 'RETREAT') && this.activeFighter !== undefined; }
 
   dispatch(command: BattleCommand) {
     if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
     if (command.type === 'MOVE') return this.canMove;
+    if (command.type === 'AIM') return this.canAim;
+    if (command.type === 'FINISH_ATTACK') {
+      if (this.turn.phase !== 'FIRING') return false;
+      this.turn.retreat();
+      return true;
+    }
     if (!this.canControl) return false;
-    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle);
+    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle, command.firingSeconds);
     return true;
   }
 
@@ -101,6 +111,7 @@ export class BattleManager {
       (!this.activeFighter || new Set(this.participants.fighters.filter(({ id }) => this.health.hp(id) > 0).map(({ ownerId }) => ownerId)).size <= 1)) {
       this.turn.settle();
     }
+    if (this.turn.phase === 'FIRING' && !this.activeFighter) this.turn.settle();
     this.turn.tick(delta, projectiles, moving);
   }
 }

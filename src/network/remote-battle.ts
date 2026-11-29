@@ -106,6 +106,7 @@ export class RemoteBattle implements WeaponInputPort {
   private get localTurn() { return this.network.latest?.activeSlot === this.network.info.slot; }
   get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
+  get isFiring() { return this.network.latest?.phase === 'FIRING'; }
   get canAim() { return this.canControl; }
   get angle() {
     const state = this.network.latest;
@@ -160,9 +161,11 @@ export class RemoteBattle implements WeaponInputPort {
     this.interval = window.setInterval(() => {
       if (this.canMove && !document.hidden) this.network.send({ type: 'move', ...readInput() });
       if (this.aimChanged && this.canAim && this.desiredTurn === this.network.latest?.turn) {
-        this.network.send({ type: 'aim', angle: this.angle });
+        const sent = this.network.send({ type: 'aim', angle: this.angle });
+        this.aimChanged = this.isFiring && !sent;
+      } else {
+        this.aimChanged = false;
       }
-      this.aimChanged = false;
       this.network.checkTerrain();
     }, snapshotIntervalMs);
   }
@@ -186,7 +189,7 @@ export class RemoteBattle implements WeaponInputPort {
       }
       this.emit(cue);
     }
-    const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished
+    const equipped = (shown.phase === 'PLAYER_CONTROL' || shown.phase === 'FIRING') && !this.finished
       ? weaponRegistry.get(shown.loadouts[shown.activeSlot]?.selected ?? defaultWeapon) : undefined;
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);

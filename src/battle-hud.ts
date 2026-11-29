@@ -17,6 +17,7 @@ const phaseLabels = {
   BATTLE_START: 'Начало боя',
   TURN_START: 'Начало хода',
   PLAYER_CONTROL: 'Ход',
+  FIRING: 'Стрельба',
   RETREAT: 'Отход',
   PROJECTILE_FLIGHT: 'Снаряд в полёте',
   PHYSICS_SETTLING: 'Ожидание остановки',

@@ -1,7 +1,7 @@
 import { rollWind } from './wind-config';
 import type { BattleConfig } from './battle-config';
 
-export type TurnPhase = 'BATTLE_START' | 'TURN_START' | 'PLAYER_CONTROL' | 'RETREAT' |
+export type TurnPhase = 'BATTLE_START' | 'TURN_START' | 'PLAYER_CONTROL' | 'FIRING' | 'RETREAT' |
   'PROJECTILE_FLIGHT' | 'PHYSICS_SETTLING' | 'TURN_END' | 'BATTLE_END';
 
 export class TurnManager {
@@ -28,9 +28,18 @@ export class TurnManager {
     this.phase = 'TURN_START';
   }
 
-  attack(boundedSettle = false) {
+  attack(boundedSettle = false, firingSeconds = 0) {
     this.boundedSettle = boundedSettle;
     this.shotTaken = true;
+    if (firingSeconds > 0) {
+      this.remaining = firingSeconds;
+      this.phase = 'FIRING';
+    } else {
+      this.retreat();
+    }
+  }
+
+  retreat() {
     this.remaining = this.config.retreatSeconds;
     this.phase = 'RETREAT';
   }
@@ -52,6 +61,9 @@ export class TurnManager {
           if (projectiles) this.phase = 'PROJECTILE_FLIGHT';
           else this.settle();
         }
+        break;
+      case 'FIRING':
+        this.remaining = this.countDown(delta);
         break;
       case 'RETREAT':
         this.remaining = this.countDown(delta);

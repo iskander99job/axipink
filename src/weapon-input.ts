@@ -6,6 +6,7 @@ export interface WeaponInputPort {
   equip(id: string): void;
   fire(): boolean;
   readonly canAim: boolean;
+  readonly isFiring: boolean;
   readonly angle: number;
   startCharge(): boolean;
   release(): void;
@@ -57,7 +58,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
     ammo.className = 'arsenal-ammo';
     button.append(image, ammo);
     button.addEventListener('click', () => {
-      if (locked() || !physics?.canAim || held !== undefined || physics.loadout?.ammo[id] === 0) return;
+      if (locked() || !physics?.canAim || physics.isFiring || held !== undefined || physics.loadout?.ammo[id] === 0) return;
       physics.equip(id);
       closeArsenal(true);
     }, options);
@@ -71,7 +72,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
       closeArsenal(true);
       return;
     }
-    if (locked() || !physics?.canAim || held !== undefined) return;
+    if (locked() || !physics?.canAim || physics.isFiring || held !== undefined) return;
     clearAim();
     grid.hidden = backdrop.hidden = false;
     arsenal.setAttribute('aria-expanded', 'true');
@@ -112,7 +113,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   }
 
   function press(source: FireSource) {
-    if (!physics || locked() || !grid.hidden || held !== undefined || !physics.canAim) return false;
+    if (!physics || locked() || !grid.hidden || held !== undefined || !physics.canAim || physics.isFiring) return false;
     const loadout = physics.loadout;
     if (loadout && weaponRegistry.get(loadout.selected)?.hitscan) {
       physics.fire();
@@ -208,7 +209,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
         up.disabled = down.disabled = blocked;
       }
       const loadout = physics?.loadout;
-      arsenal.disabled = blocked || !loadout || !physics?.canAim || held !== undefined;
+      arsenal.disabled = blocked || !loadout || !physics?.canAim || physics.isFiring || held !== undefined;
       if (arsenal.disabled) closeArsenal();
       const current = choices.find(({ id }) => id === loadout?.selected);
       if (current?.icon && currentIcon.getAttribute('src') !== current.icon) currentIcon.src = current.icon;
@@ -228,12 +229,15 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
           button.disabled = count === 0;
         }
       }
-      const fireDisabled = blocked || !physics?.canAim || (loadout && loadout.ammo[loadout.selected] === 0) === true;
+      const firing = physics?.isFiring === true;
+      const empty = loadout?.ammo[loadout.selected] === 0;
+      const aimDisabled = blocked || !physics?.canAim || (empty && !firing);
+      const fireDisabled = aimDisabled || firing;
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;
         if (fireDisabled && held !== undefined) cancelFire();
       }
-      if (physics && !fireDisabled && delta > 0 && (aimPointers.size || aimKeys.size)) {
+      if (physics && !aimDisabled && delta > 0 && (aimPointers.size || aimKeys.size)) {
         let raising = false, lowering = false;
         for (const direction of aimPointers.values()) {
           raising ||= direction === 1;

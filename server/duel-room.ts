@@ -225,6 +225,7 @@ export class DuelRoom extends Room {
       case 'aim':
       case 'release':
       case 'fire': {
+        if (command.type !== 'aim' && !core.canControl) return;
         const { angle } = command;
         if (typeof angle !== 'number' || !(Math.abs(angle) <= Math.PI) || !dispatch({ type: 'AIM', angle })) return;
         weapon.aim.setDegrees(angle * 180 / Math.PI);
@@ -277,7 +278,7 @@ export class DuelRoom extends Room {
       : undefined;
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
-      phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim && !weapon.projectiles.teleportInFlight,
+      phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canAim && character.canAim && !weapon.projectiles.teleportInFlight,
       angle: weapon.aim.angle, power: weapon.power, charging: weapon.isCharging, terrainRevision: this.revision, terrainHash: this.hash,
       loadouts: core.participants.fighters.map((_, slot) => weapon.loadout(this.physics.fighterAt(slot))),
       fighters: core.participants.fighters.map(({ id }, slot) => {

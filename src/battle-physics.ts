@@ -215,7 +215,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       }
       if (!hits) continue;
       const impulse = config.impulseSpeed / config.rounds;
-      actor.applyBlast(x * impulse, Math.min(-48 * hits / config.rounds, y * impulse));
+      actor.applyBlast(x * impulse, Math.min(-(config.liftSpeed ?? 48) * hits / config.rounds, y * impulse));
       this.battle?.directHit(slot, hits * config.damage);
     }
   }

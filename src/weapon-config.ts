@@ -56,6 +56,8 @@ export type ProjectilePayload = ProjectileOutcome & {
 export interface HitscanConfig {
   rounds: number;
   spreadDegrees: number;
+  shotInterval?: number;
+  liftSpeed?: number;
   range: number;
   damage: number;
   cutRadius: number;
@@ -72,7 +74,7 @@ export type WeaponConfig = (ProjectileWeaponConfig |
   { hitscan: HitscanConfig; projectile?: never; explosion?: never; fragments?: never; teleport?: never }) & {
   ammo: number | null;
   label: string;
-  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number };
+  held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean; visualScale?: number; recoilRecoveryMs?: number };
 };
 
 export class WeaponRegistry {
@@ -154,8 +156,17 @@ export const shotgun = {
   hitscan: { rounds: 7, spreadDegrees: 18, range: 150, damage: 13, cutRadius: 4, cutDepth: { min: 1, max: 10 }, impulseSpeed: 145 },
 } satisfies WeaponConfig;
 
+export const uziId = 'uzi';
+export const uzi = {
+  label: 'Узи', ammo: null,
+  held: { art: uziId, scale: 6, pivot: { x: 14, y: 8 }, mount: bazooka.offset,
+    nearGrip: { x: 14, y: 11 }, farGrip: { x: 25, y: 8 }, muzzle: { x: 38, y: 6 }, recoilRecoveryMs: 28 },
+  hitscan: { rounds: 16, spreadDegrees: 2, shotInterval: 5 / 60, range: 260, damage: 5, cutRadius: 2.5,
+    cutDepth: { min: 1, max: 6 }, impulseSpeed: 8, liftSpeed: 1 },
+} satisfies WeaponConfig;
+
 for (const [id, config] of Object.entries({
-  ...baseWeapons, [shotgunId]: shotgun, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
+  ...baseWeapons, [shotgunId]: shotgun, [uziId]: uzi, 'fragmentation-grenade': fragmentationGrenade, 'sticky-grenade': stickyGrenade, 'portable-teleport': portableTeleport,
 })) {
   weaponRegistry.register(id, config);
 }

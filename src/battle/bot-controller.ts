@@ -1,6 +1,6 @@
 import { powerForSpeed, weaponCharge } from '../weapon-charge';
 import type { CharacterCommand } from '../character-controller';
-import { defaultWeapon, maxAimAngle, minAimAngle, shotgun, shotgunId } from '../weapon-config';
+import { defaultWeapon, maxAimAngle, minAimAngle, shotgun, shotgunId, uzi, uziId } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
@@ -21,7 +21,8 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly aimDegrees: number;
   readonly power: number;
   shotgunHits(angle: number, facing: Facing): number;
-  fireShotgun(): boolean;
+  uziHits(angle: number, facing: Facing): boolean;
+  fireHitscan(): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
   canWalk(direction: Facing): boolean;
@@ -44,7 +45,7 @@ interface RetreatPlan {
 
 const idle: CharacterCommand = { direction: 0 };
 const radians = Math.PI / 180;
-const shotgunAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
+const hitscanAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export class BotController {
@@ -106,7 +107,8 @@ export class BotController {
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;
 
-    if (this.phase === 'wait' && !this.teleportSearch && !this.grenadeSearch && this.tryShotgun(facing)) return idle;
+    if (this.phase === 'wait' && !this.teleportSearch && !this.grenadeSearch &&
+        (this.tryShotgun(facing) || this.tryUzi(facing))) return idle;
     if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
       this.teleportTried = true;
       if (!controls.canWalk(1) && !controls.canWalk(-1) && controls.equip('portable-teleport')) {
@@ -226,7 +228,7 @@ export class BotController {
     const center = Math.atan2(dy, dx) / radians;
     let bestAngle = center;
     let bestHits = 1;
-    for (const offset of shotgunAimOffsets) {
+    for (const offset of hitscanAimOffsets) {
       const angle = clamp(center + offset, minAimAngle, maxAimAngle);
       const hits = controls.shotgunHits(angle * radians, facing);
       if (hits <= bestHits) continue;
@@ -235,7 +237,34 @@ export class BotController {
       if (hits === shotgun.hitscan.rounds) break;
     }
     return bestHits > 1 && controls.equip(shotgunId) &&
-      controls.face(facing) && controls.aim(bestAngle) && controls.fireShotgun();
+      controls.face(facing) && controls.aim(bestAngle) && controls.fireHitscan();
+  }
+
+  private uziAim(facing: Facing) {
+    const controls = this.controls;
+    const dx = (controls.target.x - controls.position.x) * facing;
+    const dy = controls.position.y - controls.target.y;
+    const center = clamp(Math.atan2(dy, dx) / radians, minAimAngle, maxAimAngle);
+    if (dx < 0 || Math.hypot(dx, dy) > uzi.hitscan.range) return { center };
+    for (const offset of hitscanAimOffsets) {
+      const angle = clamp(center + offset, minAimAngle, maxAimAngle);
+      if (controls.uziHits(angle * radians, facing)) return { center, angle };
+    }
+    return { center };
+  }
+
+  private tryUzi(facing: Facing) {
+    const controls = this.controls;
+    const { angle } = this.uziAim(facing);
+    return angle !== undefined && controls.equip(uziId) &&
+      controls.face(facing) && controls.aim(angle) && controls.fireHitscan();
+  }
+
+  trackBurst() {
+    const controls = this.controls;
+    if (!controls.ready) return;
+    const { angle, center } = this.uziAim(controls.facing);
+    controls.aim(angle ?? center);
   }
 
   retreat(remaining: number): CharacterCommand {

@@ -109,7 +109,8 @@ export class CharacterRenderer {
   }
 
   playRecoil(held: HeldWeapon) {
-    if (this.equipped?.held === held && held.farGrip && this.recoilElapsed === undefined) {
+    if (this.equipped?.held === held && held.farGrip &&
+        (this.recoilElapsed === undefined || held.recoilRecoveryMs !== undefined)) {
       this.recoilElapsed = 0;
     }
   }
@@ -167,9 +168,10 @@ export class CharacterRenderer {
     if (this.recoilElapsed !== undefined) {
       this.recoilElapsed += deltaMs;
       const t = this.recoilElapsed;
+      const recovery = weapon.held.recoilRecoveryMs ?? motion.recoveryDurationMs;
       this.recoil = t < motion.recoilDurationMs ? ease(t / motion.recoilDurationMs)
-        : 1 - ease((t - motion.recoilDurationMs) / motion.recoveryDurationMs);
-      if (t >= motion.recoilDurationMs + motion.recoveryDurationMs) this.recoilElapsed = undefined;
+        : 1 - ease((t - motion.recoilDurationMs) / recovery);
+      if (t >= motion.recoilDurationMs + recovery) this.recoilElapsed = undefined;
     }
     // Duel ends its control phase as soon as a shot is accepted. Keep the rig
     // attached through the visible recoil and lower it afterward.

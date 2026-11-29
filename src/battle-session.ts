@@ -7,7 +7,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { defaultWeapon, shotgun, weaponRegistry } from './weapon-config';
+import { defaultWeapon, shotgun, uzi, weaponRegistry } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -33,6 +33,7 @@ export class BattleSession extends DuelRules {
       const bazooka = weaponRegistry.get(defaultWeapon)!;
       if (!bazooka.projectile) throw Error('Базука должна использовать снаряд');
       const session = this;
+      const uziBullet = { ...uzi.hitscan, rounds: 1 };
       this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
         get target() { return physics.fighterAt(0).position; },
@@ -45,7 +46,10 @@ export class BattleSession extends DuelRules {
         shotgunHits(angle, facing) {
           return physics.hitscanHits(physics.character, physics.fighterAt(0), shotgun.held, shotgun.hitscan, angle, facing);
         },
-        fireShotgun: () => physics.weapon.fire(physics.character),
+        uziHits(angle, facing) {
+          return physics.hitscanHits(physics.character, physics.fighterAt(0), uzi.held, uziBullet, angle, facing) > 0;
+        },
+        fireHitscan: () => physics.weapon.fire(physics.character),
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
         teleportLanding: (impact) => physics.teleportLanding(impact),
         get weapon() {
@@ -95,14 +99,15 @@ export class BattleSession extends DuelRules {
   }
 
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
-  get canControl() { return this.core.canControl && !this.botTurn && this.hud.inputOpen; }
+  get canControl() { return this.core.canAim && !this.botTurn && this.hud.inputOpen; }
   get canMove() { return this.core.canMove && !this.botTurn && this.hud.inputOpen; }
   get retreating() { return this.core.turn.phase === 'RETREAT'; }
 
   botInput(seconds: number) {
     if (!this.botTurn || !this.bot) return;
     if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining);
-    if (this.canAct) return this.bot.step(seconds);
+    if (this.core.turn.phase === 'FIRING') this.bot.trackBurst();
+    else if (this.core.canControl) return this.bot.step(seconds);
   }
   private onPhase(phase: TurnPhase) {
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
