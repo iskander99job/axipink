@@ -20,6 +20,8 @@ const height = config.halfSegment + config.radius;
 const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
+// Steep slopes keep their tangent motion. Only near-vertical contacts stop horizontal flight.
+const maxWallNormalY = 0.1;
 // Reserve one membership bit for fighters and exclude it from their contact mask.
 const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
 
@@ -34,6 +36,7 @@ export class CharacterController {
   private dead = false;
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
+  private readonly standingFriction: number;
   private readonly controller: Rapier.KinematicCharacterController;
   private readonly probe: Rapier.Ball;
   private readonly collision: Rapier.CharacterCollision;
@@ -76,6 +79,7 @@ export class CharacterController {
       api.ColliderDesc.capsule(config.halfSegment / scale, config.radius / scale)
         .setCollisionGroups(fighterCollisionGroups), this.body,
     );
+    this.standingFriction = this.collider.friction();
     this.controller = world.createCharacterController(config.collisionOffset / scale);
     this.controller.setUp(up);
     this.controller.setMaxSlopeClimbAngle(slopeAngle);
@@ -143,12 +147,14 @@ export class CharacterController {
     }
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
-    if (this.vy < 0) {
+    if (!this.walkDirection || this.vy < 0) {
       for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
-        if ((this.controller.computedCollision(i, this.collision)?.normal1.y ?? 0) > 0.5) {
-          this.vy = 0;
-          break;
+        const normal = this.controller.computedCollision(i, this.collision)?.normal1;
+        if (!normal) continue;
+        if (!this.walkDirection && Math.abs(normal.y) <= maxWallNormalY && this.vx * normal.x < 0) {
+          this.vx = 0;
         }
+        if (this.vy < 0 && normal.y > 0.5) this.vy = 0;
       }
     }
   }
@@ -168,7 +174,10 @@ export class CharacterController {
       { x: pos.x, y: centerY }, 0, down, this.probe, inset, reach, true,
       this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.collider, undefined, this.characterObstacle,
     );
-    let normal = ground && -ground.normal1.y >= minJumpSupportNormal ? ground.normal1 : undefined;
+    // An initial overlap can yield a separation normal instead of the surface normal.
+    // In that case the rays below must confirm support under the feet.
+    let normal = ground && ground.time_of_impact > 0 && -ground.normal1.y >= minJumpSupportNormal
+      ? ground.normal1 : undefined;
     if ((!ground && !this.supportNormal) || normal?.y === -1) return normal;
 
     // A shape cast reports only its first hit. At a corner this can be a side
@@ -353,6 +362,9 @@ export class CharacterController {
   applyBulletImpulse(x: number, y: number, limits: { horizontal: number; upward: number }) {
     if (!this.body.isDynamic()) {
       this.body.setBodyType(this.api.RigidBodyType.Dynamic, true);
+      // Let Rapier resolve the wall's normal impulse without friction braking the fall.
+      this.collider.setFriction(0);
+      this.collider.setFrictionCombineRule(this.api.CoefficientCombineRule.Min);
       this.body.setGravityScale(config.gravity / (this.world.gravity.y * scale), true);
       this.body.enableCcd(true);
       this.body.recomputeMassPropertiesFromColliders();
@@ -374,6 +386,8 @@ export class CharacterController {
 
   private resumeKinematicMovement() {
     this.body.setBodyType(this.api.RigidBodyType.KinematicPositionBased, true);
+    this.collider.setFriction(this.standingFriction);
+    this.collider.setFrictionCombineRule(this.api.CoefficientCombineRule.Average);
     this.body.enableCcd(false);
     this.body.setNextKinematicTranslation(this.body.translation());
     this.blastTime = 0;
