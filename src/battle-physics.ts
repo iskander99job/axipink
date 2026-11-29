@@ -471,6 +471,32 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return false;
   }
 
+  private terrainToolFooting(position: Point) {
+    const { radius, halfSegment, groundProbeFractions, groundProbeInset, groundReach, maxSlopeDegrees } = characterConfig;
+    const size = this.terrain.chunkSize;
+    const minNormal = Math.cos(maxSlopeDegrees * Math.PI / 180);
+    // Clipper can replace colliders during this very step. Read the current
+    // contour so an old floor or a nearby ceiling cannot support the fighter.
+    return groundProbeFractions.some((fraction) => {
+      const x = position.x + radius * fraction;
+      const foot = position.y + halfSegment + radius * Math.sqrt(1 - fraction ** 2);
+      const top = foot - groundProbeInset, bottom = foot + groundReach;
+      for (let row = Math.floor(top / size); row <= Math.floor(bottom / size); row++) {
+        const chunk = this.terrain.solidChunk(Math.floor(x / size), row);
+        if (!chunk) continue;
+        const edges = this.boundaries.get(chunk)?.edges;
+        const px = x * polygonScale;
+        if (edges?.some(([ax, ay, bx, by]) => {
+          const dx = bx - ax, dy = by - ay;
+          if (dx <= 0 || px < ax || px > bx || dx < minNormal * Math.hypot(dx, dy)) return false;
+          const y = (ay + (px - ax) * dy / dx) / polygonScale;
+          return y >= top && y <= bottom;
+        })) return true;
+      }
+      return false;
+    });
+  }
+
   private driveTerrainTool(run: TerrainToolRun, dt: number) {
     const { shooter, config, direction } = run;
     if ((!this.battle && run.elapsed >= duelConfig.turnSeconds) || !shooter.canDriveTerrainTool ||
@@ -481,6 +507,13 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const { radius, halfSegment, collisionOffset } = characterConfig;
     let tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
     const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead - config.cutLift };
+    if (run.cutFront) {
+      // Let the fighter settle onto the tunnel floor without making each
+      // successive cut follow that drop. Reanchor after falling out of range.
+      const axisY = run.cutFront.y + (cutter.x - run.cutFront.x) * direction.y / direction.x;
+      if (Math.abs(cutter.y - axisY) <= config.cutRadius - radius - halfSegment) cutter.y = axisY;
+      else run.cutFront = undefined;
+    }
     const front = config.cutRadius - config.contactRadius;
     const contact = run.cutFront
       ? this.overlapsSolid(cutter.x + direction.x * front, cutter.y + direction.y * front, config.contactRadius)
@@ -510,7 +543,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       // Three slightly wider disks cover the capsule, including the gaps
       // between their centers. Check the actual polygons committed by Clipper.
       const clearance = Math.hypot(radius, halfSegment / 2) + collisionOffset;
-      advancing = ![-halfSegment, 0, halfSegment].some((offset) =>
+      advancing = this.terrainToolFooting(next) && ![-halfSegment, 0, halfSegment].some((offset) =>
         this.overlapsSolid(next.x, next.y + offset, clearance));
     }
     if (advancing) {
