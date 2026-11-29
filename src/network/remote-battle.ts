@@ -74,7 +74,7 @@ export class RemoteBattle implements WeaponInputPort {
     const { players, fighters, slot, maxHp } = network.info;
     world.addChild(this.layer);
     this.fighters = fighters.map((_, index) => new RemoteFighter(art, index, this.layer));
-    this.projectileView = new ProjectileView(this.layer, weaponArt);
+    this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
       () => this.finished, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
@@ -148,6 +148,7 @@ export class RemoteBattle implements WeaponInputPort {
     const shown = alpha < 1 ? from : to;
     const actor = this.fighters[shown.activeSlot];
     for (const cue of this.network.drainCues()) {
+      if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'rocket-shot') this.fighters[latest.activeSlot]?.renderer.playRecoil(weapons.bazooka.held);
       this.emit(cue);
     }
@@ -164,7 +165,7 @@ export class RemoteBattle implements WeaponInputPort {
       const difference = next.angle - pose.angle;
       return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
         angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha };
-    }));
+    }), delta);
 
     const text = this.network.terrainIndicator;
     if (this.indicator.textContent !== text) this.indicator.textContent = text;

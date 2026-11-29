@@ -95,9 +95,11 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
 
   private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, width: number,
     height: number, private readonly art: CharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue) {
-    super(api, terrain, width, height, emit, (...args) => new CharacterView(art, ...args),
+    super(api, terrain, width, height, (cue) => {
+      if (cue.type !== 'rocket-trail') emit(cue);
+    }, (...args) => new CharacterView(art, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
-    this.projectileView = new ProjectileView(this.layer, weaponArt);
+    this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.layer.addChild(this.characterLayer);
     this.outlines.visible = false;
@@ -241,7 +243,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     }
     this.weaponView.render(equipped, this.weapon.aim.angle);
     if (this.weapon.projectiles.count || this.projectileView.followTarget) {
-      this.projectileView.render(this.weapon.projectiles.poses(alpha));
+      this.projectileView.render(this.weapon.projectiles.poses(alpha), delta);
     }
     for (const { previous, current, visual } of this.bodies) {
       visual.position.set(
