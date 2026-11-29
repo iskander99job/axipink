@@ -71,7 +71,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.world.timestep = timestep;
     this.world.maxCcdSubsteps = 2;
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
-      (id, position, config) => this.battle?.explosion(id, position, config), emit);
+      (id, position, config, directCollider) => {
+        const directSlot = directCollider === undefined ? undefined :
+          this.characters.findIndex(({ colliderHandle }) => colliderHandle === directCollider);
+        this.battle?.explosion(id, position, config, directSlot);
+      }, emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit);
     this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action), recoil);
     try {

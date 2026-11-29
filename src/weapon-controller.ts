@@ -85,7 +85,7 @@ export class WeaponController {
     const key = loadout.selected;
     const ammo = loadout.ammo[key];
     if (ammo === 0 || !this.authorize({ type: 'ATTACK', weapon: key, angle: this.aim.angle, direction: facing,
-      power: shot.power, boundedSettle: shot.config.projectile.mode === 'throwable' })) return;
+      power: shot.power, boundedSettle: shot.config.projectile.mode === 'throwable' && !shot.config.fragments })) return;
     if (ammo !== null) loadout.ammo[key] = ammo - 1;
     const { held } = shot.config;
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);

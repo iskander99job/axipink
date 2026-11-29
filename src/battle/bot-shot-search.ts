@@ -183,9 +183,18 @@ export function restingThrowImpact(world: ThrowWorld, shot: Shot, facing: Facing
   return from;
 }
 
+export function throwSafetyRadius(world: ThrowWorld) {
+  const { explosion, fragments } = world.weapon;
+  if (!fragments) return explosion.forceRadius;
+  // Estimate the widest same-height arc, then include the secondary blast.
+  const spread = fragments.speed ** 2 / Math.max(1, world.gravity);
+  return Math.max(explosion.forceRadius, spread + fragments.explosion.forceRadius);
+}
+
 export function* planRestingThrow(world: ThrowWorld, position: Point, target: Point, facing: Facing,
   angles: readonly number[], margin: number): Generator<void, Shot | undefined, void> {
   const { explosion } = world.weapon;
+  const safetyRadius = throwSafetyRadius(world);
   let best: Shot | undefined;
   let error = explosion.damageRadius * 0.65;
   for (const angle of angles) {
@@ -193,7 +202,7 @@ export function* planRestingThrow(world: ThrowWorld, position: Point, target: Po
       yield;
       const shot = { angle, power };
       const impact = restingThrowImpact(world, shot, facing, position);
-      if (!impact || distance(position, impact) < explosion.forceRadius + margin) continue;
+      if (!impact || distance(position, impact) < safetyRadius + margin) continue;
       const miss = distance(target, impact);
       if (miss < error) {
         best = shot;

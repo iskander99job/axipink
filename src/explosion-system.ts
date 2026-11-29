@@ -11,14 +11,14 @@ export class ExplosionSystem {
   lastMs = 0;
 
   constructor(private readonly terrain: TerrainState, private readonly targets: () => Iterable<ExplosionTarget>,
-    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void,
+    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig, directCollider?: number) => void,
     private readonly emit: EmitCue) {}
 
-  detonate(id: string, position: Point, config: ExplosionConfig) {
+  detonate(id: string, position: Point, config: ExplosionConfig, directCollider?: number) {
     const start = performance.now();
     let terrainHit = false;
     try {
-      this.onDamage(id, position, config);
+      this.onDamage(id, position, config, directCollider);
       try {
         terrainHit = this.terrain.cut(position.x, position.y, config.cutRadius) > 0;
       } catch (error: unknown) {

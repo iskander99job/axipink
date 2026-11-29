@@ -4,7 +4,12 @@ import { defaultWeapon, weaponRegistry } from './weapon-config';
 const urls = import.meta.glob<string>('./generated/weapon-*.bin', { eager: true, query: '?url', import: 'default' });
 
 export async function loadWeaponArt() {
-  const names = new Set([...weaponRegistry.entries()].flatMap(([, weapon]) => [weapon.held.art, weapon.projectile.art]));
+  const names = new Set<string>();
+  for (const [, weapon] of weaponRegistry.entries()) {
+    names.add(weapon.held.art);
+    names.add(weapon.projectile.art);
+    if (weapon.fragments) names.add(weapon.fragments.projectile.art);
+  }
   const assets = new Map(await Promise.all([...names].map(async (name) => {
     const url = urls[`./generated/weapon-${name}.bin`];
     if (!url) throw Error(`Отсутствует векторный ресурс ${name}`);

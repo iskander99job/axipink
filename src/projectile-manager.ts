@@ -5,15 +5,15 @@ import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 import { ThrowableProjectile } from './throwable-projectile';
-import type { Point, WeaponConfig } from './weapon-config';
+import type { FragmentBurstConfig, Point, ProjectilePayload, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
   id: string;
   body: Rapier.RigidBody;
   collider: Rapier.Collider;
-  owner: number;
-  config: WeaponConfig;
+  owner?: number;
+  config: ProjectilePayload;
   previous: Point;
   angle: number;
   age: number;
@@ -36,7 +36,7 @@ const ownerGrace = 0.16;
 
 export class ProjectileManager {
   private readonly projectiles = new Map<number, Projectile>();
-  private readonly impacts = new Set<Projectile>();
+  private readonly impacts = new Map<Projectile, number | undefined>();
   private readonly events: Rapier.EventQueue;
   private serial = 0;
 
@@ -66,7 +66,11 @@ export class ProjectileManager {
   };
 
   launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
-    if (this.count >= capacity) return;
+    let reserved = 0;
+    for (const entry of this.projectiles.values()) {
+      reserved += Math.max(0, (entry.config.fragments?.count ?? 0) - 1);
+    }
+    if (this.count + reserved + Math.max(1, config.fragments?.count ?? 0) > capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     const angle = Math.atan2(direction.y, direction.x);
@@ -97,13 +101,21 @@ export class ProjectileManager {
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
     if (hit && projectile.mode === 'impact') {
-      this.explosions.detonate(id, { x: origin.x + movement.x * hit.time_of_impact * scale,
-        y: origin.y + movement.y * hit.time_of_impact * scale }, config.explosion);
+      const position = { x: origin.x + movement.x * hit.time_of_impact * scale,
+        y: origin.y + movement.y * hit.time_of_impact * scale };
+      this.explosions.detonate(id, position, config.explosion);
+      if (config.fragments) this.spawnFragments(config.fragments, position);
       return;
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
-    const speed = launchSpeed(charge) / scale;
+    this.createProjectile(id, config, x, y, direction, launchSpeed(charge) / scale, owner, wind);
+  }
+
+  private createProjectile(id: string, config: ProjectilePayload, x: number, y: number,
+    direction: Point, speed: number, owner?: number, wind = 0) {
+    const { projectile } = config;
+    const angle = Math.atan2(direction.y, direction.x);
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
       .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
@@ -151,8 +163,15 @@ export class ProjectileManager {
       if (!projectile) return;
       const other = projectile.collider.handle === a ? b : a;
       if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
-        if (projectile.config.projectile.mode === 'impact') {
-          this.impacts.add(projectile);
+        const { mode } = projectile.config.projectile;
+        if (mode === 'fragment') {
+          const hit = this.world.getCollider(other);
+          const parent = hit?.parent();
+          if (hit && !parent?.isDynamic() && this.impacts.get(projectile) === undefined) {
+            this.impacts.set(projectile, parent?.isKinematic() ? other : undefined);
+          }
+        } else if (mode === 'impact') {
+          this.impacts.set(projectile, undefined);
         } else {
           projectile.throwable?.onContact(projectile.body);
           if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
@@ -162,6 +181,7 @@ export class ProjectileManager {
         }
       }
     });
+    let bursts: { config: FragmentBurstConfig; position: Point }[] | undefined;
     for (const entry of this.projectiles.values()) {
       entry.age += dt;
       const position = entry.body.translation();
@@ -171,9 +191,13 @@ export class ProjectileManager {
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       const detonate = this.impacts.has(entry) || (entry.throwable &&
         (expired || entry.throwable.shouldDetonate(dt, this.world, entry.body, entry.collider)));
-      if (detonate || expired || (mode === 'impact' && outside)) {
+      if (detonate || expired || (mode !== 'throwable' && outside)) {
         this.remove(entry);
-        if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+        if (detonate) {
+          const position = { x, y };
+          this.explosions.detonate(entry.id, position, entry.config.explosion, this.impacts.get(entry));
+          if (entry.config.fragments) (bursts ??= []).push({ config: entry.config.fragments, position });
+        }
       } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
         entry.nextTrail = entry.age + 0.038;
@@ -181,6 +205,21 @@ export class ProjectileManager {
       }
     }
     this.impacts.clear();
+    // Register children after resolving this step, so their age and contacts start together.
+    if (bursts) for (const { config, position } of bursts) this.spawnFragments(config, position);
+  }
+
+  private spawnFragments(config: FragmentBurstConfig, origin: Point) {
+    const halfAngle = config.halfAngleDegrees * Math.PI / 180;
+    const offset = config.projectile.radius + 1;
+    for (let i = 0; i < config.count; i++) {
+      const spread = config.count > 1 ? 2 * i / (config.count - 1) - 1 : 0;
+      const angle = -Math.PI / 2 + halfAngle * spread;
+      const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+      this.createProjectile(`projectile-${++this.serial}`, config,
+        (origin.x + direction.x * offset) / scale, (origin.y + direction.y * offset) / scale,
+        direction, config.speed / scale);
+    }
   }
 
   resetInterpolation() {

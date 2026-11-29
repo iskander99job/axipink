@@ -20,15 +20,41 @@ export interface ThrowableConfig {
   angularDamping: number;
 }
 
-export interface WeaponConfig {
+type ProjectileArt = { art: string; width: number; pivot: Point; radius: number; gravityScale: number;
+  restitution: number; lifetime: number; orientToVelocity: boolean };
+
+interface ImpactProjectile extends ProjectileArt {
+  mode: 'impact';
+}
+
+interface ThrownProjectile extends ProjectileArt {
+  mode: 'throwable';
+  throwable: ThrowableConfig;
+}
+
+interface FragmentProjectile extends ProjectileArt {
+  mode: 'fragment';
+}
+
+export interface FragmentBurstConfig {
+  count: number;
+  speed: number;
+  halfAngleDegrees: number;
+  projectile: FragmentProjectile;
+  explosion: ExplosionConfig;
+}
+
+export interface ProjectilePayload {
+  projectile: ImpactProjectile | ThrownProjectile | FragmentProjectile;
+  explosion: ExplosionConfig;
+  fragments?: FragmentBurstConfig;
+}
+
+export interface WeaponConfig extends ProjectilePayload {
   ammo: number | null;
   label: string;
   held: { art: string; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; fixedLaunchPose?: boolean };
-  projectile: { art: string; width: number; pivot: Point; radius: number; gravityScale: number; restitution: number;
-    lifetime: number; orientToVelocity: boolean } & (
-      { mode: 'impact' } | { mode: 'throwable'; throwable: ThrowableConfig }
-    );
-  explosion: ExplosionConfig;
+  projectile: ImpactProjectile | ThrownProjectile;
 }
 
 export class WeaponRegistry {
@@ -48,7 +74,7 @@ export const weaponRegistry = new WeaponRegistry();
 
 const ballisticGravityScale = 0.7;
 
-const weapons = {
+const baseWeapons = {
   bazooka: {
     label: 'Базука', ammo: null,
     held: { art: bazooka.weaponId, scale: bazooka.scale, pivot: bazooka.pivot, mount: bazooka.offset,
@@ -69,4 +95,20 @@ const weapons = {
   },
 } satisfies Record<string, WeaponConfig>;
 
-for (const [id, config] of Object.entries(weapons)) weaponRegistry.register(id, config);
+const fragmentationGrenade: WeaponConfig = {
+  ...baseWeapons.grenade,
+  label: 'Осколочная граната',
+  held: { ...baseWeapons.grenade.held, art: 'fragmentation-grenade' },
+  projectile: { ...baseWeapons.grenade.projectile, art: 'fragmentation-grenade' },
+  explosion: { ...baseWeapons.grenade.explosion, maxDamage: 40 },
+  fragments: {
+    count: 8, speed: 125, halfAngleDegrees: 62,
+    projectile: { art: 'grenade-fragment', width: 5, pivot: { x: 5, y: 4 }, radius: 2.2,
+      gravityScale: ballisticGravityScale, restitution: 0, mode: 'fragment', lifetime: 3, orientToVelocity: true },
+    explosion: { cutRadius: 12, forceRadius: 26, impulseSpeed: 95, maxDamage: 15, damageRadius: 27 },
+  },
+};
+
+for (const [id, config] of Object.entries({ ...baseWeapons, 'fragmentation-grenade': fragmentationGrenade })) {
+  weaponRegistry.register(id, config);
+}

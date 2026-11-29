@@ -58,9 +58,9 @@ export class BattleManager {
     return true;
   }
 
-  explosion(id: string, position: DamagePoint, profile: DamageProfile, targets: Iterable<{ id: string; position: DamagePoint }>) {
+  explosion(id: string, position: DamagePoint, profile: DamageProfile, targets: Iterable<{ id: string; position: DamagePoint }>, directId?: string) {
     if (this.result) return [];
-    return this.damage.fromExplosion(id, position, profile, targets)
+    return this.damage.fromExplosion(id, position, profile, targets, directId)
       .map(({ id: targetId, amount }) => this.applyDamage(targetId, amount)).filter((event) => event.damage > 0);
   }
 
