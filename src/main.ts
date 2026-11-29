@@ -229,8 +229,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       get angle() { return local.weapon.aim.angle; },
       get canAim() { return local.character.canAim && !local.weapon.projectiles.teleportInFlight; },
       get loadout() { return local.weapon.loadout(battle && difficulty ? local.fighterAt(0) : local.character); },
-      get attackWeapon() { return battle?.core.turn.attackWeapon; },
-      get shotgunShotsRemaining() { return battle?.core.shotgunShotsRemaining; },
       equip: (id) => { local.weapon.equip(local.character, id); },
       fire: () => local.weapon.fire(local.character),
       startCharge: () => local.command({ type: 'CHARGE' }) && local.weapon.hold(local.character),

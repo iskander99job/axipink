@@ -1,4 +1,3 @@
-import { shotgunId, weaponRegistry } from '../weapon-config';
 import type { BattleConfig } from './battle-config';
 import { PlayerManager } from './player-manager';
 import { TurnManager } from './turn-manager';
@@ -40,25 +39,13 @@ export class BattleManager {
 
   get canControl() { return this.turn.phase === 'PLAYER_CONTROL' && this.activeFighter !== undefined; }
 
-  get shotgunShotsRemaining() {
-    const capacity = weaponRegistry.get(shotgunId)!.hitscan!.shotsPerTurn;
-    return Math.max(0, capacity - (this.turn.attackWeapon === shotgunId ? this.turn.attackShots : 0));
-  }
-
   get canMove() { return (this.turn.phase === 'PLAYER_CONTROL' || this.turn.phase === 'RETREAT') && this.activeFighter !== undefined; }
 
   dispatch(command: BattleCommand) {
     if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
     if (command.type === 'MOVE') return this.canMove;
     if (!this.canControl) return false;
-    if (command.type === 'EQUIP' || command.type === 'ATTACK') {
-      const weapon = weaponRegistry.get(command.weapon);
-      const locked = this.turn.attackWeapon;
-      if (locked && command.weapon !== locked && (command.type === 'ATTACK' || !weapon?.teleport)) return false;
-      if (command.type === 'ATTACK') {
-        this.turn.attack(command.weapon, weapon?.hitscan?.shotsPerTurn ?? 1, command.boundedSettle);
-      }
-    }
+    if (command.type === 'ATTACK') this.turn.attack(command.boundedSettle);
     return true;
   }
 

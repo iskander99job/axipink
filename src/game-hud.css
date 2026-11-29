@@ -277,10 +277,7 @@
   font: 700 11px/1.1 system-ui, sans-serif;
 }
 
-.shotgun-shots { pointer-events: none; }
-
 .shoot {
-  position: relative;
   grid-area: shoot;
   background: #163d53b8;
 }

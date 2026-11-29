@@ -56,8 +56,6 @@ export interface BattleSnapshot {
   result?: BattleResult;
   canMove: boolean;
   canAim: boolean;
-  attackWeapon?: string;
-  shotgunShotsRemaining?: number;
   angle: number;
   power: number;
   charging: boolean;

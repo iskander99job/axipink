@@ -1,10 +1,8 @@
-import { minAimAngle, maxAimAngle, shotgunId, weaponRegistry } from './weapon-config';
+import { minAimAngle, maxAimAngle, weaponRegistry } from './weapon-config';
 import type { WeaponLoadout } from './weapon-controller';
 
 export interface WeaponInputPort {
   readonly loadout?: WeaponLoadout;
-  readonly attackWeapon?: string;
-  readonly shotgunShotsRemaining?: number;
   equip(id: string): void;
   fire(): boolean;
   readonly canAim: boolean;
@@ -25,7 +23,6 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
-  const shots = fire.querySelector<HTMLElement>('.shotgun-shots')!;
   const arsenal = document.querySelector<HTMLButtonElement>('#arsenal-toggle')!;
   const grid = document.querySelector<HTMLElement>('#arsenal-grid')!;
   const backdrop = document.querySelector<HTMLElement>('#arsenal-backdrop')!;
@@ -60,8 +57,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
     ammo.className = 'arsenal-ammo';
     button.append(image, ammo);
     button.addEventListener('click', () => {
-      if (locked() || !physics?.canAim || held !== undefined || physics.loadout?.ammo[id] === 0 ||
-          (physics.attackWeapon && id !== physics.attackWeapon && !config.teleport)) return;
+      if (locked() || !physics?.canAim || held !== undefined || physics.loadout?.ammo[id] === 0) return;
       physics.equip(id);
       closeArsenal(true);
     }, options);
@@ -229,15 +225,9 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
           if (button.getAttribute('aria-pressed') !== selected) button.setAttribute('aria-pressed', selected);
           ammo.hidden = !limited;
           if (limited && ammo.textContent !== String(count)) ammo.textContent = String(count);
-          const attackWeapon = physics?.attackWeapon;
-          button.disabled = count === 0 || (!!attackWeapon && id !== attackWeapon && !config.teleport);
+          button.disabled = count === 0;
         }
       }
-      const remaining = !blocked && loadout?.selected === shotgunId ? physics?.shotgunShotsRemaining : undefined;
-      shots.hidden = remaining === undefined;
-      if (remaining !== undefined && shots.textContent !== String(remaining)) shots.textContent = String(remaining);
-      const fireLabel = remaining === undefined ? 'Выстрел' : `Выстрел, осталось за ход: ${remaining}`;
-      if (fire.getAttribute('aria-label') !== fireLabel) fire.setAttribute('aria-label', fireLabel);
       const fireDisabled = blocked || !physics?.canAim || (loadout && loadout.ammo[loadout.selected] === 0) === true;
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;

@@ -18,7 +18,7 @@ interface Particle {
   opacity: number;
 }
 
-const budgets: Record<Kind, number> = { flash: 8, wave: 8, muzzle: 8, tracer: 8, smoke: 82, debris: 40, dust: 32 };
+const budgets: Record<Kind, number> = { flash: 8, wave: 8, muzzle: 8, tracer: 16, smoke: 82, debris: 40, dust: 32 };
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class EffectsManager {
@@ -98,13 +98,15 @@ export class EffectsManager {
           this.spawn('wave', x, y, 0xe1b9ff, 7, 0.32, { expansion: 15 });
         }
         break;
-      case 'shotgun-shot': {
-        const dx = cue.to.x - cue.from.x, dy = cue.to.y - cue.from.y;
-        const length = Math.hypot(dx, dy);
+      case 'hitscan-volley': {
         this.spawn('muzzle', cue.from.x, cue.from.y, 0xffcc6a, 12, 0.10, { rotation: cue.angle });
         this.spawn('muzzle', cue.from.x, cue.from.y, 0xfff6d7, 7, 0.07, { rotation: cue.angle });
-        if (length > 0) this.spawn('tracer', cue.from.x, cue.from.y, 0xffe7b0, 1.4, 0.16,
-          { rotation: Math.atan2(dy, dx), aspect: length / 1.4 });
+        for (const end of cue.ends) {
+          const dx = end.x - cue.from.x, dy = end.y - cue.from.y;
+          const length = Math.hypot(dx, dy);
+          if (length > 0) this.spawn('tracer', cue.from.x, cue.from.y, 0xffe7b0, 1.4, 0.16,
+            { rotation: Math.atan2(dy, dx), aspect: length / 1.4 });
+        }
         break;
       }
       case 'rocket-shot':

@@ -54,7 +54,8 @@ export type ProjectilePayload = ProjectileOutcome & {
 };
 
 export interface HitscanConfig {
-  shotsPerTurn: number;
+  rounds: number;
+  spreadDegrees: number;
   range: number;
   damage: number;
   cutRadius: number;
@@ -145,11 +146,11 @@ const portableTeleport: WeaponConfig = {
   projectile: { ...baseWeapons.grenade.projectile, art: 'portable-teleport' },
 };
 
-const shotgun = {
+export const shotgun = {
   label: 'Дробовик', ammo: null,
   held: { art: shotgunId, scale: 6, pivot: { x: 21, y: 9 }, mount: bazooka.offset,
     nearGrip: { x: 22, y: 10 }, farGrip: { x: 36, y: 8 }, muzzle: { x: 52, y: 6 } },
-  hitscan: { shotsPerTurn: 2, range: 320, damage: 25, cutRadius: 11, impulseSpeed: 145 },
+  hitscan: { rounds: 7, spreadDegrees: 36, range: 150, damage: 13, cutRadius: 11, impulseSpeed: 145 },
 } satisfies WeaponConfig;
 
 for (const [id, config] of Object.entries({

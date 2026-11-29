@@ -25,7 +25,7 @@ export class WeaponController {
   constructor(readonly projectiles: ProjectileManager,
     private readonly explosions: ExplosionSystem,
     private readonly authorize: (action: BattleAction) => boolean,
-    private readonly hitscan: (shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) => void,
+    private readonly hitscan: (weapon: string, shooter: CharacterController, muzzle: Point, direction: Point, config: HitscanConfig) => void,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {}
 
   loadout(actor: CharacterController) {
@@ -106,12 +106,12 @@ export class WeaponController {
     const pos = active.position;
     const origin = { x: pos.x + muzzle.x, y: pos.y + muzzle.y };
     if (shot.config.hitscan) {
-      this.hitscan(active, origin, direction, shot.config.hitscan);
-      this.recoil?.(active, held);
-    } else if (this.projectiles.launch(shot.config, active.colliderHandle, pos, origin, direction, shot.power, wind)) {
-      if (ammo !== null) loadout.ammo[key] = ammo - 1;
-      this.recoil?.(active, held);
+      this.hitscan(key, active, origin, direction, shot.config.hitscan);
+    } else if (!this.projectiles.launch(shot.config, active.colliderHandle, pos, origin, direction, shot.power, wind)) {
+      return;
     }
+    if (ammo !== null) loadout.ammo[key] = ammo - 1;
+    this.recoil?.(active, held);
   }
 
   stats() { return { projectiles: this.projectiles.count, explosionMs: this.explosions.lastMs }; }

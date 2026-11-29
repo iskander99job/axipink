@@ -13,8 +13,7 @@ export class TurnManager {
   get wind() { return this.windLevel; }
   private settleElapsed = 0;
   private quietElapsed = 0;
-  attackWeapon?: string;
-  attackShots = 0;
+  private shotTaken = false;
   private boundedSettle = false;
 
   constructor(private readonly config: BattleConfig, private readonly random: () => number) {
@@ -24,18 +23,14 @@ export class TurnManager {
   begin(playerId: string) {
     this.playerId = playerId;
     this.windLevel = rollWind(this.random);
-    this.attackWeapon = undefined;
-    this.attackShots = 0;
-    this.boundedSettle = false;
+    this.shotTaken = this.boundedSettle = false;
     this.remaining = this.config.turnSeconds;
     this.phase = 'TURN_START';
   }
 
-  attack(weapon: string, shotsPerTurn: number, boundedSettle = false) {
-    this.attackWeapon = weapon;
-    this.attackShots++;
+  attack(boundedSettle = false) {
     this.boundedSettle = boundedSettle;
-    if (this.attackShots < shotsPerTurn) return;
+    this.shotTaken = true;
     this.remaining = this.config.retreatSeconds;
     this.phase = 'RETREAT';
   }
@@ -76,7 +71,7 @@ export class TurnManager {
         this.settleElapsed += delta;
         this.quietElapsed = moving ? 0 : this.quietElapsed + delta;
         if (this.quietElapsed >= this.config.settleQuietSeconds ||
-            ((!this.attackShots || this.boundedSettle) && this.settleElapsed >= this.config.settleLimitSeconds)) {
+            ((!this.shotTaken || this.boundedSettle) && this.settleElapsed >= this.config.settleLimitSeconds)) {
           this.phase = 'TURN_END';
         }
         break;
