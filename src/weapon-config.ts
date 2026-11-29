@@ -209,7 +209,7 @@ export const drill = {
     nearGrip: { x: 14, y: 18 }, farGrip: { x: 27, y: 15 }, muzzle: { x: 56, y: 13 },
     rotor: { art: 'drill-rotor', axisY: 13 } },
   tool: { maxAngle: Math.PI / 12, speed: 46, cutRadius: 19, reach: 17, cutLead: 7, cutLift: 2,
-    cutArcTolerance: 0.12, contactRadius: 5, cutStride: 6,
+    cutArcTolerance: 0.12, contactRadius: 5, cutStride: 9,
     hitRadius: 5, hitInterval: 0.4, damage: 4, impulseSpeed: 32 },
 } satisfies WeaponConfig;
 

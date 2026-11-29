@@ -498,6 +498,17 @@ export class CharacterController {
     this.blastTime = 0;
   }
 
+  moveWithTerrainTool(speed: number, dt: number) {
+    this.drilling = this.grounded;
+    this.walkDirection = speed < 0 ? -1 : 1;
+    this.vx = speed;
+    this.vy = this.grounded ? config.groundStickSpeed : Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
+    const movement = this.computeMovement(this.vx, this.vy, dt, this.movement);
+    const position = this.body.translation();
+    this.body.setNextKinematicTranslation({ x: position.x + movement.x, y: position.y + movement.y });
+    return { x: (position.x + movement.x) * scale, y: (position.y + movement.y) * scale };
+  }
+
   driveThroughTerrain(position: Rapier.Vector) {
     this.drilling = true;
     this.walkDirection = position.x < this.current.x ? -1 : 1;

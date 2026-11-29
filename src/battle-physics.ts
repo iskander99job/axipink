@@ -479,42 +479,46 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const move = config.speed * dt;
     const next = { x: origin.x + direction.x * move, y: origin.y + direction.y * move };
     const { radius, halfSegment, collisionOffset } = characterConfig;
-    if (next.x < radius || next.x > this.width - radius ||
-        next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) return false;
-    const tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
+    let tip = { x: next.x + direction.x * config.reach, y: next.y + direction.y * config.reach };
     const cutter = { x: next.x + direction.x * config.cutLead, y: next.y + direction.y * config.cutLead - config.cutLift };
-    if (run.cutFront) {
-      // Probe the leading cap of the next cut. The current bit position
-      // can be clear because the previous cut already reached ahead of it.
-      const front = config.cutRadius - config.contactRadius;
-      if (!this.overlapsSolid(cutter.x + direction.x * front, cutter.y + direction.y * front, config.contactRadius)) {
-        return false;
-      }
-    }
-    const cutFront = run.cutFront;
-    if (!cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
-      // Overlapping circles leave shallow rounded ridges. Lift their centers
-      // to gain headroom while keeping the step down from the original floor small.
-      const profile = { radius: config.cutRadius, arcTolerance: config.cutArcTolerance };
-      const cuts = [{ ...cutter, ...profile }];
-      if (!cutFront) cuts.push({ x: origin.x, y: origin.y - config.cutLift, ...profile });
-      try {
-        if (this.terrain.cutBatch(cuts)) {
-          this.emit({ type: 'terrain-tool-dust', ...tip, direction: direction.x > 0 ? 1 : -1 });
+    const front = config.cutRadius - config.contactRadius;
+    const contact = run.cutFront
+      ? this.overlapsSolid(cutter.x + direction.x * front, cutter.y + direction.y * front, config.contactRadius)
+      : this.terrainToolContact(origin, direction, config);
+    let advancing = false;
+    if (!contact || next.x < radius || next.x > this.width - radius ||
+        next.y < radius + halfSegment || next.y > this.height - radius - halfSegment) {
+      run.cutFront = undefined;
+    } else {
+      const cutFront = run.cutFront;
+      if (!cutFront || Math.hypot(cutter.x - cutFront.x, cutter.y - cutFront.y) >= config.cutStride) {
+        // Overlapping circles leave shallow rounded ridges. Lift their centers
+        // to gain headroom while keeping the step down from the original floor small.
+        const profile = { radius: config.cutRadius, arcTolerance: config.cutArcTolerance };
+        const cuts = [{ ...cutter, ...profile }];
+        if (!cutFront) cuts.push({ x: origin.x, y: origin.y - config.cutLift, ...profile });
+        try {
+          if (this.terrain.cutBatch(cuts)) {
+            this.emit({ type: 'terrain-tool-dust', ...tip, direction: direction.x > 0 ? 1 : -1 });
+          }
+        } catch (error: unknown) {
+          console.error('Не удалось прорезать грунт.', error);
+          return false;
         }
-      } catch (error: unknown) {
-        console.error('Не удалось прорезать грунт.', error);
-        return false;
+        run.cutFront = cutter;
       }
-      run.cutFront = cutter;
+      // Three slightly wider disks cover the capsule, including the gaps
+      // between their centers. Check the actual polygons committed by Clipper.
+      const clearance = Math.hypot(radius, halfSegment / 2) + collisionOffset;
+      advancing = ![-halfSegment, 0, halfSegment].some((offset) =>
+        this.overlapsSolid(next.x, next.y + offset, clearance));
     }
-    // Three slightly wider disks cover the capsule, including the gaps
-    // between their centers. Check the actual polygons committed by Clipper.
-    const clearance = Math.hypot(radius, halfSegment / 2) + collisionOffset;
-    if ([-halfSegment, 0, halfSegment].some((offset) => this.overlapsSolid(next.x, next.y + offset, clearance))) {
-      return false;
+    if (advancing) {
+      shooter.driveThroughTerrain(next);
+    } else {
+      const position = shooter.moveWithTerrainTool(direction.x * config.speed, dt);
+      tip = { x: position.x + direction.x * config.reach, y: position.y + direction.y * config.reach };
     }
-    shooter.driveThroughTerrain(next);
 
     if (this.overlapsSolid(tip.x, tip.y, 0)) return true;
     const reach = config.hitRadius + radius;
@@ -540,8 +544,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
     };
     const droveTool = this.weapon.drives(this.character);
-    // Resolve the running tool before character movement so losing contact
-    // hands control back to the ordinary gravity solver on this same step.
+    // The running tool schedules either a cut advance or movement under gravity.
     if (droveTool) this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
     for (const character of this.characters) {
       if (this.weapon.drives(character)) continue;
