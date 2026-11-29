@@ -17,6 +17,7 @@ const chargeColors = [
 ];
 
 export class WeaponView {
+  private readonly aimLayer = new Container({ label: 'weapon-aim', eventMode: 'none' });
   private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-6, 0).lineTo(-2, 0)
     .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
     .stroke({ color: 0xffedaa, width: 1 });
@@ -24,7 +25,7 @@ export class WeaponView {
   private readonly chargeSegments: Graphics[];
   private heldBy?: WeaponActor;
 
-  constructor(private readonly layer: Container, private readonly art: WeaponArt) {
+  constructor(world: Container, private readonly layer: Container, private readonly art: WeaponArt) {
     const track = new Graphics();
     this.chargeBar.addChild(track);
     this.chargeSegments = chargeColors.map((color, index) => {
@@ -36,7 +37,10 @@ export class WeaponView {
     });
     track.fill({ color: 0x332b27, alpha: 0.88 }).stroke({ color: 0xffe4b7, width: 0.35, alpha: 0.8 });
     this.cursor.visible = false;
-    layer.addChild(this.cursor, this.chargeBar);
+    this.aimLayer.addChild(this.cursor);
+    world.addChild(this.aimLayer);
+    this.aimLayer.zIndex = 1;
+    layer.addChild(this.chargeBar);
   }
 
   mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number) {
@@ -78,7 +82,7 @@ export class WeaponView {
   }
 
   dispose() {
-    this.cursor.destroy();
+    this.aimLayer.destroy({ children: true });
     this.chargeBar.destroy({ children: true });
   }
 }
