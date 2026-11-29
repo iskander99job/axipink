@@ -12,7 +12,7 @@ import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
 import { defaultWeapon, weaponRegistry } from '../weapon-config';
-import type { ThrowableMode, WeaponConfig } from '../weapon-config';
+import type { WeaponConfig } from '../weapon-config';
 import { neutralBody, weaponRay } from '../weapon-pose';
 import type { LanClient } from './lan-client';
 import { snapshotIntervalMs } from './protocol';
@@ -119,7 +119,6 @@ export class RemoteBattle implements WeaponInputPort {
   get loadout() { return this.network.latest?.loadouts[this.network.info.slot]; }
 
   equip(weapon: string) { if (this.canControl) this.network.send({ type: 'equip', weapon }); }
-  setFuse(mode: ThrowableMode) { if (this.canControl) this.network.send({ type: 'fuse', mode }); }
 
   startCharge() { return this.canAim && this.network.send({ type: 'charge' }); }
   release() {

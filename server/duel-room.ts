@@ -233,9 +233,6 @@ export class DuelRoom extends Room {
       case 'equip':
         if (typeof command.weapon === 'string') weapon.equip(character, command.weapon);
         break;
-      case 'fuse':
-        if (command.mode === 'rest' || command.mode === 'timed') weapon.setFuse(character, command.mode);
-        break;
       case 'charge':
         if (dispatch({ type: 'CHARGE' })) weapon.hold(character);
         break;

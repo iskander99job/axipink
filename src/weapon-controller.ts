@@ -4,11 +4,10 @@ import { AimController } from './aim-controller';
 import type { ExplosionSystem } from './explosion-system';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponRegistry } from './weapon-config';
-import type { ThrowableMode, WeaponConfig } from './weapon-config';
+import type { WeaponConfig } from './weapon-config';
 
 export interface WeaponLoadout {
   selected: string;
-  fuse: ThrowableMode;
   ammo: Record<string, number | null>;
 }
 
@@ -17,7 +16,7 @@ export class WeaponController {
   private readonly loadouts = new WeakMap<CharacterController, WeaponLoadout>();
   private active?: CharacterController;
   private charging?: CharacterController;
-  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; fuse: ThrowableMode };
+  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
@@ -29,7 +28,7 @@ export class WeaponController {
     let loadout = this.loadouts.get(actor);
     if (!loadout) {
       const ammo = Object.fromEntries([...weaponRegistry.entries()].map(([id, config]) => [id, config.ammo]));
-      loadout = { selected: defaultWeapon, fuse: 'rest', ammo };
+      loadout = { selected: defaultWeapon, ammo };
       this.loadouts.set(actor, loadout);
     }
     return loadout;
@@ -50,13 +49,6 @@ export class WeaponController {
     return true;
   }
 
-  setFuse(actor: CharacterController, mode: ThrowableMode) {
-    if (actor !== this.active || !actor.canAim || this.selected?.projectile.mode !== 'throwable' || this.pending ||
-      !this.authorize({ type: 'FUSE', mode })) return false;
-    this.loadout(actor).fuse = mode;
-    return true;
-  }
-
   hold(shooter: CharacterController) {
     if (shooter !== this.active || !this.selected || !shooter.canAim || this.charging || this.pending) return false;
     const loadout = this.loadout(shooter);
@@ -68,8 +60,7 @@ export class WeaponController {
 
   release() {
     if (!this.charging || !this.selected) return;
-    this.pending = { shooter: this.charging, config: this.selected, power: this.power,
-      fuse: this.loadout(this.charging).fuse };
+    this.pending = { shooter: this.charging, config: this.selected, power: this.power };
     this.charging = undefined;
     this.power = 0;
   }
@@ -97,7 +88,7 @@ export class WeaponController {
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
     this.projectiles.launch(shot.config, active.colliderHandle, pos,
-      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind, shot.fuse);
+      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind);
     this.recoil?.(active, held);
   }
 

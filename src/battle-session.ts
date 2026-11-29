@@ -48,6 +48,9 @@ export class BattleSession extends DuelRules {
         height: physics.arenaHeight,
         destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
         projectileHit(from, to) { return physics.projectileTerrainHit(from, to, this.weapon.projectile.radius); },
+        throwTerrainHit(from, to) {
+          return physics.projectileTerrainContact(from, to, this.weapon.projectile.radius);
+        },
         canWalk: (direction) => physics.canWalk(direction),
         ray(angle, facing) {
           const { muzzle, direction } = physics.character.weaponRay(this.weapon.held, angle, facing);
@@ -66,7 +69,6 @@ export class BattleSession extends DuelRules {
           return true;
         },
         equip: (id) => physics.weapon.equip(physics.character, id),
-        timedFuse: () => physics.weapon.setFuse(physics.character, 'timed'),
         charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
         fire: () => physics.weapon.release(),
         cancelCharge: () => physics.weapon.cancel(),

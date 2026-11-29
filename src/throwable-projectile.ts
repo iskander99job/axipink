@@ -1,16 +1,14 @@
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { unitsPerMeter } from './physics-units';
-import type { ThrowableConfig, ThrowableMode } from './weapon-config';
+import type { ThrowableConfig } from './weapon-config';
 
-/** Shared fuse and rest detection for a projectile carried by a dynamic Rapier body. */
+/** Shared rest detection for a projectile carried by a dynamic Rapier body. */
 export class ThrowableProjectile {
   private quiet = 0;
 
-  constructor(private readonly config: ThrowableConfig, private readonly mode: ThrowableMode) {}
+  constructor(private readonly config: ThrowableConfig) {}
 
-  shouldDetonate(dt: number, age: number, world: Rapier.World, body: Rapier.RigidBody, collider: Rapier.Collider) {
-    if (this.mode === 'timed') return age + 1e-9 >= this.config.fuseSeconds;
-
+  shouldDetonate(dt: number, world: Rapier.World, body: Rapier.RigidBody, collider: Rapier.Collider) {
     const velocity = body.linvel();
     const slow = Math.hypot(velocity.x, velocity.y) * unitsPerMeter <= 5 && Math.abs(body.angvel()) <= 0.6;
     let inContact = body.isSleeping();

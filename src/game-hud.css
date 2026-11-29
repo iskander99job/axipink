@@ -176,26 +176,102 @@
 .weapon-loadout {
   grid-area: loadout;
   position: relative;
-  display: flex;
-  gap: 4px;
-  justify-content: end;
+  justify-self: end;
 }
 
-.weapon-loadout :is(select, button) {
+.weapon-loadout:has(#arsenal-grid:not([hidden])) { z-index: 2; }
+
+#arsenal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#arsenal-grid:not([hidden]) {
+  --arsenal-cell: clamp(42px, 7cqw, 58px);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--arsenal-cell), 1fr));
+  gap: 5px;
   box-sizing: border-box;
-  min-height: 30px;
-  border: 1px solid #a5c4d2;
-  border-radius: 6px;
-  padding-inline: 5px;
+  width: min(calc(var(--arsenal-columns, 1) * (var(--arsenal-cell) + 5px) + 12px), 78cqw);
+  max-height: max(64px, calc(100cqh - max(10px, var(--safe-bottom)) - var(--safe-top) - 2 * var(--control-size) - 3 * var(--control-gap) - 64px));
+  padding: 7px;
+  overflow: auto;
+  background: #0f1824a8;
+  border: 1px solid #b3c6d757;
+  border-radius: 7px;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+
+#arsenal-toggle,
+.arsenal-cell {
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid #b3c6d780;
+  border-radius: 5px;
+  background: #192936c9;
   color: #fff;
-  background: #163d53;
-  font: 650 12px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#arsenal-toggle {
+  width: var(--control-size);
+  height: 36px;
+  padding: 4px 6px;
   pointer-events: auto;
 }
 
-#weapon-select { min-width: 0; }
-#weapon-fuse { flex: 0 0 auto; }
-#weapon-fuse[aria-pressed="true"] { color: #182532; background: #f4cb63; }
+.arsenal-cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 5px;
+}
+
+#arsenal-toggle img,
+.arsenal-cell img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.arsenal-cell[aria-pressed="true"] {
+  border-color: transparent;
+  background-color: #206fbcdf;
+  background-image:
+    linear-gradient(white, white), linear-gradient(white, white),
+    linear-gradient(white, white), linear-gradient(white, white),
+    linear-gradient(white, white), linear-gradient(white, white),
+    linear-gradient(white, white), linear-gradient(white, white);
+  background-position: top left, top left, top right, top right,
+    bottom left, bottom left, bottom right, bottom right;
+  background-size: 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px;
+  background-repeat: no-repeat;
+}
+
+#arsenal-toggle:disabled,
+.arsenal-cell:disabled { opacity: .5; cursor: default; }
+
+.arsenal-ammo {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #101923c9;
+  font: 700 11px/1.1 system-ui, sans-serif;
+}
 
 .shoot {
   grid-area: shoot;

@@ -14,11 +14,8 @@ export interface ExplosionConfig {
   damageRadius: number;
 }
 
-export type ThrowableMode = 'rest' | 'timed';
-
 export interface ThrowableConfig {
   restSeconds: number;
-  fuseSeconds: number;
   linearDamping: number;
   angularDamping: number;
 }
@@ -69,7 +66,7 @@ const weapons = {
       nearGrip: { x: 9, y: 14 }, muzzle: { x: 17, y: 11 } },
     projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: 1.25,
       restitution: 0.64, mode: 'throwable', lifetime: 6, orientToVelocity: false,
-      throwable: { restSeconds: 0.22, fuseSeconds: 1, linearDamping: 0.45, angularDamping: 2.4 } },
+      throwable: { restSeconds: 0.22, linearDamping: 0.45, angularDamping: 2.4 } },
     minSpeed: 110, maxSpeed: 370, chargeSeconds: 1.05,
     explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225, maxDamage: 60, damageRadius: 78 },
   },

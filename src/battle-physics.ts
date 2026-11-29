@@ -164,8 +164,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   }
 
   projectileTerrainHit(from: Point, to: Point, radius: number): Point | undefined {
-    const result = this.botSweep(from, to, new this.api.Ball(radius / unitsPerMeter));
-    return result?.position;
+    return this.projectileTerrainContact(from, to, radius)?.position;
+  }
+
+  projectileTerrainContact(from: Point, to: Point, radius: number) {
+    return this.botSweep(from, to, new this.api.Ball(radius / unitsPerMeter));
   }
 
   get botTerrainRevision() { return this.terrainRevision; }
@@ -222,7 +225,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS);
     if (hit) return {
       position: { x: from.x + dx * hit.time_of_impact, y: from.y + dy * hit.time_of_impact },
-      normalY: hit.normal1.y,
+      normalX: hit.normal1.x, normalY: hit.normal1.y,
     };
   }
 

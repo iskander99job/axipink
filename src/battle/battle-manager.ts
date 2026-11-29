@@ -1,4 +1,3 @@
-import type { ThrowableMode } from '../weapon-config';
 import type { BattleConfig } from './battle-config';
 import { PlayerManager } from './player-manager';
 import { TurnManager } from './turn-manager';
@@ -9,7 +8,6 @@ import type { DamagePoint, DamageProfile } from './damage-system';
 export type BattleAction =
   { type: 'MOVE'; direction: -1 | 0 | 1; jump?: 'jump' | 'backflip' } |
   { type: 'EQUIP'; weapon: string } |
-  { type: 'FUSE'; mode: ThrowableMode } |
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |

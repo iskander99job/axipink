@@ -4,7 +4,7 @@ import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 import { ThrowableProjectile } from './throwable-projectile';
-import type { Point, ThrowableMode, WeaponConfig } from './weapon-config';
+import type { Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
@@ -64,7 +64,7 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number, fuse: ThrowableMode = 'rest') {
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
     if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
@@ -121,7 +121,7 @@ export class ProjectileManager {
       }
       const entry: Projectile = { id, body, collider, owner, config, previous: { x, y }, angle,
         age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0,
-        throwable: projectile.mode === 'throwable' ? new ThrowableProjectile(projectile.throwable, fuse) : undefined };
+        throwable: projectile.mode === 'throwable' ? new ThrowableProjectile(projectile.throwable) : undefined };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
@@ -166,7 +166,7 @@ export class ProjectileManager {
       const expired = entry.age >= lifetime;
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       const detonate = this.impacts.has(entry) || (entry.throwable &&
-        (expired || entry.throwable.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider)));
+        (expired || entry.throwable.shouldDetonate(dt, this.world, entry.body, entry.collider)));
       if (detonate || expired || (mode === 'impact' && outside)) {
         this.remove(entry);
         if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);

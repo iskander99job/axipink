@@ -1,4 +1,3 @@
-import type { ThrowableMode } from '../weapon-config';
 import type { WeaponLoadout } from '../weapon-controller';
 import type { BattleResult } from '../battle/battle-manager';
 import type { Player, Fighter } from '../battle/player-manager';
@@ -70,7 +69,6 @@ export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
   { type: 'aim' | 'release'; angle: number } |
   { type: 'equip'; weapon: string } |
-  { type: 'fuse'; mode: ThrowableMode } |
   { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };
