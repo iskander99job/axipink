@@ -12,7 +12,6 @@ export interface ExplosionConfig {
   impulseSpeed: number;
   maxDamage: number;
   damageRadius: number;
-  liftBias?: number;
 }
 
 export interface ThrowableConfig {
@@ -36,7 +35,6 @@ interface ThrownProjectile extends ProjectileArt {
 
 interface PlacedProjectile extends ProjectileArt {
   mode: 'placed';
-  offset: number;
 }
 
 interface FragmentProjectile extends ProjectileArt {
@@ -178,8 +176,8 @@ export const dynamite = {
   held: { art: dynamiteId, scale: 5, visualScale: 2.5, fixedLaunchPose: true, pivot: { x: 10, y: 12 },
     mount: { x: 252, y: 343 }, nearGrip: { x: 10, y: 12 }, muzzle: { x: 10, y: 12 } },
   projectile: { mode: 'placed', art: dynamiteId, width: 13, pivot: { x: 10, y: 13 }, radius: 5,
-    gravityScale: 0.7, restitution: 0, lifetime: 3, orientToVelocity: false, offset: 16 },
-  explosion: { cutRadius: 68, forceRadius: 135, impulseSpeed: 340, maxDamage: 75, damageRadius: 125, liftBias: 0.85 },
+    gravityScale: 0.7, restitution: 0, lifetime: 3, orientToVelocity: false },
+  explosion: { ...baseWeapons.bazooka.explosion, cutRadius: 68, maxDamage: 75, damageRadius: 125 },
 } satisfies WeaponConfig;
 
 for (const [id, config] of Object.entries({

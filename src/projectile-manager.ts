@@ -74,23 +74,14 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  placement(origin: Point, facing: number, config: Extract<ProjectilePayload['projectile'], { mode: 'placed' }>) {
-    const { radius, offset } = config;
-    const y = origin.y + characterConfig.halfSegment + characterConfig.radius - radius - 1;
+  placement(origin: Point, config: Extract<ProjectilePayload['projectile'], { mode: 'placed' }>) {
     const start = { x: origin.x / scale, y: origin.y / scale };
-    const shape = new this.api.Ball(radius / scale);
+    const shape = new this.api.Ball(config.radius / scale);
     const flags = this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS;
-    for (const direction of [facing, 0, -facing]) {
-      const x = Math.max(radius, Math.min(this.width - radius, origin.x + direction * offset));
-      const movement = { x: x / scale - start.x, y: y / scale - start.y };
-      const wall = this.world.castShape(start, 0, movement, shape, 0, 1, true, flags);
-      const t = wall ? Math.max(0, wall.time_of_impact - 0.03) : 1;
-      const near = { x: start.x + movement.x * t, y: start.y + movement.y * t };
-      const ground = this.world.castShape(near, 0, { x: 0, y: 1 }, shape, 0.25 / scale,
-        (characterConfig.stepHeight + radius) / scale, true, flags);
-      if (ground && ground.normal1.y < 0) {
-        return { x: near.x * scale, y: (near.y + ground.time_of_impact) * scale, normalY: ground.normal1.y };
-      }
+    const reach = characterConfig.halfSegment + characterConfig.radius + characterConfig.stepHeight - 1;
+    const ground = this.world.castShape(start, 0, { x: 0, y: 1 }, shape, 0.25 / scale, reach / scale, true, flags);
+    if (ground && ground.normal1.y < 0) {
+      return { x: origin.x, y: origin.y + ground.time_of_impact * scale, normalY: ground.normal1.y };
     }
   }
 

@@ -23,7 +23,7 @@ interface BotControls extends ThrowWorld, CoverWorld {
   readonly power: number;
   shotgunHits(angle: number, facing: Facing): number;
   uziHits(angle: number, facing: Facing): boolean;
-  dynamitePlacement(facing: Facing): (Point & { normalY: number }) | undefined;
+  dynamitePlacement(): (Point & { normalY: number }) | undefined;
   fireInstant(): boolean;
   readonly teleportInFlight: boolean;
   teleportLanding(impact: Point): Point | undefined;
@@ -229,14 +229,14 @@ export class BotController {
     const { forceRadius, damageRadius } = dynamite.explosion;
     if (!controls.grounded || Math.hypot(controls.target.x - controls.position.x,
       controls.target.y - controls.position.y) > damageRadius * 0.65) return false;
-    const position = controls.dynamitePlacement(facing);
+    const position = controls.dynamitePlacement();
     if (!position || position.normalY > -0.95 ||
         Math.hypot(controls.target.x - position.x, controls.target.y - position.y) > damageRadius * 0.5) return false;
     const direction = facing === 1 ? -1 : 1;
     const walkBudget = (dynamite.projectile.lifetime - 0.25) * characterConfig.walkSpeed * 0.8;
     const destination = controls.destination(direction, 'walk', Math.floor(walkBudget / 16));
     if (!destination || Math.abs(destination.x - position.x) < forceRadius + 4) return false;
-    if (!controls.equip(dynamiteId) || !controls.face(facing) || !controls.fireInstant()) return false;
+    if (!controls.equip(dynamiteId) || !controls.fireInstant()) return false;
     this.dynamiteRetreat = { direction, position };
     return true;
   }

@@ -116,7 +116,7 @@ export class WeaponController {
     if (ammo === 0 || this.projectiles.teleportInFlight) return;
     const projectile = shot.config.projectile;
     const placement = projectile?.mode === 'placed'
-      ? this.projectiles.placement(active.position, facing, projectile) : undefined;
+      ? this.projectiles.placement(active.position, projectile) : undefined;
     if (projectile?.mode === 'placed' && !placement) return;
     const interval = shot.config.hitscan?.shotInterval;
     const firingSeconds = interval && shot.config.hitscan ? (shot.config.hitscan.rounds - 1) * interval : 0;

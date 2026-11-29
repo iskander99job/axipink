@@ -30,7 +30,7 @@ export class ExplosionSystem {
         if (distance >= config.forceRadius) continue;
         const force = config.impulseSpeed * (1 - distance / config.forceRadius);
         target.accelerate(distance ? force * x / distance : 0,
-          force * (distance ? y / distance - (config.liftBias ?? 0.25) : -1));
+          force * (distance ? y / distance - 0.25 : -1));
       }
     } finally {
       this.lastMs = performance.now() - start;

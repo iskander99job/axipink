@@ -49,7 +49,7 @@ export class BattleSession extends DuelRules {
         uziHits(angle, facing) {
           return physics.hitscanHits(physics.character, physics.fighterAt(0), uzi.held, uziBullet, angle, facing) > 0;
         },
-        dynamitePlacement: (facing) => physics.weapon.projectiles.placement(physics.character.position, facing, dynamite.projectile),
+        dynamitePlacement: () => physics.weapon.projectiles.placement(physics.character.position, dynamite.projectile),
         fireInstant: () => physics.weapon.fire(physics.character),
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
         teleportLanding: (impact) => physics.teleportLanding(impact),
