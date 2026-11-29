@@ -234,21 +234,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   }
 
   canWalk(direction: -1 | 1) {
-    const actor = this.character;
-    const { x, y } = actor.position;
-    const { radius, halfSegment, stepHeight, groundReach } = characterConfig;
-    const feet = y + radius + halfSegment;
-    const ahead = x + direction * (radius + 5);
-    if (!actor.onGround || ahead < radius || ahead > this.width - radius) return false;
-    for (const level of [y - halfSegment, y, feet - stepHeight - 1]) {
-      if (this.terrainHit({ x, y: level }, { x: ahead, y: level })) return false;
-    }
-    return [ahead, ahead + direction * 4].every((probeX) => {
-      const from = { x: probeX, y: feet - stepHeight - 1 };
-      const to = { x: probeX, y: Math.min(this.height, feet + groundReach + stepHeight) };
-      return probeX >= radius && probeX <= this.width - radius && to.y > from.y &&
-        this.terrainHit(from, to) !== undefined;
-    });
+    return this.character.canWalk(direction, 3 * timestep);
   }
 
   projectileTerrainHit(from: Point, to: Point, radius: number): Point | undefined {
@@ -276,8 +262,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (kind === 'walk') {
       if (!this.canWalk(direction)) return;
       let position = origin;
-      for (let step = 0; step < walkSteps; step++) {
-        const next = { x: position.x + direction * 16, y: position.y - config.stepHeight };
+      for (let step = 0; step < walkSteps * 4; step++) {
+        const next = { x: position.x + direction * 4, y: position.y - config.stepHeight };
         const top = { x: position.x, y: next.y };
         if (!inBounds(next) || this.botSweep(position, top, shape) || this.botSweep(top, next, shape)) break;
         const surface = this.botSweep(next, { x: next.x, y: position.y + config.stepHeight }, shape);
