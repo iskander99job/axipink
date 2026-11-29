@@ -2,6 +2,7 @@ export interface BotConfig {
   delay: readonly [number, number];
   walkSeconds: number;
   approachDistance: number;
+  relocationLimit: number;
   aimDegreesPerSecond: number;
   angleError: number;
   powerError: number;
@@ -16,6 +17,7 @@ export const easyBot: BotConfig = {
   delay: [0.55, 1.25],
   walkSeconds: 0.65,
   approachDistance: 420,
+  relocationLimit: 2,
   aimDegreesPerSecond: 55,
   angleError: 4,
   powerError: 0.1,
@@ -47,6 +49,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     trajectorySegments: 28,
     actionLimit: 12,
     retreat: 'direct',
+    relocationLimit: 3,
     search: {
       minDamage: 10, stayScore: 33, movementCost: 7, blastMargin: 5,
       aimOffsets: [0, -18], moves: ['walk', 'jump'], knockbackBonus: 0,
@@ -62,6 +65,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     trajectorySegments: 34,
     actionLimit: 18,
     retreat: 'ballistic',
+    relocationLimit: 4,
     search: {
       minDamage: 8, stayScore: 45, movementCost: 8, blastMargin: 12,
       aimOffsets: [0, -25, 25], moves: ['walk', 'jump', 'backflip'], knockbackBonus: 46,

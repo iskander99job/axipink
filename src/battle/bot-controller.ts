@@ -45,6 +45,8 @@ interface RetreatPlan {
   jumpUntil?: number;
 }
 
+const positionTolerance = 12;
+const positionDistance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const idle: CharacterCommand = { direction: 0 };
 const radians = Math.PI / 180;
 const dynamiteRetreatDistance = Math.max(dynamite.explosion.forceRadius, dynamite.explosion.damageRadius,
@@ -53,16 +55,23 @@ const hitscanAimOffsets = [0, -2, 2, -5, 5, -9, 9, -15, 15, -25, 25, -40, 40];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export class BotController {
-  private phase: 'wait' | 'walk' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' = 'wait';
+  private phase: 'wait' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' | 'hold' = 'wait';
   private elapsed = 0;
   private dynamiteRetreat?: { direction: Facing; position: Point };
   private delay = 0;
   private walkUntil = 0;
-  private walkDirection: Facing = 1;
   private shot?: Shot;
   private search?: Generator<void, BotPlan, void>;
   private move?: BotMove;
-  private moved = false;
+  private relocations = 0;
+  private readonly checkedPositions: Point[] = [];
+  private readonly unreachablePositions: Point[] = [];
+  private readonly checkedPreviews: Point[] = [];
+  private planningOrigin?: Point;
+  private progressAt = 0;
+  private progressX = 0;
+  private closeWeaponsTried = false;
+  private grenadeSearches = 0;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
   private grenadeTried = false;
@@ -76,45 +85,105 @@ export class BotController {
   }
 
   reset() {
-    this.phase = 'wait';
     this.dynamiteRetreat = undefined;
     this.elapsed = 0;
     this.delay = this.config.delay[0] + this.random() * (this.config.delay[1] - this.config.delay[0]);
     this.shot = undefined;
     this.search = undefined;
     this.move = undefined;
-    this.moved = false;
+    this.relocations = 0;
+    this.checkedPositions.length = this.unreachablePositions.length = this.checkedPreviews.length = 0;
+    this.grenadeSearches = 0;
+    this.beginPosition();
     this.cover = undefined;
     this.coverAttempts = 0;
-    this.grenadeTried = this.teleportTried = false;
+    this.teleportTried = false;
     this.teleportSearch = undefined;
     this.grenadeSearch = undefined;
   }
 
+  private beginPosition() {
+    this.planningOrigin = undefined;
+    this.closeWeaponsTried = this.grenadeTried = false;
+    this.phase = 'wait';
+  }
+
   private retry() {
-    const thrown = this.grenadeTried, teleported = this.teleportTried;
+    const throwable = this.controls.weapon.projectile.mode === 'throwable';
     this.controls.cancelCharge();
     this.controls.equip(defaultWeapon);
-    this.reset();
-    this.grenadeTried = thrown;
-    this.teleportTried = teleported;
+    this.shot = undefined;
+    if (throwable) {
+      this.phase = 'wait';
+      return;
+    }
+    this.advanceOrHold(this.controls.target.x < this.controls.position.x ? -1 : 1);
+  }
+
+  private knownPosition(position: Point) {
+    return this.checkedPositions.some((point) => positionDistance(point, position) < positionTolerance) ||
+      this.unreachablePositions.some((point) => positionDistance(point, position) < positionTolerance);
+  }
+
+  private positionGain(origin: Point, destination: Point, target: Point) {
+    // Prefer shortening the shot. A modest climb can also make it worthwhile.
+    return positionDistance(origin, target) - positionDistance(destination, target) +
+      Math.min(24, Math.max(0, origin.y - destination.y)) * 0.5;
+  }
+
+  private advanceOrHold(direction: Facing): CharacterCommand {
+    const controls = this.controls;
+    if (this.relocations < this.config.relocationLimit) {
+      const destination = controls.destination(direction, 'walk', this.config.search ? 3 : 2);
+      if (destination && !this.knownPosition(destination) &&
+          this.positionGain(controls.position, destination, controls.target) >= positionTolerance) {
+        return this.startMove({ direction, kind: 'walk', destination });
+      }
+    }
+    this.phase = 'hold';
+    return idle;
   }
 
   step(seconds: number): CharacterCommand {
     const controls = this.controls;
-    if (controls.teleportInFlight) return idle;
+    if (controls.teleportInFlight || this.phase === 'hold') return idle;
     this.elapsed += seconds;
     const facing = controls.target.x < controls.position.x ? -1 : 1;
-    if (this.elapsed >= this.config.actionLimit || this.phase === 'fired') {
-      this.retry();
+    if (this.elapsed >= this.config.actionLimit) {
+      controls.cancelCharge();
+      this.phase = 'hold';
       return idle;
+    }
+    if (this.phase === 'fired') {
+      if (!controls.weapon.teleport) {
+        this.phase = 'hold';
+        return idle;
+      }
+      controls.equip(defaultWeapon);
+      this.shot = undefined;
+      if (this.planningOrigin && positionDistance(controls.position, this.planningOrigin) >= positionTolerance) {
+        this.beginPosition();
+      } else {
+        this.phase = 'wait';
+      }
     }
     if (this.elapsed < this.delay) return idle;
     if (this.phase === 'relocate') return this.relocate();
     if (!controls.ready) return idle;
 
-    if (this.phase === 'wait' && !this.teleportSearch && !this.grenadeSearch &&
-        (this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing))) return idle;
+    if (this.phase === 'wait' && !this.planningOrigin) {
+      if (!controls.grounded) return idle;
+      if (this.knownPosition(controls.position)) {
+        this.phase = 'hold';
+        return idle;
+      }
+      this.planningOrigin = { ...controls.position };
+      this.checkedPositions.push(this.planningOrigin);
+    }
+    if (this.phase === 'wait' && !this.closeWeaponsTried && !this.teleportSearch && !this.grenadeSearch) {
+      this.closeWeaponsTried = true;
+      if (this.tryDynamite(facing) || this.tryShotgun(facing) || this.tryUzi(facing)) return idle;
+    }
     if (this.phase === 'wait' && !this.teleportTried && controls.grounded) {
       this.teleportTried = true;
       if (!controls.canWalk(1) && !controls.canWalk(-1) && controls.equip('portable-teleport')) {
@@ -137,7 +206,8 @@ export class BotController {
       if (!controls.grounded && (this.config.search || controls.weapon.projectile.mode === 'throwable')) return idle;
       this.grenadeTried = true;
       const range = Math.abs(controls.target.x - controls.position.x);
-      if (controls.grounded && range > 90 && range < 500) {
+      if (controls.grounded && range > 90 && range < 500 && this.grenadeSearches < 2) {
+        this.grenadeSearches++;
         this.grenadeSearch = this.planThrow(facing, range);
       } else {
         controls.equip(defaultWeapon);
@@ -157,14 +227,14 @@ export class BotController {
 
     if (this.config.search && this.phase === 'wait') {
       if (!controls.grounded) return idle;
-      this.search ??= this.planPositions({ ...controls.position }, { ...controls.target }, !this.moved);
+      this.search ??= this.planPositions({ ...controls.position }, { ...controls.target }, this.relocations < this.config.relocationLimit);
       const plan = this.search.next();
       if (!plan.done) return idle;
       this.search = undefined;
       const { shot, move } = plan.value;
       if (move) return this.startMove(move);
       if (!shot) {
-        this.retry();
+        this.phase = 'hold';
         return idle;
       }
       this.shot = shot;
@@ -173,24 +243,14 @@ export class BotController {
 
     if (this.phase === 'wait') {
       const far = Math.abs(controls.target.x - controls.position.x) > this.config.approachDistance;
-      const forward = controls.canWalk(facing);
-      if (!(far && forward)) this.shot = this.planShot(facing);
-      const away = facing === 1 ? -1 : 1;
-      if (!this.shot && (forward || controls.canWalk(away))) {
-        this.walkDirection = forward ? facing : away;
-        this.phase = 'walk';
-        this.walkUntil = this.elapsed + this.config.walkSeconds;
-      } else {
-        this.phase = 'plan';
+      const approachFirst = far && this.relocations < this.config.relocationLimit && controls.canWalk(facing);
+      if (approachFirst) {
+        const approach = this.advanceOrHold(facing);
+        if (this.move) return approach;
       }
-    }
-    if (this.phase === 'walk') {
-      if (this.elapsed < this.walkUntil && controls.canWalk(this.walkDirection)) {
-        this.shot = undefined;
-        return { direction: this.walkDirection };
-      }
+      this.shot = this.planShot(facing);
+      if (!this.shot) return approachFirst ? idle : this.advanceOrHold(facing);
       this.phase = 'plan';
-      return idle;
     }
     if (this.phase === 'plan') {
       const shot = this.shot ?? this.planShot(facing);
@@ -363,24 +423,34 @@ export class BotController {
     const away = toward === 1 ? -1 : 1;
     // Evaluate only every other angle at hypothetical positions. Replan after moving.
     let advance: BotMove | undefined;
+    let bestGain = positionTolerance;
     const coarseAngles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
     for (const kind of config.moves) {
       for (const direction of [toward, away] as const) {
         const destination = this.controls.destination(direction, kind);
         yield;
-        if (!destination) continue;
-        advance ??= { kind, direction, destination };
-        yield* evaluate(findShots(destination), coarseAngles, { kind, direction, destination });
+        if (!destination || this.knownPosition(destination)) continue;
+        const move = { kind, direction, destination };
+        const gain = this.positionGain(origin, destination, target);
+        if (gain > bestGain) {
+          advance = move;
+          bestGain = gain;
+        }
+        if (this.checkedPreviews.some((point) => positionDistance(point, destination) < positionTolerance)) continue;
+        this.checkedPreviews.push(destination);
+        yield* evaluate(findShots(destination), coarseAngles, move);
       }
     }
     return best.shot || !advance ? best : { move: advance };
   }
 
   private startMove(move: BotMove): CharacterCommand {
-    this.moved = true;
+    this.relocations++;
     this.move = move;
     this.phase = 'relocate';
-    this.walkUntil = this.elapsed + 1.5;
+    this.walkUntil = this.elapsed + (this.config.search ? 1.5 : this.config.walkSeconds);
+    this.progressAt = this.elapsed + 0.25;
+    this.progressX = this.controls.position.x;
     if (move.kind === 'walk') return this.relocate();
     return this.jumpCommand(move);
   }
@@ -393,13 +463,26 @@ export class BotController {
   private relocate(): CharacterCommand {
     const move = this.move!;
     const controls = this.controls;
+    const remaining = (move.destination.x - controls.position.x) * move.direction;
     if (this.elapsed < this.walkUntil) {
-      if (move.kind === 'walk' && (move.destination.x - controls.position.x) * move.direction > 2 &&
-          controls.canWalk(move.direction)) return { direction: move.direction };
-      if (move.kind !== 'walk' && (!controls.grounded || this.walkUntil - this.elapsed > 1.3)) return idle;
+      if (move.kind !== 'walk') {
+        if (!controls.grounded || this.walkUntil - this.elapsed > 1.3) return idle;
+      } else if (remaining > 2 && controls.canWalk(move.direction)) {
+        if (this.elapsed < this.progressAt) return { direction: move.direction };
+        if ((controls.position.x - this.progressX) * move.direction >= 2) {
+          this.progressAt = this.elapsed + 0.25;
+          this.progressX = controls.position.x;
+          return { direction: move.direction };
+        }
+      }
+    }
+    if (positionDistance(controls.position, move.destination) >= positionTolerance) {
+      this.unreachablePositions.push(move.destination);
     }
     this.move = undefined;
-    this.phase = 'wait';
+    this.shot = undefined;
+    if (this.knownPosition(controls.position)) this.phase = 'hold';
+    else this.beginPosition();
     return idle;
   }
 
