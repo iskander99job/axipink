@@ -414,6 +414,18 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return position;
   }
 
+  botTeleportLanding(impact: Point) {
+    if (!this.teleportLanding(impact)) return;
+    const { radius, halfSegment, maxSlopeDegrees } = characterConfig;
+    const shape = new this.api.Capsule(halfSegment / unitsPerMeter, radius / unitsPerMeter);
+    const surface = this.botSweep({ x: impact.x, y: impact.y - radius - halfSegment - 4 }, impact, shape);
+    if (!surface || -surface.normalY < Math.cos(maxSlopeDegrees * Math.PI / 180)) return;
+    const landing = surface.position;
+    if (landing.x < radius || landing.x > this.width - radius || landing.y < radius + halfSegment ||
+        this.characters.some((actor) => actor.blocksSpawn(landing.x, landing.y, radius))) return;
+    return landing;
+  }
+
   private teleport(owner: number, position: Point) {
     const actor = this.characters.find(({ colliderHandle }) => colliderHandle === owner);
     if (!actor?.enabled || !actor.visible) return;

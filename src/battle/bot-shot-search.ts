@@ -5,7 +5,7 @@ import type { Point, ProjectileWeaponConfig, WeaponConfig } from '../weapon-conf
 import type { BotSearchConfig } from './bot-config';
 
 type Facing = -1 | 1;
-export interface Shot { angle: number; power: number }
+export interface Shot { angle: number; power: number; purpose?: 'breach' | 'teleport' }
 
 export interface ShotWorld {
   readonly weapon: ProjectileWeaponConfig & Pick<WeaponConfig, 'held'>;
@@ -39,7 +39,7 @@ export class BotShotSearch {
   private readonly facing: Facing;
   private readonly offset: Point;
 
-  constructor(private readonly world: ShotWorld, private readonly config: BotSearchConfig,
+  constructor(private readonly world: ShotWorld, private readonly config: BotSearchConfig | undefined,
     private readonly segments: number, private readonly position: Point, private readonly target: Point,
     origin: Point, facing?: Facing) {
     this.facing = facing ?? (target.x < position.x ? -1 : 1);
@@ -50,7 +50,7 @@ export class BotShotSearch {
     const { projectile } = this.world.weapon;
     const { minSpeed, maxSpeed } = weaponCharge;
     for (const angle of angles) {
-      for (const offset of this.config.aimOffsets) {
+      for (const offset of this.config?.aimOffsets ?? [0]) {
         const { muzzle, direction } = this.launchRay(angle);
         const dx = this.target.x + offset * this.facing - muzzle.x;
         const dy = this.target.y + (offset === 0 ? 0 : 9) - muzzle.y;
@@ -73,7 +73,7 @@ export class BotShotSearch {
 
   private clearOfBlast(impact: Point) {
     const { explosion } = this.world.weapon;
-    return !!explosion && distance(this.position, impact) >= Math.max(explosion.damageRadius, explosion.forceRadius) + this.config.blastMargin;
+    return !!explosion && distance(this.position, impact) >= Math.max(explosion.damageRadius, explosion.forceRadius) + (this.config?.blastMargin ?? 8);
   }
 
   score(shot: Shot) {
@@ -83,8 +83,8 @@ export class BotShotSearch {
     if (!explosion || !this.clearOfBlast(impact)) return 0;
     const separation = distance(this.target, impact);
     const damage = explosion.maxDamage * (1 - separation / explosion.damageRadius);
-    if (damage < this.config.minDamage) return 0;
-    return damage + (this.config.knockbackBonus && this.knockout(impact, separation)
+    if (damage < (this.config?.minDamage ?? 0)) return 0;
+    return damage + (this.config?.knockbackBonus && this.knockout(impact, separation)
       ? this.config.knockbackBonus : 0);
   }
 
@@ -93,7 +93,7 @@ export class BotShotSearch {
     return { muzzle: { x: muzzle.x + this.offset.x, y: muzzle.y + this.offset.y }, direction };
   }
 
-  private impact({ angle, power }: Shot) {
+  impact({ angle, power }: Shot) {
     const { muzzle, direction } = this.launchRay(angle);
     const { projectile, explosion } = this.world.weapon;
     if (!explosion) return;

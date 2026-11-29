@@ -52,7 +52,7 @@ export class BattleSession extends DuelRules {
         dynamitePlacement: () => physics.weapon.projectiles.placement(physics.character.position, dynamite.projectile),
         fireInstant: () => physics.weapon.fire(physics.character),
         get teleportInFlight() { return physics.weapon.projectiles.teleportInFlight; },
-        teleportLanding: (impact) => physics.teleportLanding(impact),
+        teleportLanding: (impact) => physics.botTeleportLanding(impact),
         get weapon() {
           const selected = physics.weapon.selected;
           return selected?.projectile && selected.projectile.mode !== 'placed' ? selected : bazooka;
