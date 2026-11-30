@@ -1,4 +1,5 @@
-import { lanResumeKey } from './network/protocol';
+import { InviteError, inviteLifetimeMs, lanResumeKey } from './network/protocol';
+import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
 import type { UserProfile } from './platform/user-profile';
@@ -98,34 +99,86 @@ for (const button of missions) {
 if (import.meta.env.DEV) {
   const match = menu.querySelector<HTMLButtonElement>('#lan-match')!;
   const matchLabel = menu.querySelector<HTMLElement>('#lan-match-label')!;
+  const invite = menu.querySelector<HTMLButtonElement>('#lan-invite')!;
+  const inviteLabel = menu.querySelector<HTMLElement>('#lan-invite-label')!;
   const matchStatus = menu.querySelector<HTMLElement>('#lan-status')!;
+  const share = menu.querySelector<HTMLElement>('#lan-invite-share')!;
+  const link = menu.querySelector<HTMLInputElement>('#lan-invite-link')!;
+  const copy = menu.querySelector<HTMLButtonElement>('#lan-copy-invite')!;
+  const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
   const duels = menu.querySelector<HTMLElement>('#menu-duels')!;
   let pending: AbortController | undefined;
-  match.disabled = false;
+  match.disabled = invite.disabled = false;
   menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
-  duels.querySelector('.menu-back')?.addEventListener('click', () => pending?.abort());
+  menu.querySelector<HTMLElement>('#lan-invite-soon')!.hidden = true;
+  duels.querySelector('.menu-back')?.addEventListener('click', () => {
+    pending?.abort();
+    clearInviteUrl();
+    matchStatus.hidden = true;
+  });
 
-  async function playLan() {
+  function clearInviteUrl() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('invite')) return;
+    url.searchParams.delete('invite');
+    history.replaceState(history.state, '', url);
+  }
+
+  copy.addEventListener('click', async () => {
+    const invitation = link.value;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(invitation);
+      } else {
+        // Clipboard API is unavailable on the HTTP addresses used for LAN play.
+        link.focus();
+        link.select();
+        if (!document.execCommand('copy')) throw Error();
+      }
+      if (link.value === invitation) copyStatus.textContent = 'Ссылка скопирована.';
+    } catch {
+      if (link.value !== invitation) return;
+      link.focus();
+      link.select();
+      copyStatus.textContent = 'Скопируйте выделенную ссылку вручную.';
+    }
+  });
+
+  async function playLan(selection: LanMatch) {
     if (pending) {
       pending.abort();
       return;
     }
     const attempt = pending = new AbortController();
     const { signal } = attempt;
-    matchLabel.textContent = 'Отменить поиск';
+    const creating = selection.type === 'create';
+    const joining = selection.type === 'invite';
+    if (!joining) clearInviteUrl();
+    match.disabled = creating || joining;
+    invite.disabled = !creating;
+    if (creating) inviteLabel.textContent = 'Отменить приглашение';
+    else if (!joining) matchLabel.textContent = 'Отменить поиск';
     matchStatus.hidden = false;
-    matchStatus.textContent = 'Подключение к локальному серверу…';
+    matchStatus.textContent = creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…';
     let network: Awaited<ReturnType<typeof import('./network/lan-client')['joinLan']>> | undefined;
     try {
       const { joinLan } = await import('./network/lan-client');
-      network = await joinLan(signal);
-      matchStatus.textContent = canResumeLan() ? 'Восстановление боя…' : 'Ожидание второго игрока…';
+      network = await joinLan(signal, selection);
+      if (creating) {
+        const url = new URL(location.href);
+        url.searchParams.set('invite', network.roomId);
+        link.value = url.href;
+        share.hidden = false;
+      }
+      matchStatus.textContent = selection.type === 'resume' ? 'Восстановление боя…' :
+        creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
       const { startLanBattle } = await import('./main');
       await startLanBattle(orientation, network, signal, () => {
         shell.classList.add('menu-open');
         menu.hidden = false;
         showScreen(duels);
       });
+      if (joining) clearInviteUrl();
       shell.classList.remove('menu-open');
       menu.hidden = true;
       matchStatus.hidden = true;
@@ -133,27 +186,40 @@ if (import.meta.env.DEV) {
       network?.dispose();
       matchStatus.hidden = signal.aborted;
       if (!signal.aborted) {
-        matchStatus.textContent = 'Не удалось начать бой. Проверьте локальный сервер и попробуйте снова.';
-        console.error(error);
+        matchStatus.textContent = error instanceof InviteError ? error.message :
+          'Не удалось начать бой. Проверьте локальный сервер и попробуйте снова.';
+        if (!(error instanceof InviteError)) console.error(error);
       }
     } finally {
       pending = undefined;
+      match.disabled = invite.disabled = false;
       matchLabel.textContent = 'Случайный подбор';
+      inviteLabel.textContent = 'Пригласить друга';
+      share.hidden = true;
+      link.value = '';
+      copyStatus.textContent = '';
     }
   }
-  match.addEventListener('click', () => void playLan());
-  function canResumeLan() {
-    try { return !!sessionStorage.getItem(lanResumeKey); } catch { return false; }
+
+  function canResumeLan(roomId?: string) {
+    try {
+      const token = sessionStorage.getItem(lanResumeKey);
+      return !!token && (roomId === undefined || token.startsWith(`${roomId}:`));
+    } catch { return false; }
   }
 
-  if (canResumeLan()) {
+  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
+  invite.addEventListener('click', () => void playLan({ type: 'create' }));
+
+  const roomId = new URL(location.href).searchParams.get('invite');
+  if (roomId !== null || canResumeLan()) {
     showScreen(duels);
-    void playLan();
+    void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
   }
   window.addEventListener('online', () => {
-    if (!pending && !menu.hidden && canResumeLan()) {
+    if (!pending && !menu.hidden && !back.disabled && canResumeLan()) {
       showScreen(duels);
-      void playLan();
+      void playLan({ type: 'resume' });
     }
   });
 }

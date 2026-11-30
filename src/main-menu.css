@@ -172,6 +172,21 @@
 .menu-art svg { height: 80%; max-width: 80%; }
 
 .menu-back { padding-inline: 12px; }
+
+.menu-invite:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-invite input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 8px;
+  font: inherit;
+}
+
 .menu-soon {
   padding: 3px 8px;
   border-radius: 6px;

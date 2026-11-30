@@ -69,11 +69,16 @@
                 <button class="menu-card" id="lan-match" type="button" disabled>
                   <span class="menu-card-label"><span id="lan-match-label">Случайный подбор</span> <span class="menu-soon" id="lan-soon">Скоро</span></span>
                 </button>
-                <button class="menu-card" type="button" disabled>
-                  <span class="menu-card-label">Приглашение по ссылке <span class="menu-soon">Скоро</span></span>
+                <button class="menu-card" id="lan-invite" type="button" disabled>
+                  <span class="menu-card-label"><span id="lan-invite-label">Пригласить друга</span> <span class="menu-soon" id="lan-invite-soon">Скоро</span></span>
                 </button>
               </div>
               <p id="lan-status" role="status" hidden></p>
+              <div class="menu-invite" id="lan-invite-share" hidden>
+                <input id="lan-invite-link" type="url" aria-label="Ссылка-приглашение" readonly>
+                <button class="menu-back" id="lan-copy-invite" type="button">Скопировать ссылку</button>
+                <span id="lan-copy-status" role="status"></span>
+              </div>
             </section>
           </div>
         </nav>

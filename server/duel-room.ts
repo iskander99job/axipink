@@ -15,7 +15,9 @@ import { TerrainState } from '../src/terrain-state';
 import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
-import { reconnectSeconds, snapshotIntervalMs } from '../src/network/protocol';
+import {
+  inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
+} from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
 interface RoomOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics }
@@ -42,11 +44,16 @@ export class DuelRoom extends Room {
   private input = idle;
   private inputExpires = 0;
   private unsubscribeTerrain?: () => void;
+  private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
 
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  onCreate({ source, polygons, metrics }: RoomOptions) {
+  async onCreate({ source, polygons, metrics }: RoomOptions) {
+    if (this.roomName === privateDuelRoom) {
+      this.roomId = `invite-${randomBytes(16).toString('hex')}`;
+      await this.setPrivate();
+    }
     this.metrics = metrics;
     if (metrics) {
       this.onUncaughtException = (error, method) => {
@@ -81,6 +88,9 @@ export class DuelRoom extends Room {
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
     this.onMessage('input', (client, payload: unknown) => this.receive(client, payload));
     this.setFixedTimestep(() => this.advance(), 60);
+    if (this.roomName === privateDuelRoom) {
+      this.inviteTimeout = this.clock.setTimeout(() => void this.disconnect(inviteExpiredCloseCode), inviteLifetimeMs);
+    }
   }
 
   onJoin(client: Client) {
@@ -118,6 +128,9 @@ export class DuelRoom extends Room {
     if (!seat) return;
     if (!this.started || this.ended) {
       this.seats.delete(client.sessionId);
+      if (!this.started && this.roomName === privateDuelRoom && seat.slot === 0) {
+        void this.disconnect();
+      }
       return;
     }
     seat.ready = false;
@@ -171,6 +184,7 @@ export class DuelRoom extends Room {
     seat.ready = true;
     if (this.seats.size !== 2 || [...this.seats.values()].some((entry) => !entry.ready)) return;
     this.started = true;
+    this.inviteTimeout?.clear();
     this.metrics?.start(this.roomId);
     void this.lock();
     this.physics.resetScenario(2, this.rules);

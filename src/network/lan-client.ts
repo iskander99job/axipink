@@ -1,6 +1,9 @@
 import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import { duelRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
+import {
+  duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, lanResumeKey, privateDuelRoom,
+  reconnectSeconds, snapshotIntervalMs,
+} from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
@@ -16,6 +19,14 @@ function storeToken(token?: string) {
   } catch { /* Reconnection remains available in the current page. */ }
 }
 
+export type LanMatch = { type: 'random' | 'resume' | 'create' } | { type: 'invite'; roomId: string };
+
+function connectionError(code?: number) {
+  return code === inviteExpiredCloseCode
+    ? new InviteError('Срок действия приглашения истёк.')
+    : Error('Соединение прервано.');
+}
+
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
 
@@ -29,6 +40,7 @@ export class LanClient {
   private lastRequest = -Infinity;
   private readonly events = new EventTarget();
   private closed = false;
+  private closeError?: Error;
   private renderedTick = 0;
   private restoring: boolean;
   private receivedRestoreSnapshot = false;
@@ -38,6 +50,7 @@ export class LanClient {
 
   constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
     this.restoring = resumed;
+    if (resumed) this.storedToken = room.reconnectionToken;
     Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
@@ -60,6 +73,7 @@ export class LanClient {
     room.onReconnect(this.onReconnect);
   }
 
+  get roomId() { return this.room.roomId; }
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
   get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
@@ -116,15 +130,16 @@ export class LanClient {
     this.events.dispatchEvent(new Event('change'));
   }
 
-  private readonly disconnect = () => {
-    storeToken();
+  private readonly disconnect = (code?: number) => {
+    this.closeError = connectionError(code);
+    this.saveToken();
     this.closed = true;
     this.events.dispatchEvent(new Event('change'));
   };
 
   async ready(terrain: TerrainState, signal: AbortSignal) {
     signal.throwIfAborted();
-    if (this.closed) throw Error('Соединение прервано.');
+    if (this.closed) throw this.closeError ?? connectionError();
     this.terrain = terrain;
     this.hash = terrainHash(terrain);
     await new Promise<void>((resolve, reject) => {
@@ -135,7 +150,7 @@ export class LanClient {
       const changed = () => {
         if (!this.closed && (!this.terrainMatches || this.restoring)) return;
         clear();
-        if (this.closed) reject(Error('Соединение прервано.'));
+        if (this.closed) reject(this.closeError ?? connectionError());
         else resolve();
       };
       const aborted = () => { clear(); reject(signal.reason); };
@@ -216,27 +231,42 @@ export class LanClient {
       // Page teardown closes the socket without forfeiting the reserved seat.
       return;
     }
-    storeToken();
+    this.saveToken();
     void this.room.leave();
   }
 }
 
-export async function joinLan(signal: AbortSignal) {
+export async function joinLan(signal: AbortSignal, match: LanMatch) {
+  if (match.type === 'invite' && !inviteRoomIdPattern.test(match.roomId)) {
+    throw new InviteError('Недействительная ссылка-приглашение.');
+  }
   const endpoint = new URL(location.origin);
   endpoint.port = String(lanPort);
   const connectSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
   const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
   });
-  const token = savedToken();
+  const token = match.type === 'resume' ? savedToken() : null;
+  if (match.type === 'resume' && !token) throw Error('Нет сохранённого подключения.');
   let room: Room;
   try {
-    room = token ? await client.reconnect(token) : await client.joinOrCreate(duelRoom);
+    if (token) room = await client.reconnect(token);
+    else if (match.type === 'create') room = await client.create(privateDuelRoom);
+    else if (match.type === 'invite') room = await client.joinById(match.roomId);
+    else room = await client.joinOrCreate(duelRoom);
   } catch (error) {
-    // A matchmaking rejection means the server no longer accepts this token.
-    if (token && error instanceof MatchMakeError &&
-      (error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || error.code === ErrorCode.MATCHMAKE_EXPIRED)) {
-      storeToken();
+    if (error instanceof MatchMakeError) {
+      const unavailable = error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ||
+        error.code === ErrorCode.MATCHMAKE_EXPIRED;
+      if (token && unavailable) storeToken();
+      if (match.type === 'invite') {
+        if (error.code === inviteExpiredCloseCode) throw connectionError(error.code);
+        // Colyseus returns the same code for a missing room and a locked room.
+        if (error.message.endsWith('is locked') || error.message.endsWith('is already full.')) {
+          throw new InviteError('Комната поединка уже заполнена.');
+        }
+        if (unavailable) throw new InviteError('Ссылка недействительна или срок приглашения истёк.');
+      }
     }
     throw error;
   }
@@ -251,7 +281,7 @@ export async function joinLan(signal: AbortSignal) {
         connectSignal.removeEventListener('abort', abort);
       };
       const unsubscribe = room.onMessage('info', (data: MatchInfo) => { clear(); resolve(data); });
-      const left = () => { clear(); reject(Error('Соединение прервано.')); };
+      const left = (code: number) => { clear(); reject(connectionError(code)); };
       const abort = () => { clear(); reject(connectSignal.reason); };
       connectSignal.addEventListener('abort', abort, { once: true });
       room.onLeave(left);
