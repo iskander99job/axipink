@@ -187,6 +187,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
 
   function changeMode(duel: boolean) {
     if (!physics) return;
+    resetBattleFps();
     characterInput.clear();
     weaponInput.cancel();
     battle?.dispose();
@@ -246,9 +247,23 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   restartBattle.hidden = !!remote;
 
   const fps = document.querySelector<HTMLOutputElement>('#fps')!;
-  fps.hidden = false;
   let fpsStart: number | undefined;
   let fpsFrames = 0;
+  let currentFps: number | undefined;
+  let battleFpsFrames = 0;
+  let battleFpsSeconds = 0;
+  let battleFpsLastFrame: number | undefined;
+  const unsubscribeFps = lan?.network.onChange(() => {
+    if (lan.network.paused) battleFpsLastFrame = undefined;
+  });
+  function resetBattleFps() {
+    battleFpsFrames = 0;
+    battleFpsSeconds = 0;
+    battleFpsLastFrame = undefined;
+    fps.textContent = `FPS: ${currentFps ?? '—'} | AVG: —`;
+  }
+  resetBattleFps();
+  fps.hidden = false;
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
@@ -273,12 +288,24 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     battle?.render(now, shake);
     remote?.renderHud(now, shake);
     const current = session();
-    orientation.bridge.setBattleActive(!!current && !current.finished);
+    const battleActive = !!current && !current.finished;
+    orientation.bridge.setBattleActive(battleActive);
+    if (battleActive && !lan?.network.paused && !document.hidden) {
+      if (battleFpsLastFrame !== undefined && now > battleFpsLastFrame) {
+        battleFpsFrames++;
+        battleFpsSeconds += (now - battleFpsLastFrame) / 1000;
+      }
+      battleFpsLastFrame = now;
+    } else {
+      battleFpsLastFrame = undefined;
+    }
     if (fpsStart === undefined) fpsStart = now;
     else fpsFrames++;
     const elapsed = now - fpsStart;
     if (elapsed >= 500) {
-      const text = `FPS: ${Math.round(fpsFrames * 1000 / elapsed)}`;
+      currentFps = Math.round(fpsFrames * 1000 / elapsed);
+      const averageFps = battleFpsSeconds > 0 ? Math.round(battleFpsFrames / battleFpsSeconds) : '—';
+      const text = `FPS: ${currentFps} | AVG: ${averageFps}`;
       if (fps.textContent !== text) fps.textContent = text;
       fpsStart = now;
       fpsFrames = 0;
@@ -293,6 +320,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     lastFrame = undefined;
     fpsStart = undefined;
     fpsFrames = 0;
+    battleFpsLastFrame = undefined;
     audio.setVisible(!document.hidden);
     if (document.hidden) {
       resetGestures();
@@ -310,6 +338,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     weaponInput.dispose();
     battle?.dispose();
     battle = undefined;
+    unsubscribeFps?.();
     remote?.dispose(preserve);
     remote = undefined;
     physics?.dispose();
@@ -336,6 +365,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     returnToMenu();
   };
   window.addEventListener('pagehide', (event) => {
+    battleFpsLastFrame = undefined;
     if (!event.persisted) dispose(true);
   }, { signal: presentationInput.signal });
   window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
