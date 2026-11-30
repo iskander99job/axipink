@@ -1,23 +1,13 @@
 import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, lanResumeKey, privateDuelRoom,
+  duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, privateDuelRoom,
   reconnectSeconds, snapshotIntervalMs,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
-
-function savedToken() {
-  try { return sessionStorage.getItem(lanResumeKey); } catch { return null; }
-}
-
-function storeToken(token?: string) {
-  try {
-    if (token) sessionStorage.setItem(lanResumeKey, token);
-    else sessionStorage.removeItem(lanResumeKey);
-  } catch { /* Reconnection remains available in the current page. */ }
-}
+import { clearLanToken, savedLanToken, storeLanToken } from './lan-resume';
 
 export type LanMatch = { type: 'random' | 'resume' | 'create' } | { type: 'invite'; roomId: string };
 
@@ -85,6 +75,11 @@ export class LanClient {
     const seconds = Math.ceil(Math.max(0, (deadline ?? performance.now()) - performance.now()) / 1000);
     return `${this.restoring ? 'Переподключение' : 'Ожидание соперника'} · ${seconds} с`;
   }
+  get canSurrender() {
+    const latest = this.latest;
+    return !this.closed && !this.restoring && this.room.connection.isOpen && !!latest && !latest.result;
+  }
+
   private get terrainMatches() {
     const state = this.latest;
     return !!state && state.terrainRevision === this.revision && state.terrainHash === this.hash;
@@ -114,8 +109,9 @@ export class LanClient {
 
   private saveToken(token?: string) {
     if (token === this.storedToken) return;
+    if (token) storeLanToken(token);
+    else if (this.storedToken) clearLanToken(this.storedToken);
     this.storedToken = token;
-    storeToken(token);
   }
 
   private finishSync() {
@@ -196,7 +192,8 @@ export class LanClient {
 
   send(command: Control) {
     const latest = this.latest;
-    if (this.closed || this.paused || !this.terrainMatches || !this.room.connection.isOpen || !latest || latest.result) return false;
+    if (!latest || !this.canSurrender) return false;
+    if (command.type !== 'surrender' && (this.paused || !this.terrainMatches)) return false;
     const payload: InputCommand = { ...command, turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
     this.room.send('input', payload);
     return true;
@@ -246,7 +243,8 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
   const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
   });
-  const token = match.type === 'resume' ? savedToken() : null;
+  const token = match.type === 'resume' ? savedLanToken() :
+    match.type === 'invite' ? savedLanToken(match.roomId) : null;
   if (match.type === 'resume' && !token) throw Error('Нет сохранённого подключения.');
   let room: Room;
   try {
@@ -258,7 +256,12 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
     if (error instanceof MatchMakeError) {
       const unavailable = error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ||
         error.code === ErrorCode.MATCHMAKE_EXPIRED;
-      if (token && unavailable) storeToken();
+      if (token && unavailable) {
+        clearLanToken(token);
+        if (match.type === 'invite') {
+          throw new InviteError('Бой завершён или время переподключения истекло.');
+        }
+      }
       if (match.type === 'invite') {
         if (error.code === inviteExpiredCloseCode) throw connectionError(error.code);
         // Colyseus returns the same code for a missing room and a locked room.
@@ -271,7 +274,7 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
     throw error;
   }
   room.reconnection.enabled = false;
-  if (token) storeToken(room.reconnectionToken);
+  if (token) storeLanToken(room.reconnectionToken);
   try {
     connectSignal.throwIfAborted();
     const info = await new Promise<MatchInfo>((resolve, reject) => {
@@ -289,6 +292,7 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
     });
     return new LanClient(room, info, !!token);
   } catch (error) {
+    if (token) clearLanToken(room.reconnectionToken);
     void room.leave();
     throw error;
   }

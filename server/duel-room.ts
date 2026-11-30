@@ -211,18 +211,19 @@ export class DuelRoom extends Room {
   }
 
   private receive(client: Client, payload: unknown) {
-    if (!this.started || this.ended || this.paused || !payload || typeof payload !== 'object') return;
+    if (!this.started || this.ended || !payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
+    if (!seat?.ready || seat.expired) return;
     const command = payload as Record<string, unknown>;
     const { core } = this.rules;
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
     if (command.type === 'surrender') {
-      if (this.rules.surrender(fighter.ownerId)) this.publish();
+      if (this.paused) this.resolveAbsences();
+      if (!this.ended && this.rules.surrender(fighter.ownerId)) this.publish();
       return;
     }
-    if (command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
+    if (this.paused || command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
     const dispatch = (action: Parameters<DuelRules['command']>[0]) =>
       this.rules.dispatch({ ...action, playerId: fighter.ownerId, characterId: fighter.id });
     const { weapon, character } = this.physics;

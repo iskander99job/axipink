@@ -1,4 +1,5 @@
-import { InviteError, inviteLifetimeMs, lanResumeKey } from './network/protocol';
+import { InviteError, inviteLifetimeMs } from './network/protocol';
+import { savedLanToken } from './network/lan-resume';
 import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
@@ -153,6 +154,7 @@ if (import.meta.env.DEV) {
     const { signal } = attempt;
     const creating = selection.type === 'create';
     const joining = selection.type === 'invite';
+    const resuming = selection.type === 'resume' || (joining && !!savedLanToken(selection.roomId));
     if (!joining) clearInviteUrl();
     match.disabled = creating || joining;
     invite.disabled = !creating;
@@ -170,7 +172,7 @@ if (import.meta.env.DEV) {
         link.value = url.href;
         share.hidden = false;
       }
-      matchStatus.textContent = selection.type === 'resume' ? 'Восстановление боя…' :
+      matchStatus.textContent = resuming ? 'Восстановление боя…' :
         creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
       const { startLanBattle } = await import('./main');
       await startLanBattle(orientation, network, signal, () => {
@@ -201,25 +203,19 @@ if (import.meta.env.DEV) {
     }
   }
 
-  function canResumeLan(roomId?: string) {
-    try {
-      const token = sessionStorage.getItem(lanResumeKey);
-      return !!token && (roomId === undefined || token.startsWith(`${roomId}:`));
-    } catch { return false; }
-  }
-
-  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
+  match.addEventListener('click', () => void playLan({ type: savedLanToken() ? 'resume' : 'random' }));
   invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
   const roomId = new URL(location.href).searchParams.get('invite');
-  if (roomId !== null || canResumeLan()) {
+  if (roomId !== null || savedLanToken()) {
     showScreen(duels);
-    void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
+    void playLan(roomId !== null ? { type: 'invite', roomId } : { type: 'resume' });
   }
   window.addEventListener('online', () => {
-    if (!pending && !menu.hidden && !back.disabled && canResumeLan()) {
+    const inviteRoomId = new URL(location.href).searchParams.get('invite');
+    if (!pending && !menu.hidden && !back.disabled && savedLanToken(inviteRoomId ?? undefined)) {
       showScreen(duels);
-      void playLan({ type: 'resume' });
+      void playLan(inviteRoomId !== null ? { type: 'invite', roomId: inviteRoomId } : { type: 'resume' });
     }
   });
 }
