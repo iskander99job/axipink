@@ -43,10 +43,8 @@ export class AudioManager {
 
   receive(cue: PresentationCue) {
     switch (cue.type) {
-      case 'hitscan-volley':
-      case 'teleport':
-      case 'terrain-tool-debris':
       case 'rocket-trail':
+      case 'footstep':
         return;
       case 'rocket-start': {
         const sound = this.getSound('rocket-flight');

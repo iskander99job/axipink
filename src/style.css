@@ -81,9 +81,7 @@ body[data-mode="battle"] .sandbox-only { display: none; }
   border: 1px solid #49607a;
   border-radius: 8px;
 }
-#battle-overhead { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-#weapon-aim { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transform-origin: 0 0; }
-#weapon-aim svg { display: block; }
+#battle-overhead { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fighter-label, .battle-damage {
   position: absolute;
   top: 0;

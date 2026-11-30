@@ -1,5 +1,5 @@
 import type { EmitCue } from './presentation-cue';
-import type { TerrainState } from './terrain-state';
+import type { DestructibleTerrain } from './destructible-terrain';
 import type { ExplosionConfig, Point } from './weapon-config';
 
 export interface ExplosionTarget {
@@ -10,15 +10,15 @@ export interface ExplosionTarget {
 export class ExplosionSystem {
   lastMs = 0;
 
-  constructor(private readonly terrain: TerrainState, private readonly targets: () => Iterable<ExplosionTarget>,
-    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig, directCollider?: number) => void,
+  constructor(private readonly terrain: DestructibleTerrain, private readonly targets: () => Iterable<ExplosionTarget>,
+    private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void,
     private readonly emit: EmitCue) {}
 
-  detonate(id: string, position: Point, config: ExplosionConfig, directCollider?: number) {
+  detonate(id: string, position: Point, config: ExplosionConfig) {
     const start = performance.now();
     let terrainHit = false;
     try {
-      this.onDamage(id, position, config, directCollider);
+      this.onDamage(id, position, config);
       try {
         terrainHit = this.terrain.cut(position.x, position.y, config.cutRadius) > 0;
       } catch (error: unknown) {

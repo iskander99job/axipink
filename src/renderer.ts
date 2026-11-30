@@ -31,10 +31,6 @@ export async function createMap() {
   return {
     world,
     backgroundLayer: background.layer,
-    dispose() {
-      background.dispose();
-      terrain.dispose();
-    },
     resizeBackground(width: number, height: number) {
       const scale = Math.max(width / background.width, height / background.height);
       background.layer.scale.set(scale);

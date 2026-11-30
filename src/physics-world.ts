@@ -1,26 +1,32 @@
+import type { EmitCue } from './presentation-cue';
+import type { BattleAction } from './battle/battle-manager';
+import type { BattlePort } from './battle-port';
 import { Container, Graphics } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import type { EmitCue } from './presentation-cue';
-import type { DestructibleTerrain } from './destructible-terrain';
-import type { TerrainChange } from './terrain-state';
-import type { BattlePort } from './battle-port';
-import type { CharacterCommand } from './character-controller';
-import { BattlePhysics, timestep } from './battle-physics';
-import { CharacterView } from './character-view';
+import type { DestructibleTerrain, SolidChunk, TerrainChange } from './destructible-terrain';
+import { containsSolid, exposedEdges } from './terrain-boundary';
+import type { Segment } from './terrain-boundary';
+import { polygonScale } from './terrain-polygons';
+
+import { CharacterController } from './character-controller';
 import { loadCharacterArt } from './character-renderer';
 import type { CharacterArt } from './character-renderer';
-import { containsSolid } from './terrain-boundary';
-import { polygonScale } from './terrain-polygons';
+import type { CharacterCommand } from './character-controller';
 import { unitsPerMeter } from './physics-units';
+import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
+import { ProjectileManager } from './projectile-manager';
 import { loadWeaponArt } from './weapon-art';
 import type { WeaponArt } from './weapon-art';
-import { ProjectileView } from './projectile-view';
-import { WeaponView } from './weapon-view';
-
-export { characterCounts } from './battle-physics';
+import { WeaponController } from './weapon-controller';
+const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
+const timestep = 1 / 60;
 const maxSubsteps = 4;
 const bodyLimit = 64;
+export const characterCounts = [1, 4, 8, 16] as const;
+export type CharacterCount = typeof characterCounts[number];
+const idleCommand: CharacterCommand = { direction: 0 };
+const noInput = () => idleCommand;
 const friction = 0.7;
 
 export type TestShape = 'circle' | 'box' | 'capsule';
@@ -42,6 +48,11 @@ interface TestBody {
   current: Pose;
 }
 
+interface Boundary {
+  edges: Segment[];
+  collider: Rapier.Collider;
+}
+
 export interface PhysicsStats {
   stepMs: number;
   bodies: number;
@@ -56,6 +67,16 @@ export interface PhysicsStats {
   explosionMs: number;
 }
 
+function sameEdges(a: Segment[], b: Segment[]) {
+  return a.length === b.length && a.every((edge, i) => edge.every((value, j) => value === b[i][j]));
+}
+
+function distanceSquared([ax, ay, bx, by]: Segment, x: number, y: number) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+}
+
 function drawShape(graphics: Graphics, kind: TestShape) {
   const { halfWidth: w, halfHeight: h, radius } = shapes[kind];
   if (kind === 'circle') graphics.circle(0, 0, radius);
@@ -64,80 +85,126 @@ function drawShape(graphics: Graphics, kind: TestShape) {
   return graphics;
 }
 
-export class PhysicsWorld extends BattlePhysics<CharacterView> {
+export class PhysicsWorld {
+  private readonly characters: CharacterController[] = [];
+  private activeIndex = 0;
+  private battle?: BattlePort;
+  readonly weapon: WeaponController;
+
+  get character() { return this.characters[this.activeIndex]; }
+  private readonly world: Rapier.World;
   private readonly layer = new Container({ label: 'physics', eventMode: 'none' });
-  private readonly characterLayer = new Container({ label: 'fighters' });
   private readonly outlines = new Graphics({ label: 'terrain-collider-overlay' });
+  private readonly boundaries = new Map<SolidChunk, Boundary>();
   private readonly bodies = new Set<TestBody>();
-  private readonly projectileView: ProjectileView;
-  private readonly weaponView: WeaponView;
+  private readonly unsubscribe: () => void;
   private accumulator = 0;
   private lastFrame?: number;
   private debug = false;
   private stepMs = 0;
-
-  get aimPosition() { return this.weaponView.aimPosition; }
-  get followTarget() { return this.projectileView.followTarget; }
+  private terrainMs = 0;
+  private changedChunks = 0;
+  private differenceMs = 0;
+  private triangulationMs = 0;
 
   static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number, emit: EmitCue) {
     const api = await import('@dimforge/rapier2d-compat');
     await api.init();
     const art = await loadCharacterArt();
-    let weaponArt: WeaponArt | undefined;
     try {
-      weaponArt = await loadWeaponArt();
+      const weaponArt = await loadWeaponArt();
       return new PhysicsWorld(api, scene, terrain, width, height, art, weaponArt, emit);
     } catch (error) {
-      weaponArt?.dispose();
       art.dispose();
       throw error;
     }
   }
 
-  private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, width: number,
-    height: number, private readonly art: CharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue) {
-    super(api, terrain, width, height, (cue) => {
-      if (cue.type !== 'rocket-trail') emit(cue);
-    }, (...args) => new CharacterView(art, ...args),
-      (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
-    this.weaponView = new WeaponView(this.layer, weaponArt);
-    const throwableLayer = new Container();
-    this.layer.addChild(this.characterLayer, throwableLayer);
-    this.projectileView = new ProjectileView(this.layer, throwableLayer, weaponArt, emit);
+  private constructor(
+    private readonly api: typeof Rapier,
+    scene: Container,
+    private readonly terrain: DestructibleTerrain,
+    private readonly width: number,
+    private readonly height: number,
+    private readonly art: CharacterArt,
+    weaponArt: WeaponArt,
+    private readonly emit: EmitCue,
+  ) {
+    this.world = new api.World({ x: 0, y: 9.81 });
+    this.world.timestep = timestep;
+    this.world.maxCcdSubsteps = 2;
+    const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
+      (id, position, config) => this.battle?.explosion(id, position, config), emit);
+    const projectiles = new ProjectileManager(api, this.world, this.layer, weaponArt, explosions, width, height, emit);
+    this.weapon = new WeaponController(weaponArt, projectiles, explosions, this.layer, (action) => this.command(action));
+    try {
+      const start = performance.now();
+      for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
+      this.terrainMs = performance.now() - start;
+      this.setCharacterCount(1);
+    } catch (error) {
+      this.weapon.dispose();
+      this.world.free();
+      this.layer.destroy({ children: true });
+      this.outlines.destroy();
+      throw error;
+    }
     this.outlines.visible = false;
     this.layer.addChildAt(this.outlines, 0);
-    try {
-      this.setCharacterCount(1);
-      scene.addChild(this.layer);
-    } catch (error) {
-      this.weaponView.dispose();
-      this.projectileView.dispose();
-      super.dispose();
-      this.layer.destroy({ children: true });
-      throw error;
+    scene.addChild(this.layer);
+    this.unsubscribe = terrain.onChange((change) => this.updateTerrain(change));
+  }
+
+  setCharacterCount(count: CharacterCount) {
+    if (!this.battle) this.resizeRoster(count);
+  }
+
+  resetScenario(count: number, battle?: BattlePort) {
+    this.weapon.reset();
+    this.clearBodies();
+    this.resizeRoster(0);
+    this.battle = battle;
+    this.terrain.reset();
+    this.resetClock();
+    this.resizeRoster(count);
+  }
+
+  fighterAt(slot: number) { return this.characters[slot]; }
+  command(action: BattleAction) { return this.battle?.command(action) ?? true; }
+
+  private resizeRoster(count: number) {
+    this.weapon.detach();
+    if (this.activeIndex >= count) this.activeIndex = 0;
+    while (this.characters.length > count) this.characters.pop()!.dispose();
+    while (this.characters.length < count) {
+      const index = this.characters.length;
+      const character = new CharacterController(this.api, this.world, this.width, this.height,
+        (x, y, radius) => this.overlapsSolid(x, y, radius), this.art, index, (x, y) =>
+          this.characters.some((other, i) => i !== index && other.blocksSpawn(x, y, 10)),
+        (collider) => !this.weapon.projectiles.ignores(collider), () => {
+          if (!this.battle) return false;
+          this.battle.fall(index);
+          return true;
+        }, this.emit);
+      character.setDebug(this.debug);
+      this.characters.push(character);
+      this.layer.addChild(character.view);
     }
   }
 
-  override resetScenario(count: number, battle?: BattlePort) {
-    this.weaponView.detach();
-    super.resetScenario(count, battle);
-    this.resetClock();
+  selectCharacter(index: number) {
+    if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
+      this.weapon.detach();
+      this.activeIndex = index;
+    }
   }
 
-  protected override actorAdded(character: CharacterView) {
-    character.setDebug(this.debug);
-    this.characterLayer.addChild(character.view);
-  }
-
-  protected override bringActiveCharacterToFront() {
-    this.weaponView.detach();
-    this.characterLayer.setChildIndex(this.character.view, this.characterLayer.children.length - 1);
-  }
-
-  protected override resetExtras() { this.clearBodies(); }
-
-  protected override *explosionTargets(): Iterable<ExplosionTarget> {
-    yield* super.explosionTargets();
+  private *explosionTargets(): Iterable<ExplosionTarget> {
+    for (const character of this.characters) {
+      if (character.view.visible) {
+        yield { position: character.position, accelerate: (x, y) => character.applyBlast(x, y) };
+      }
+    }
     for (const { rigid } of this.bodies) {
       const position = rigid.translation();
       yield {
@@ -156,8 +223,58 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
       triangles: this.art.triangles * count, ...this.character.stats() };
   }
 
-  protected override updateTerrain(change: TerrainChange) {
-    super.updateTerrain(change);
+  private updateBoundary(chunk: SolidChunk) {
+    const edges = exposedEdges(this.terrain, chunk);
+    const previous = this.boundaries.get(chunk);
+    if (previous && sameEdges(previous.edges, edges)) return;
+
+    if (edges.length) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const vertices = new Map<string, number>();
+      function vertex(x: number, y: number) {
+        const px = Math.fround(x / polygonUnitsPerMeter);
+        const py = Math.fround(y / polygonUnitsPerMeter);
+        const key = `${px},${py}`;
+        const existing = vertices.get(key);
+        if (existing !== undefined) return existing;
+        const index = positions.length / 2;
+        vertices.set(key, index);
+        positions.push(px, py);
+        return index;
+      }
+      for (const [ax, ay, bx, by] of edges) {
+        const a = vertex(ax, ay), b = vertex(bx, by);
+        // Clipper can preserve edges shorter than Rapier's Float32 resolution.
+        if (a !== b) indices.push(a, b);
+      }
+      if (indices.length) {
+        const collider = this.world.createCollider(this.api.ColliderDesc.polyline(
+          new Float32Array(positions), new Uint32Array(indices), this.api.PolylineFlags.ORIENTED,
+        ).setFriction(friction));
+        this.boundaries.set(chunk, { edges, collider });
+        if (previous) this.world.removeCollider(previous.collider, true);
+        return;
+      }
+    }
+    this.boundaries.delete(chunk);
+    if (previous) this.world.removeCollider(previous.collider, true);
+  }
+
+  private updateTerrain(change: TerrainChange) {
+    const start = performance.now();
+    const affected = new Set(change.chunks);
+    for (const { column, row } of change.chunks) {
+      // A cut can reveal the neighboring side of a seam without changing its solid polygon.
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const neighbor = this.terrain.solidChunk(column + dx, row + dy);
+        if (neighbor) affected.add(neighbor);
+      }
+    }
+    for (const chunk of affected) this.updateBoundary(chunk);
+    this.terrainMs = performance.now() - start;
+    for (const character of this.characters) character.terrainChanged(change.restored);
+
     const size = this.terrain.chunkSize;
     for (const body of this.bodies) {
       const translation = body.rigid.translation();
@@ -171,7 +288,27 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
       )) this.removeBody(body);
       else body.rigid.wakeUp();
     }
+    this.changedChunks = change.chunks.length;
+    this.differenceMs = change.differenceMs;
+    this.triangulationMs = change.triangulationMs;
     if (this.debug) this.drawOutlines();
+  }
+
+  private overlapsSolid(x: number, y: number, radius: number) {
+    const size = this.terrain.chunkSize;
+    for (let row = Math.floor((y - radius) / size); row <= Math.floor((y + radius) / size); row++) {
+      for (let column = Math.floor((x - radius) / size); column <= Math.floor((x + radius) / size); column++) {
+        const chunk = this.terrain.solidChunk(column, row);
+        if (!chunk) continue;
+        const px = x * polygonScale, py = y * polygonScale;
+        if (containsSolid(chunk, px, py)) return true;
+        const boundary = this.boundaries.get(chunk);
+        if (boundary?.edges.some((edge) => distanceSquared(edge, px, py) <= (radius * polygonScale) ** 2)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   spawn(kind: TestShape, x: number, y: number): string | undefined {
@@ -209,46 +346,51 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     this.bodies.add({ rigid, visual, outline, radius: clearance, previous: { ...current }, current });
   }
 
-  protected override afterPhysicsStep() {
-    for (const body of this.bodies) {
-      const { x, y } = body.rigid.translation();
-      if (x * unitsPerMeter < -128 || x * unitsPerMeter > this.width + 128 ||
-        y * unitsPerMeter > this.height + 128) {
-        this.removeBody(body);
-        continue;
-      }
-      Object.assign(body.previous, body.current);
-      body.current.x = x;
-      body.current.y = y;
-      body.current.angle = body.rigid.rotation();
-    }
-  }
-
   frame(now: number, readInput: () => CharacterCommand) {
+    const commandInput = () => {
+      const input = readInput();
+      return this.battle && !this.command({ type: 'MOVE', ...input }) ? idleCommand : input;
+    };
     const delta = this.lastFrame === undefined ? 0 : (now - this.lastFrame) / 1000;
     this.lastFrame = now;
     this.accumulator = Math.min(this.accumulator + delta, timestep * maxSubsteps);
     let steps = 0, elapsed = 0;
     while (steps < maxSubsteps && this.accumulator >= timestep && !this.battle?.finished) {
       const start = performance.now();
-      this.fixedStep(readInput);
+      for (const character of this.characters) {
+        character.beforeStep(timestep, character === this.character ? commandInput : noInput);
+      }
+      this.weapon.beforeStep(timestep, this.character);
+      this.weapon.projectiles.step();
+      for (const character of this.characters) character.afterStep(timestep);
       elapsed += performance.now() - start;
       this.accumulator -= timestep;
       steps++;
+      for (const body of this.bodies) {
+        const { x, y } = body.rigid.translation();
+        if (x * unitsPerMeter < -128 || x * unitsPerMeter > this.width + 128 ||
+          y * unitsPerMeter > this.height + 128) {
+          this.removeBody(body);
+          continue;
+        }
+        Object.assign(body.previous, body.current);
+        body.current.x = x;
+        body.current.y = y;
+        body.current.angle = body.rigid.rotation();
+      }
+      this.weapon.projectiles.resolve(timestep);
+      if (this.battle) {
+        this.battle.step(timestep, this.weapon.projectiles.count,
+          this.characters.some((character) => character.moving));
+      }
     }
     if (steps) this.stepMs = elapsed / steps;
     const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
-    const equipped = (this.battle?.canAct ?? true) ? this.weapon.selected : undefined;
-    const tool = this.weapon.toolPose;
-    const angle = tool?.angle ?? this.weapon.aim.angle;
-    this.weaponView.mount(this.character, equipped, angle, tool?.elapsed);
+    this.weapon.mount(this.character, this.battle?.canControl ?? true);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
-    this.weaponView.render(equipped, angle, this.weapon.isCharging ? this.weapon.power : undefined, !!tool);
-    if (this.weapon.projectiles.count || this.projectileView.followTarget) {
-      this.projectileView.render(this.weapon.projectiles.poses(alpha), delta);
-    }
+    this.weapon.render(this.character, alpha);
     for (const { previous, current, visual } of this.bodies) {
       visual.position.set(
         (previous.x + (current.x - previous.x) * alpha) * unitsPerMeter,
@@ -304,12 +446,15 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
       differenceMs: this.differenceMs, triangulationMs: this.triangulationMs, ...this.weapon.stats() };
   }
 
-  override dispose() {
-    this.weaponView.dispose();
-    this.projectileView.dispose();
-    super.dispose();
+  dispose() {
+    this.unsubscribe();
+    this.weapon.dispose();
+    this.clearBodies();
+    for (const character of this.characters) character.dispose();
+    this.characters.length = 0;
     this.art.dispose();
-    this.weaponArt.dispose();
     this.layer.destroy({ children: true });
+    this.world.free();
+    this.boundaries.clear();
   }
 }

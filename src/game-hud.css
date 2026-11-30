@@ -141,7 +141,7 @@
   pointer-events: auto;
   touch-action: none;
   user-select: none;
-  transition: transform 120ms;
+  transition: background-color 120ms, box-shadow 120ms, transform 120ms;
 }
 
 .hud-button:is(:active, .held):enabled {
@@ -153,20 +153,6 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-button { transition: none; }
   .hud-button:is(:active, .held):enabled { transform: none; }
-}
-
-#character-controls,
-#weapon-controls,
-#arsenal-grid {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-#weapon-controls img,
-#arsenal-grid img {
-  -webkit-user-drag: none;
 }
 
 .direction-pad,
@@ -185,112 +171,8 @@
 .right { grid-area: right; }
 
 .hud-actions {
-  grid-template-areas: "loadout loadout" ". shoot" "forward back";
+  grid-template-areas: "power shoot" "forward back";
 }
-.weapon-loadout {
-  grid-area: loadout;
-  position: relative;
-  justify-self: end;
-}
-
-#arsenal-toggle[aria-expanded="true"] { z-index: 3; }
-
-#arsenal-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: auto;
-  touch-action: none;
-}
-
-#arsenal-grid:not([hidden]) {
-  --arsenal-cell: clamp(54px, min(9cqw, 13cqh), 80px);
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  top: 53%;
-  translate: -50% 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--arsenal-cell), 1fr));
-  gap: 1px;
-  box-sizing: border-box;
-  width: min(calc(var(--arsenal-columns, 1) * (var(--arsenal-cell) + 1px) + 1px),
-    calc(100cqw - 2 * max(12px, var(--safe-left), var(--safe-right))));
-  max-height: calc(47% - max(12px, var(--safe-bottom)));
-  padding: 1px;
-  overflow: auto;
-  border-radius: 3px;
-  background: #a4bdcf47;
-  pointer-events: auto;
-  overscroll-behavior: contain;
-}
-
-#arsenal-toggle,
-.arsenal-cell {
-  display: grid;
-  place-items: center;
-  position: relative;
-  box-sizing: border-box;
-  border: 1px solid #b3c6d780;
-  border-radius: 5px;
-  background: #192936c9;
-  color: #fff;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-#arsenal-toggle {
-  width: var(--control-size);
-  height: 36px;
-  padding: 4px 6px;
-  pointer-events: auto;
-}
-
-.arsenal-cell {
-  aspect-ratio: 6 / 5;
-  min-width: 0;
-  border: 0;
-  border-radius: 2px;
-  padding: 12%;
-  background: #13212cd9;
-}
-
-#arsenal-toggle img,
-.arsenal-cell img {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  object-fit: contain;
-  pointer-events: none;
-}
-
-.arsenal-cell[aria-pressed="true"] {
-  background-color: #217aca;
-  background-image:
-    linear-gradient(white, white), linear-gradient(white, white),
-    linear-gradient(white, white), linear-gradient(white, white),
-    linear-gradient(white, white), linear-gradient(white, white),
-    linear-gradient(white, white), linear-gradient(white, white);
-  background-position: left 2px top 2px, left 2px top 2px, right 2px top 2px, right 2px top 2px,
-    left 2px bottom 2px, left 2px bottom 2px, right 2px bottom 2px, right 2px bottom 2px;
-  background-size: 11px 3px, 3px 11px, 11px 3px, 3px 11px, 11px 3px, 3px 11px, 11px 3px, 3px 11px;
-  background-repeat: no-repeat;
-}
-
-#arsenal-toggle:disabled,
-.arsenal-cell:disabled { opacity: .5; cursor: default; }
-
-.arsenal-ammo {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: #101923c9;
-  font: 700 11px/1.1 system-ui, sans-serif;
-}
-
 .shoot {
   grid-area: shoot;
   background: #163d53b8;
@@ -298,9 +180,17 @@
 .jump-forward { grid-area: forward; }
 .jump-back { grid-area: back; }
 
+#weapon-power {
+  grid-area: power;
+  align-self: center;
+  width: var(--control-size);
+  height: 9px;
+  accent-color: #f4cb63;
+}
+
 @container (max-height: 460px) {
   .hud { --control-size: clamp(44px, 12cqh, 56px); }
-  .hud-actions { grid-template-areas: "loadout loadout" "shoot ." "forward back"; }
+  .hud-actions { grid-template-areas: "shoot power" "forward back"; }
   .panel {
     bottom: calc(max(10px, var(--safe-bottom)) + 2 * clamp(44px, 12cqh, 56px) + 2 * clamp(8px, 1cqw, 14px));
   }
@@ -312,12 +202,6 @@
   aspect-ratio: 1;
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
-}
-
-.shoot.tool-active .target-icon {
-  width: 37%;
-  border-radius: 3px;
-  mask: none;
 }
 
 .jump-icon { --icon: url('./assets/hud/jump.png'); }
@@ -340,43 +224,15 @@
   text-shadow: 0 1px 2px #172c39;
 }
 #turn-timer { font-size: clamp(15px, 2.4cqw, 25px); font-variant-numeric: tabular-nums; }
-#turn-wind { color: #d8efff; font-variant-numeric: tabular-nums; }
-#surrender-open,
-.surrender-actions button {
-  min-height: 36px;
+#end-turn {
+  min-height: 32px;
   border: 1px solid #ecf8ff80;
   border-radius: 6px;
-  background: #172c39;
+  background: #172c39b8;
   color: #fff;
   pointer-events: auto;
 }
-#surrender-open {
-  position: absolute;
-  right: max(10px, var(--safe-right));
-  top: calc(max(10px, var(--safe-top)) + clamp(34px, 5.4cqw, 62px) + 6px);
-  width: 36px;
-}
-#surrender-dialog:not([hidden]) {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  background: #101b2bb8;
-  pointer-events: auto;
-}
-.surrender-panel {
-  box-sizing: border-box;
-  width: min(300px, 90%);
-  padding: 16px;
-  border: 1px solid #49607a;
-  border-radius: 8px;
-  background: #141e2d;
-  text-align: center;
-}
-.surrender-panel p { margin: 0 0 14px; }
-.surrender-actions { display: flex; justify-content: center; gap: 10px; }
-.surrender-actions button { padding-inline: 12px; }
+#end-turn:disabled { opacity: .5; }
 @container (max-width: 420px) {
   .direction-pad { margin-inline-start: 0; }
   .fighter { width: 32%; }

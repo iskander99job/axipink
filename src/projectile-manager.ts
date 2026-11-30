@@ -1,66 +1,52 @@
-import { launchSpeed } from './weapon-charge';
-import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
+import type { Container } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
-import { fighterGroup, unitsPerMeter as scale } from './physics-units';
-import { ThrowableProjectile } from './throwable-projectile';
-import type { FragmentBurstConfig, Point, ProjectilePayload, ProjectileWeaponConfig } from './weapon-config';
+import { unitsPerMeter as scale } from './physics-units';
+import type { WeaponArt } from './weapon-art';
+import type { Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
   id: string;
   body: Rapier.RigidBody;
   collider: Rapier.Collider;
-  owner?: number;
-  config: ProjectilePayload;
+  node: Container;
+  owner: number;
+  config: WeaponConfig;
   previous: Point;
   angle: number;
   age: number;
   lastBounce: number;
   speedBeforeStep: number;
-  velocityBeforeStep?: Point;
   nextTrail: number;
-  throwable?: ThrowableProjectile;
-}
-
-export interface ProjectilePose extends Point {
-  id: string;
-  art: string;
-  angle: number;
-  pivot: Point;
-  width: number;
-  throwable?: boolean;
-  fuse?: number;
 }
 
 const capacity = 16;
 const ownerGrace = 0.16;
-const throwableCollisionGroups = (0xffff << 16) | (0xffff & ~fighterGroup);
 
 export class ProjectileManager {
   private readonly projectiles = new Map<number, Projectile>();
-  private readonly impacts = new Map<Projectile, number | undefined>();
+  private readonly impacts = new Set<Projectile>();
   private readonly events: Rapier.EventQueue;
+  private latest?: Projectile;
   private serial = 0;
 
   constructor(
     private readonly api: typeof Rapier,
     private readonly world: Rapier.World,
+    private readonly layer: Container,
+    private readonly art: WeaponArt,
     private readonly explosions: ExplosionSystem,
     private readonly width: number,
     private readonly height: number,
     private readonly emit: EmitCue,
-    private readonly teleport: (owner: number, position: Point) => void,
   ) {
     this.events = new api.EventQueue(true);
   }
 
   get count() { return this.projectiles.size; }
-  get teleportInFlight() {
-    for (const { config } of this.projectiles.values()) if (config.teleport) return true;
-    return false;
-  }
+  get followTarget() { return this.latest?.node; }
   ignores(collider: Rapier.Collider) { return this.projectiles.has(collider.handle); }
 
   private readonly hooks: Rapier.PhysicsHooks = {
@@ -74,34 +60,8 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  placement(origin: Point, config: Extract<ProjectilePayload['projectile'], { mode: 'placed' }>) {
-    const start = { x: origin.x / scale, y: origin.y / scale };
-    const shape = new this.api.Ball(config.radius / scale);
-    const flags = this.api.QueryFilterFlags.ONLY_FIXED | this.api.QueryFilterFlags.EXCLUDE_SENSORS;
-    const reach = characterConfig.halfSegment + characterConfig.radius + characterConfig.stepHeight - 1;
-    const ground = this.world.castShape(start, 0, { x: 0, y: 1 }, shape, 0.25 / scale, reach / scale, true, flags);
-    if (ground && ground.normal1.y < 0) {
-      return { x: origin.x, y: origin.y + ground.time_of_impact * scale, normalY: ground.normal1.y };
-    }
-  }
-
-  place(config: ProjectileWeaponConfig, owner: number, position: Point) {
-    if (config.projectile.mode !== 'placed' || !this.canLaunch(config)) return false;
-    this.createProjectile(`projectile-${++this.serial}`, config, position.x / scale, position.y / scale,
-      { x: 1, y: 0 }, 0, owner);
-    return true;
-  }
-
-  canLaunch(config: ProjectileWeaponConfig) {
-    let reserved = 0;
-    for (const entry of this.projectiles.values()) {
-      reserved += Math.max(0, (entry.config.fragments?.count ?? 0) - 1);
-    }
-    return this.count + reserved + Math.max(1, config.fragments?.count ?? 0) <= capacity;
-  }
-
-  launch(config: ProjectileWeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
-    if (!this.canLaunch(config)) return false;
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number) {
+    if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     const angle = Math.atan2(direction.y, direction.x);
@@ -114,7 +74,7 @@ export class ProjectileManager {
       return Math.hypot(x, Math.max(0, Math.abs(y) - characterConfig.halfSegment)) >= radius;
     };
     let extra = 0;
-    if (projectile.mode === 'impact' && !clear(0)) {
+    if (!clear(0)) {
       // Clear the shooter's vertical capsule along the launch direction.
       let lower = 0, upper = (radius + characterConfig.halfSegment) * 2;
       for (let i = 0; i < 10; i++) {
@@ -128,60 +88,36 @@ export class ProjectileManager {
       y: (muzzle.y - origin.y + direction.y * extra) / scale };
     const hit = this.world.castShape(
       { x: origin.x / scale, y: origin.y / scale }, 0, movement, new this.api.Ball(projectile.radius / scale),
-      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS,
-      projectile.mode === 'throwable' ? throwableCollisionGroups : undefined, undefined, undefined,
+      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined,
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
-    if (hit && projectile.mode === 'impact' && config.explosion) {
-      const position = { x: origin.x + movement.x * hit.time_of_impact * scale,
-        y: origin.y + movement.y * hit.time_of_impact * scale };
-      this.explosions.detonate(id, position, config.explosion);
-      if (config.fragments) this.spawnFragments(config.fragments, position);
-      return true;
+    if (hit && projectile.mode === 'impact') {
+      this.explosions.detonate(id, { x: origin.x + movement.x * hit.time_of_impact * scale,
+        y: origin.y + movement.y * hit.time_of_impact * scale }, config.explosion);
+      return;
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
     const x = origin.x / scale + movement.x * t, y = origin.y / scale + movement.y * t;
-    const entry = this.createProjectile(id, config, x, y, direction, launchSpeed(charge) / scale, owner, wind);
-    if (hit && projectile.mode === 'throwable' && projectile.throwable.stickToTerrain && !hit.collider.parent()) {
-      entry.throwable?.stick(entry.body, {
-        x: origin.x / scale + movement.x * hit.time_of_impact,
-        y: origin.y / scale + movement.y * hit.time_of_impact,
-      }, hit.normal1, entry.age);
-      entry.previous = entry.body.translation();
-    }
-    return true;
-  }
-
-  private createProjectile(id: string, config: ProjectilePayload, x: number, y: number,
-    direction: Point, speed: number, owner?: number, wind = 0) {
-    const { projectile } = config;
-    const angle = Math.atan2(direction.y, direction.x);
-    const placed = projectile.mode === 'placed';
-    // A position-based body stays at the resolved terrain contact for the entire fuse.
-    const rigid = placed ? this.api.RigidBodyDesc.kinematicPositionBased() : this.api.RigidBodyDesc.dynamic()
+    const speed = (config.minSpeed + (config.maxSpeed - config.minSpeed) * charge) / scale;
+    const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
-      .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true);
-    const body = this.world.createRigidBody(rigid.setTranslation(x, y));
-    if (projectile.mode === 'throwable') {
-      body.setAngularDamping(projectile.throwable.angularDamping);
-    }
+      .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
     try {
-      const desc = this.api.ColliderDesc.ball(projectile.radius / scale)
+      const collider = this.world.createCollider(this.api.ColliderDesc.ball(projectile.radius / scale)
         .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
         .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
         .setFriction(0.55).setRestitution(projectile.restitution)
-        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max);
-      if (projectile.mode === 'throwable' || placed) desc.setCollisionGroups(throwableCollisionGroups);
-      const collider = this.world.createCollider(desc, body);
-      if (projectile.mode === 'impact' && wind !== 0) {
-        body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
-      }
-      const entry: Projectile = { id, body, collider, owner, config, previous: { x, y }, angle,
-        age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0,
-        throwable: projectile.mode === 'throwable' ? new ThrowableProjectile(projectile.throwable) : undefined };
+        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), body);
+      const { node, width } = this.art.instantiate(projectile.art);
+      node.pivot.set(projectile.pivot.x, projectile.pivot.y);
+      node.scale.set(projectile.width / width);
+      node.position.set(x * scale, y * scale);
+      node.rotation = angle;
+      const entry = { id, body, collider, node, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
+      this.layer.addChild(node);
       this.projectiles.set(collider.handle, entry);
+      this.latest = entry;
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
-      return entry;
     } catch (error) {
       this.world.removeRigidBody(body);
       throw error;
@@ -194,80 +130,38 @@ export class ProjectileManager {
       const position = projectile.body.translation();
       projectile.previous.x = position.x;
       projectile.previous.y = position.y;
-      if (projectile.throwable) {
+      if (projectile.config.projectile.mode === 'timer') {
         const velocity = projectile.body.linvel();
         projectile.speedBeforeStep = Math.hypot(velocity.x, velocity.y) * scale;
-        const config = projectile.config.projectile;
-        if (config.mode === 'throwable' && config.throwable.stickToTerrain) projectile.velocityBeforeStep = velocity;
       }
     }
     this.world.step(this.events, this.hooks);
   }
 
   resolve(dt: number) {
-    let contacts: Map<Projectile, { center: Point; normal: Point }> | undefined;
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       if (!projectile) return;
       const other = projectile.collider.handle === a ? b : a;
       if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
-        const { mode } = projectile.config.projectile;
-        if (mode === 'fragment') {
-          const hit = this.world.getCollider(other);
-          const parent = hit?.parent();
-          const fighter = hit && hit.collisionGroups() >>> 16 === fighterGroup;
-          if (hit && (fighter || !parent?.isDynamic()) && this.impacts.get(projectile) === undefined) {
-            this.impacts.set(projectile, fighter || parent?.isKinematic() ? other : undefined);
-          }
-        } else if (mode === 'impact') {
-          this.impacts.set(projectile, undefined);
-        } else if (mode === 'throwable') {
-          const config = projectile.config.projectile;
-          if (config.mode === 'throwable' && config.throwable.stickToTerrain) {
-            const surface = this.world.getCollider(other);
-            if (surface && !surface.parent() && !contacts?.has(projectile)) {
-              const contact = this.terrainAttachment(projectile, surface, dt);
-              if (contact) {
-                (contacts ??= new Map()).set(projectile, contact);
-                return;
-              }
-            }
-          }
-          if (contacts?.has(projectile)) return;
-          projectile.throwable?.onContact(projectile.body);
-          if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
-            projectile.lastBounce = projectile.age;
-            this.emit({ type: 'grenade-bounce' });
-          }
+        if (projectile.config.projectile.mode === 'impact') this.impacts.add(projectile);
+        else if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
+          projectile.lastBounce = projectile.age;
+          this.emit({ type: 'grenade-bounce' });
         }
       }
     });
-    let bursts: { config: FragmentBurstConfig; position: Point; normal?: Point }[] | undefined;
     for (const entry of this.projectiles.values()) {
       entry.age += dt;
-      const contact = contacts?.get(entry);
-      if (contact) entry.throwable?.stick(entry.body, contact.center, contact.normal, entry.age);
       const position = entry.body.translation();
       const x = position.x * scale, y = position.y * scale;
       const { mode, lifetime } = entry.config.projectile;
-      const normal = entry.throwable?.surfaceNormal;
-      const sticky = entry.config.projectile.mode === 'throwable' && entry.config.projectile.throwable.stickToTerrain;
-      const expired = !normal && (mode === 'placed' ? entry.age + 1e-9 >= lifetime : entry.age >= lifetime);
-      const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
-      const stopped = entry.throwable?.shouldDetonate(dt, entry.age, this.world, entry.body, entry.collider);
-      const detonate = this.impacts.has(entry) || stopped || (mode === 'placed' && expired) || (entry.throwable && expired && !sticky && !entry.config.teleport);
-      const removeExpired = expired && (!entry.config.teleport ||
-        x < 0 || x > this.width || y < 0 || y > this.height);
-      if (detonate || removeExpired || (mode !== 'throwable' && mode !== 'placed' && outside)) {
+      const expired = entry.age >= lifetime;
+      const detonate = this.impacts.has(entry) || (mode === 'timer' && expired);
+      if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
         this.remove(entry);
-        if (stopped && entry.config.teleport && entry.owner !== undefined) {
-          this.teleport(entry.owner, { x, y });
-        } else if (detonate && entry.config.explosion) {
-          const position = { x, y };
-          this.explosions.detonate(entry.id, position, entry.config.explosion, this.impacts.get(entry));
-          if (entry.config.fragments) (bursts ??= []).push({ config: entry.config.fragments, position, normal });
-        }
+        if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
       } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
         entry.nextTrail = entry.age + 0.038;
@@ -275,71 +169,24 @@ export class ProjectileManager {
       }
     }
     this.impacts.clear();
-    // Register children after resolving this step, so their age and contacts start together.
-    if (bursts) for (const { config, position, normal } of bursts) this.spawnFragments(config, position, normal);
-  }
-
-  private terrainAttachment(entry: Projectile, surface: Rapier.Collider, dt: number) {
-    const radius = entry.config.projectile.radius / scale;
-    const contact = surface.contactCollider(entry.collider, radius);
-    if (contact) {
-      const { point1: point, normal1: normal } = contact;
-      return { center: { x: point.x + normal.x * radius, y: point.y + normal.y * radius }, normal };
-    }
-    let normal: Point | undefined;
-    this.world.contactPair(surface, entry.collider, (manifold, flipped) => {
-      if (normal || !manifold.numContacts()) return;
-      const vector = manifold.normal();
-      const sign = flipped ? -1 : 1;
-      normal = { x: vector.x * sign, y: vector.y * sign };
-    });
-    if (normal) return { center: entry.body.translation(), normal };
-
-    // A transient CCD contact may have no remaining manifold by the end of the step.
-    const velocity = entry.velocityBeforeStep;
-    if (!velocity) return;
-    const travel = { x: velocity.x * dt, y: (velocity.y + this.world.gravity.y * entry.config.projectile.gravityScale * dt) * dt };
-    const hit = this.world.castShape(entry.previous, 0, travel, new this.api.Ball(radius), 0, 1, true,
-      this.api.QueryFilterFlags.ONLY_FIXED, undefined, undefined, undefined, (other) => other.handle === surface.handle);
-    if (hit) return {
-      center: { x: entry.previous.x + travel.x * hit.time_of_impact, y: entry.previous.y + travel.y * hit.time_of_impact },
-      normal: hit.normal1,
-    };
-  }
-
-  private spawnFragments(config: FragmentBurstConfig, origin: Point, normal?: Point) {
-    const halfAngle = config.halfAngleDegrees * Math.PI / 180;
-    const offset = config.projectile.radius + 1;
-    const axis = normal ? Math.atan2(normal.y, normal.x) : -Math.PI / 2;
-    for (let i = 0; i < config.count; i++) {
-      const spread = config.count > 1 ? 2 * i / (config.count - 1) - 1 : 0;
-      const angle = axis + halfAngle * spread;
-      const direction = { x: Math.cos(angle), y: Math.sin(angle) };
-      this.createProjectile(`projectile-${++this.serial}`, config,
-        (origin.x + direction.x * offset) / scale, (origin.y + direction.y * offset) / scale,
-        direction, config.speed / scale);
-    }
   }
 
   resetInterpolation() {
     for (const entry of this.projectiles.values()) entry.previous = entry.body.translation();
   }
 
-  *poses(alpha: number): Iterable<ProjectilePose> {
+  render(alpha: number) {
     for (const entry of this.projectiles.values()) {
       const position = entry.body.translation();
+      entry.node.position.set((entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
+        (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale);
       if (entry.config.projectile.orientToVelocity) {
         const velocity = entry.body.linvel();
         if (velocity.x || velocity.y) entry.angle = Math.atan2(velocity.y, velocity.x);
+        entry.node.rotation = entry.angle;
       } else {
-        entry.angle = entry.body.rotation();
+        entry.node.rotation = entry.body.rotation();
       }
-      yield { id: entry.id, art: entry.config.projectile.art,
-        x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
-        y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
-        pivot: entry.config.projectile.pivot, width: entry.config.projectile.width,
-        throwable: entry.throwable || entry.config.projectile.mode === 'placed' ? true : undefined,
-        fuse: entry.config.projectile.mode === 'placed' ? Math.max(0, entry.config.projectile.lifetime - entry.age) : undefined };
     }
   }
 
@@ -347,6 +194,11 @@ export class ProjectileManager {
     this.projectiles.delete(entry.collider.handle);
     if (entry.config.projectile.mode === 'impact') this.emit({ type: 'rocket-stop', id: entry.id });
     this.world.removeRigidBody(entry.body);
+    entry.node.destroy({ children: true });
+    if (this.latest === entry) {
+      this.latest = undefined;
+      for (const remaining of this.projectiles.values()) this.latest = remaining;
+    }
   }
 
   clear() {

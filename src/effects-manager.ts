@@ -1,7 +1,7 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { PresentationCue } from './presentation-cue';
 
-type Kind = 'flash' | 'wave' | 'muzzle' | 'tracer' | 'smoke' | 'debris' | 'dust';
+type Kind = 'flash' | 'wave' | 'muzzle' | 'smoke' | 'debris' | 'dust';
 
 interface Particle {
   kind: Kind;
@@ -13,27 +13,24 @@ interface Particle {
   spin: number;
   gravity: number;
   size: number;
-  aspect: number;
   expansion: number;
   opacity: number;
 }
 
-const budgets: Record<Kind, number> = { flash: 8, wave: 8, muzzle: 8, tracer: 16, smoke: 82, debris: 40, dust: 32 };
+const budgets: Record<Kind, number> = { flash: 8, wave: 8, muzzle: 8, smoke: 82, debris: 40, dust: 32 };
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class EffectsManager {
-  // A particle changing visibility only invalidates the effects draw list.
-  private readonly layer = new Container({ label: 'effects', isRenderGroup: true, eventMode: 'none' });
+  private readonly layer = new Container({ label: 'effects', eventMode: 'none' });
   private readonly active: Particle[] = [];
-  private readonly free: Record<Kind, Particle[]> = { flash: [], wave: [], muzzle: [], tracer: [], smoke: [], debris: [], dust: [] };
+  private readonly free: Record<Kind, Particle[]> = { flash: [], wave: [], muzzle: [], smoke: [], debris: [], dust: [] };
   private readonly contexts: Record<Kind, GraphicsContext> = {
     flash: new GraphicsContext().poly([0,-1,.24,-.38,.73,-.78,.62,-.18,1,0,.56,.19,.76,.68,.26,.52,0,1,-.23,.54,-.74,.68,-.56,.19,-1,0,-.58,-.21,-.73,-.73,-.25,-.42], true).fill(0xffffff),
     wave: new GraphicsContext().circle(0, 0, 1).stroke({ color: 0xffffff, width: 0.07 }),
     muzzle: new GraphicsContext().poly([-.34,0,.1,-.54,.38,-.22,1,0,.4,.21,.07,.48], true).fill(0xffffff),
-    tracer: new GraphicsContext().rect(0, -0.5, 1, 1).fill(0xffffff),
     smoke: new GraphicsContext().circle(0,0,.77).circle(-.48,.04,.45).circle(.49,.12,.46).circle(.08,-.42,.49).fill(0xffffff),
-    dust: new GraphicsContext().ellipse(0, 0, 1, 0.59).fill(0xffffff),
     debris: new GraphicsContext().poly([-.67,-.39,.32,-.58,.79,-.1,.27,.59,-.53,.39], true).fill(0xffffff),
+    dust: new GraphicsContext().ellipse(0,0,1,.59).fill(0xffffff),
   };
   private enabled = true;
   private shakeEnabled = true;
@@ -53,7 +50,7 @@ export class EffectsManager {
         node.visible = false;
         this.layer.addChild(node);
         this.free[kind].push({ kind, node, age: 0, lifetime: 0, vx: 0, vy: 0, spin: 0, gravity: 0,
-          size: 1, aspect: 1, expansion: 0, opacity: 1 });
+          size: 1, expansion: 0, opacity: 1 });
       }
     }
   }
@@ -85,40 +82,11 @@ export class EffectsManager {
             random(3, 7), random(0.43, 0.86), { vx: random(-35, 35), vy: random(-48, -10),
               expansion: random(4, 11), spin: random(-1, 1), opacity: 0.56 });
         }
-        for (let i = 0; i < 6; i++) {
-          this.spawn('dust', x + random(-8, 8), y + random(-4, 4), 0xcbb2a0, random(3, 6), random(0.24, 0.42),
-            { vx: random(-48, 48), vy: random(-19, -6), expansion: 7, opacity: 0.48 });
-        }
         for (let i = 0; cue.terrainHit && i < 18; i++) {
           const direction = random(0, Math.PI * 2), speed = random(36, 120);
           this.spawn('debris', x, y, i % 2 ? 0xb28162 : 0x67483f, random(1.4, 3.6), random(0.34, 0.62),
             { vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed * 0.84 - 26,
               gravity: 235, spin: random(-8, 8) });
-        }
-        break;
-      }
-      case 'terrain-tool-debris':
-        for (let i = 0; i < 3; i++) {
-          this.spawn('debris', cue.x, cue.y + random(-7, 7), 0xaa7552, random(1, 2.8), 0.34,
-            { vx: -cue.direction * random(24, 65), vy: random(-32, 14), gravity: 155, spin: random(-8, 8) });
-        }
-        this.spawn('dust', cue.x, cue.y + random(-5, 5), 0xcbb2a0, 4, 0.26,
-          { vx: -cue.direction * 19, vy: -8, expansion: 5, opacity: 0.58 });
-        break;
-      case 'teleport':
-        for (const { x, y } of [cue.from, cue.to]) {
-          this.spawn('flash', x, y, 0xbd7dff, 6, 0.18, { expansion: 12 });
-          this.spawn('wave', x, y, 0xe1b9ff, 7, 0.32, { expansion: 15 });
-        }
-        break;
-      case 'hitscan-volley': {
-        this.spawn('muzzle', cue.from.x, cue.from.y, 0xffcc6a, 12, 0.10, { rotation: cue.angle });
-        this.spawn('muzzle', cue.from.x, cue.from.y, 0xfff6d7, 7, 0.07, { rotation: cue.angle });
-        for (const end of cue.ends) {
-          const dx = end.x - cue.from.x, dy = end.y - cue.from.y;
-          const length = Math.hypot(dx, dy);
-          if (length > 0) this.spawn('tracer', cue.from.x, cue.from.y, 0xffe7b0, 1.4, 0.16,
-            { rotation: Math.atan2(dy, dx), aspect: length / 1.4 });
         }
         break;
       }
@@ -130,18 +98,26 @@ export class EffectsManager {
         this.spawn('smoke', cue.x, cue.y, 0xccb3a3, random(2, 3.8), random(0.31, 0.5),
           { vx: random(-6, 6), vy: -13, expansion: 4.8, opacity: 0.56 });
         break;
+      case 'footstep':
+      case 'land': {
+        const count = cue.type === 'land' ? 6 : 2;
+        for (let i = 0; i < count; i++) {
+          this.spawn('dust', cue.x + random(-4, 4), cue.y, 0xcbb2a0, random(1.7, 3.2), random(0.19, 0.35),
+            { vx: random(-29, 29), vy: random(-15, -4), expansion: 2.2, opacity: 0.48 });
+        }
+        break;
+      }
     }
   }
 
   private spawn(kind: Kind, x: number, y: number, color: number, size: number, lifetime: number, motion: {
-    vx?: number; vy?: number; spin?: number; gravity?: number; expansion?: number; opacity?: number; rotation?: number; aspect?: number;
+    vx?: number; vy?: number; spin?: number; gravity?: number; expansion?: number; opacity?: number; rotation?: number;
   } = {}) {
     const particle = this.free[kind].pop();
     if (!particle) return;
     particle.age = 0;
     particle.lifetime = lifetime;
     particle.size = size;
-    particle.aspect = motion.aspect ?? 1;
     particle.vx = motion.vx ?? 0;
     particle.vy = motion.vy ?? 0;
     particle.spin = motion.spin ?? 0;
@@ -152,10 +128,10 @@ export class EffectsManager {
     particle.node.alpha = particle.opacity;
     particle.node.rotation = motion.rotation ?? 0;
     particle.node.position.set(x, y);
-    particle.node.scale.set(size * particle.aspect, size);
+    particle.node.scale.set(size);
     particle.node.visible = true;
     this.active.push(particle);
-    if (kind === 'flash' || kind === 'wave' || kind === 'muzzle' || kind === 'tracer') this.effects++;
+    if (kind === 'flash' || kind === 'wave' || kind === 'muzzle') this.effects++;
     else this.particles++;
   }
 
@@ -171,8 +147,7 @@ export class EffectsManager {
       node.position.x += entry.vx * dt;
       node.position.y += entry.vy * dt;
       node.rotation += entry.spin * dt;
-      const size = entry.size + entry.expansion * progress;
-      node.scale.set(size * entry.aspect, size);
+      node.scale.set(entry.size + entry.expansion * progress);
       node.alpha = entry.opacity * (1 - progress) ** (entry.kind === 'wave' ? 1.15 : 1.6);
     }
     if (this.shakeAge > 0) {
@@ -193,7 +168,7 @@ export class EffectsManager {
     if (index < this.active.length) this.active[index] = last;
     entry.node.visible = false;
     this.free[entry.kind].push(entry);
-    if (entry.kind === 'flash' || entry.kind === 'wave' || entry.kind === 'muzzle' || entry.kind === 'tracer') this.effects--;
+    if (entry.kind === 'flash' || entry.kind === 'wave' || entry.kind === 'muzzle') this.effects--;
     else this.particles--;
   }
 

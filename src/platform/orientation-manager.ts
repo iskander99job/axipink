@@ -56,9 +56,8 @@ export class OrientationManager {
     private readonly shell: HTMLElement,
     private readonly viewport: HTMLElement,
     private readonly overlay: HTMLElement,
-    private root: OrientationRoot | null,
-    private onLayout: () => void,
-    onBridgeChange?: (bridge: MaxBridge) => void,
+    private readonly root: OrientationRoot,
+    private readonly onLayout: () => void,
   ) {
     const options = { signal: this.abort.signal };
     this.preference.addEventListener('change', () => {
@@ -100,17 +99,9 @@ export class OrientationManager {
     window.visualViewport?.addEventListener('resize', this.refresh, options);
     window.visualViewport?.addEventListener('scroll', this.refresh, options);
     this.bridge = new MaxBridge(() => queueMicrotask(() => {
-      if (this.disposed) return;
-      this.refresh();
-      onBridgeChange?.(this.bridge);
+      if (!this.disposed) this.refresh();
     }));
     this.refresh();
-  }
-
-  setScene(root: OrientationRoot | null, onLayout: () => void) {
-    this.root = root;
-    this.onLayout = onLayout;
-    root?.orient(this.mode === 'gpu' ? this.angle : 0, this.availableWidth);
   }
 
   private readonly orientationChanged = () => {
@@ -196,7 +187,7 @@ export class OrientationManager {
         // The comparison mode keeps the original common CSS transform.
         this.shell.style.transform = cssRotate ? cssTransform : '';
         this.overlay.style.transform = cssRotate ? '' : cssTransform;
-        this.root?.orient(this.mode === 'gpu' ? this.angle : 0, availableWidth);
+        this.root.orient(this.mode === 'gpu' ? this.angle : 0, availableWidth);
         this.shell.style.setProperty('--game-width', `${this.width}px`);
         this.shell.style.setProperty('--game-height', `${this.height}px`);
         this.shell.dataset.rotated = String(rotate);
@@ -224,13 +215,13 @@ export class OrientationManager {
 
   screenToGame(point: ScreenPoint) {
     const local = { x: point.clientX - this.origin.x, y: point.clientY - this.origin.y };
-    if (this.mode === 'gpu' && this.root) return this.root.localTransform.applyInverse(local);
+    if (this.mode === 'gpu') return this.root.localTransform.applyInverse(local);
     const game = this.cssInverse.transformPoint(local);
     return { x: game.x, y: game.y };
   }
 
   gameToScreen(point: { x: number; y: number }) {
-    const local = this.mode === 'gpu' && this.root ? this.root.localTransform.apply(point) : this.cssMatrix.transformPoint(point);
+    const local = this.mode === 'gpu' ? this.root.localTransform.apply(point) : this.cssMatrix.transformPoint(point);
     return { x: local.x + this.origin.x, y: local.y + this.origin.y };
   }
 
