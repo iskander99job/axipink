@@ -77,7 +77,12 @@ export class LanClient {
   }
   get canSurrender() {
     const latest = this.latest;
-    return !this.closed && !this.restoring && this.room.connection.isOpen && !!latest && !latest.result;
+    return !this.closed && !this.room.reconnection.isReconnecting && this.room.connection.isOpen && !!latest && !latest.result;
+  }
+
+  surrender() {
+    if (!this.canSurrender) return false;
+    return this.room.request<undefined, boolean>('surrender');
   }
 
   private get terrainMatches() {
@@ -192,8 +197,7 @@ export class LanClient {
 
   send(command: Control) {
     const latest = this.latest;
-    if (!latest || !this.canSurrender) return false;
-    if (command.type !== 'surrender' && (this.paused || !this.terrainMatches)) return false;
+    if (this.closed || this.paused || !this.terrainMatches || !this.room.connection.isOpen || !latest || latest.result) return false;
     const payload: InputCommand = { ...command, turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
     this.room.send('input', payload);
     return true;

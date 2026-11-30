@@ -86,6 +86,7 @@ export class DuelRoom extends Room {
     this.onMessage('ready', (client) => this.ready(client));
     this.onMessage('restored', (client, state) => this.restored(client, state));
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
+    this.onMessage('surrender', (client) => this.surrender(client));
     this.onMessage('input', (client, payload: unknown) => this.receive(client, payload));
     this.setFixedTimestep(() => this.advance(), 60);
     if (this.roomName === privateDuelRoom) {
@@ -210,20 +211,27 @@ export class DuelRoom extends Room {
     if (!this.ended) this.publish();
   }
 
+  private surrender(client: Client) {
+    if (!this.started || this.ended) return false;
+    const seat = this.seats.get(client.sessionId);
+    if (!seat || seat.expired || (seat.deadline !== undefined && performance.now() >= seat.deadline)) return false;
+    const player = this.rules.core.participants.players[seat.slot];
+    if (!this.rules.surrender(player.id)) return false;
+    this.publish();
+    // Let Colyseus send the request reply after the final snapshot and before closing the sockets.
+    this.clock.setTimeout(() => void this.disconnect(), 0);
+    return true;
+  }
+
   private receive(client: Client, payload: unknown) {
-    if (!this.started || this.ended || !payload || typeof payload !== 'object') return;
+    if (!this.started || this.ended || this.paused || !payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
     if (!seat?.ready || seat.expired) return;
     const command = payload as Record<string, unknown>;
     const { core } = this.rules;
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
-    if (command.type === 'surrender') {
-      if (this.paused) this.resolveAbsences();
-      if (!this.ended && this.rules.surrender(fighter.ownerId)) this.publish();
-      return;
-    }
-    if (this.paused || command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
+    if (command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
     const dispatch = (action: Parameters<DuelRules['command']>[0]) =>
       this.rules.dispatch({ ...action, playerId: fighter.ownerId, characterId: fighter.id });
     const { weapon, character } = this.physics;

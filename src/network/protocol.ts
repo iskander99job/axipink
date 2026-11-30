@@ -72,6 +72,6 @@ export interface BattleSnapshot {
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
   { type: 'aim' | 'release'; angle: number } |
-  { type: 'charge' | 'cancel' | 'surrender' };
+  { type: 'charge' | 'cancel' };
 
 export type InputCommand = Control & { turn: number; characterId: string };

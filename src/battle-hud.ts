@@ -38,6 +38,7 @@ export class BattleHud {
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
+  private readonly surrenderStatus = document.querySelector<HTMLElement>('#surrender-status')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
   private readonly surrenderCancel = document.querySelector<HTMLButtonElement>('#surrender-cancel')!;
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
@@ -46,12 +47,13 @@ export class BattleHud {
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
   private readonly labels: FighterLabel[] = [];
   private readonly scores: FighterLabel[] = [];
+  private disposed = false;
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
   constructor(private readonly world: Container, private readonly players: readonly Player[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
-    onOpen: () => void, surrender: () => boolean) {
+    onOpen: () => void, surrender: () => boolean | Promise<boolean>) {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const fighter of fighters) {
@@ -93,9 +95,11 @@ export class BattleHud {
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
     this.surrenderButton.hidden = false;
+    this.surrenderConfirm.disabled = false;
     this.surrenderDialog.hidden = true;
     this.surrenderButton.onclick = () => {
       if (locked()) return;
+      this.surrenderStatus.hidden = true;
       this.surrenderDialog.hidden = false;
       onOpen();
       this.surrenderCancel.focus();
@@ -105,8 +109,19 @@ export class BattleHud {
       this.surrenderButton.focus();
     };
     this.surrenderCancel.onclick = cancel;
-    this.surrenderConfirm.onclick = () => {
-      if (surrender()) this.surrenderDialog.hidden = true;
+    this.surrenderConfirm.onclick = async () => {
+      this.surrenderConfirm.disabled = true;
+      this.surrenderStatus.hidden = true;
+      let accepted = false;
+      try { accepted = await surrender(); } catch { /* Report failure in the dialog. */ }
+      if (this.disposed) return;
+      this.surrenderConfirm.disabled = false;
+      if (accepted) {
+        this.surrenderDialog.hidden = true;
+      } else if (!this.surrenderDialog.hidden) {
+        this.surrenderStatus.textContent = 'Не удалось подтвердить сдачу. Попробуйте ещё раз.';
+        this.surrenderStatus.hidden = false;
+      }
     };
     this.surrenderDialog.onkeydown = (event) => {
       if (event.key === 'Escape') {
@@ -196,6 +211,7 @@ export class BattleHud {
   }
 
   dispose() {
+    this.disposed = true;
     this.surrenderButton.onclick = this.surrenderConfirm.onclick = this.surrenderCancel.onclick = null;
     this.surrenderDialog.onkeydown = null;
     this.surrenderDialog.hidden = true;
