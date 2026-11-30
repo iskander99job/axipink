@@ -1,4 +1,3 @@
-import { diagnostics } from '../performance-diagnostics';
 import { Container } from 'pixi.js';
 import { BattleHud } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
@@ -154,11 +153,8 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   renderScene(now: number, delta: number) {
-    const sample = diagnostics;
-    let start = sample && performance.now();
     const latest = this.network.latest;
     const interpolation = this.network.interpolation(now);
-    if (start !== undefined) sample?.record('interpolation', start);
     if (!latest || !interpolation) return;
     const { from, to, alpha } = interpolation;
     const shown = alpha < 1 ? from : to;
@@ -171,22 +167,17 @@ export class RemoteBattle implements WeaponInputPort {
     const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished ? weapons.bazooka : undefined;
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);
-    start = sample && performance.now();
     this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));
-    if (start !== undefined) sample?.record('characters', start);
     this.weaponView.render(equipped, angle);
 
-    start = sample && performance.now();
     const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
-    const projectiles = shown.projectiles.map((pose) => {
+    this.projectileView.render(shown.projectiles.map((pose) => {
       const next = end.get(pose.id);
       if (!next || alpha === 1) return pose;
       const difference = next.angle - pose.angle;
       return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
         angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha };
-    });
-    if (start !== undefined) sample?.record('interpolation', start);
-    this.projectileView.render(projectiles, this.network.paused ? 0 : delta);
+    }), this.network.paused ? 0 : delta);
 
     const text = this.network.terrainIndicator;
     if (this.indicator.textContent !== text) this.indicator.textContent = text;

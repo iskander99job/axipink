@@ -1,4 +1,3 @@
-import { diagnostics, PerformanceDiagnostics } from './performance-diagnostics';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
@@ -57,11 +56,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const effects = new EffectsManager(world);
   const audio = new AudioManager();
   const emit: EmitCue = (cue) => {
-    if (!diagnostics?.effectsOff) {
-      const start = diagnostics && performance.now();
-      try { effects.receive(cue); } catch (error: unknown) { console.error(error); }
-      if (start !== undefined) diagnostics?.record('effects', start);
-    }
+    try { effects.receive(cue); } catch (error: unknown) { console.error(error); }
     try { audio.receive(cue); } catch (error: unknown) { console.error(error); }
   };
   try {
@@ -87,13 +82,9 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const shakeControl = document.querySelector<HTMLInputElement>('#shake-enabled')!;
   const soundControl = document.querySelector<HTMLInputElement>('#sound-enabled')!;
   const volume = document.querySelector<HTMLInputElement>('#sound-volume')!;
-  const applyEffectsSettings = () => {
-    const effectsOff = diagnostics?.effectsOff;
-    effects.setEnabled(!effectsOff && fxControl.checked);
-    effects.setShake(!effectsOff && shakeControl.checked);
-  };
   const applyPresentationSettings = () => {
-    applyEffectsSettings();
+    effects.setEnabled(fxControl.checked);
+    effects.setShake(shakeControl.checked);
     audio.setEnabled(soundControl.checked);
     audio.setVolume(volume.valueAsNumber);
   };
@@ -107,8 +98,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   document.addEventListener('keydown', unlockAudio, unlockOptions);
   let width = 0;
   let height = 0;
-  let currentMode = orientation.mode;
-  let rendererResizes = 0;
   const canvasSizes = new WeakMap<typeof renderer, string>();
 
   function resizeCanvas(target: typeof renderer, resolution: number) {
@@ -116,7 +105,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const key = `${canvasWidth}/${canvasHeight}/${resolution}`;
     if (canvasSizes.get(target) === key) return false;
     target.resize(canvasWidth, canvasHeight, resolution);
-    rendererResizes++;
     canvasSizes.set(target, key);
     return true;
   }
@@ -128,9 +116,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const nextDpr = 2;
     if (!nextWidth || !nextHeight) return;
     const canvasChanged = resizeCanvas(renderer, nextDpr);
-    const modeChanged = currentMode !== orientation.mode;
-    if (nextWidth === width && nextHeight === height && !canvasChanged && !modeChanged) return;
-    currentMode = orientation.mode;
+    if (nextWidth === width && nextHeight === height && !canvasChanged) return;
 
     const initial = width === 0;
     const dimensionsChanged = nextWidth !== width || nextHeight !== height;
@@ -141,7 +127,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       resizeBackground(width, height);
       camera.resize(width, height, initial);
     }
-    diagnostics?.reset();
   }
 
   resize();
@@ -260,9 +245,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   mode.disabled = !!remote;
   restartBattle.hidden = !!remote;
 
-  const fps = document.querySelector<HTMLButtonElement>('#fps')!;
-  const performancePanel = new PerformanceDiagnostics(renderer, orientationRoot, !!remote, applyEffectsSettings,
-    orientation, () => rendererResizes);
+  const fps = document.querySelector<HTMLOutputElement>('#fps')!;
   fps.hidden = false;
   let fpsStart: number | undefined;
   let fpsFrames = 0;
@@ -270,8 +253,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
   function render(now: number) {
-    const sample = diagnostics;
-    const frameStart = sample && performance.now();
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
@@ -286,16 +267,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const target = remote
       ? remote.renderScene(now, Math.min(delta, 0.1))
       : battle?.retreating ? actor : physics?.followTarget ?? actor;
-    if (target?.visible && follow.checked && !sample?.cameraOff) {
-      const start = sample && performance.now();
-      camera.follow(target.position, delta);
-      if (start !== undefined) sample?.record('camera', start);
-    }
-    if (!sample?.effectsOff) {
-      const start = sample && performance.now();
-      effects.frame(delta);
-      if (start !== undefined) sample?.record('effects', start);
-    }
+    if (target?.visible && follow.checked) camera.follow(target.position, delta);
+    effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
     remote?.renderHud(now, shake);
@@ -311,18 +284,12 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       fpsFrames = 0;
     }
     orientationRoot.shake(shake);
-    const renderStart = sample && performance.now();
     renderer.render(orientationRoot);
-    if (sample && renderStart !== undefined && frameStart !== undefined) {
-      sample.record('pixi', renderStart);
-      sample.frame(now, delta * 1000, frameStart);
-    }
     frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
     physics?.resetClock();
-    diagnostics?.reset();
     lastFrame = undefined;
     fpsStart = undefined;
     fpsFrames = 0;
@@ -352,7 +319,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     orientation.setScene(null, () => {});
     orientation.bridge.setBattleActive(false);
     presentationInput.abort();
-    performancePanel.dispose();
     fps.hidden = true;
     effects.dispose();
     audio.dispose();

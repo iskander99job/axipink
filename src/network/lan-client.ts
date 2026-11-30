@@ -1,4 +1,3 @@
-import { diagnostics } from '../performance-diagnostics';
 import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { duelRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
@@ -43,8 +42,6 @@ export class LanClient {
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
-        const sample = diagnostics;
-        const start = sample && performance.now();
         if (this.restoring) {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
@@ -55,14 +52,8 @@ export class LanClient {
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
         this.checkTerrain();
         this.finishSync();
-        if (start !== undefined) sample?.record('snapshots', start);
       }),
-      room.onMessage('terrain', (update: TerrainUpdate) => {
-        const sample = diagnostics;
-        const start = sample && performance.now();
-        this.updateTerrain(update);
-        if (start !== undefined) sample?.record('snapshots', start);
-      }),
+      room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
     room.onLeave(this.disconnect);
     room.onDrop(this.onDrop);

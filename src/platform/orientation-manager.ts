@@ -3,9 +3,6 @@ import type { OrientationRoot } from './orientation-root';
 import { MaxBridge } from './max';
 import type { ViewportSize } from './max';
 
-export type OrientationMode = 'portrait' | 'css' | 'gpu';
-const modeLabels = { portrait: 'Нативный', css: 'CSS Landscape', gpu: 'GPU Landscape' };
-
 function mobileBrowser() {
   const hints = (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
   return hints?.mobile === true || hints?.platform === 'Android'
@@ -27,21 +24,14 @@ function browserViewport() {
   };
 }
 
-const bridgeStatus = {
-  loading: 'загрузка', connected: 'подключён', browser: 'обычный браузер', unavailable: 'недоступен',
-};
-
 export class OrientationManager {
   readonly bridge: MaxBridge;
   private readonly abort = new AbortController();
-  private readonly preference = document.querySelector<HTMLSelectElement>('#virtual-orientation')!;
   private readonly browserIsMobile = mobileBrowser();
   private nativeSize?: ViewportSize;
   private physical = browserViewport();
   private cssMatrix = new DOMMatrixReadOnly();
   private cssInverse = new DOMMatrixReadOnly();
-  private requestedMode?: OrientationMode;
-  private diagnosticMode?: OrientationMode;
   private layoutKey = '';
   private sizeKey = '';
   private origin = { x: 0, y: 0 };
@@ -55,10 +45,7 @@ export class OrientationManager {
   private disposed = false;
   width = 0;
   height = 0;
-  angle: 0 | 90 = 0;
-  mode: OrientationMode = 'portrait';
-  availableWidth = 0;
-  availableHeight = 0;
+  private angle: 0 | 90 = 0;
   canvasWidth = 0;
   canvasHeight = 0;
 
@@ -71,10 +58,6 @@ export class OrientationManager {
     onBridgeChange?: (bridge: MaxBridge) => void,
   ) {
     const options = { signal: this.abort.signal };
-    this.preference.addEventListener('change', () => {
-      this.requestedMode = this.preference.value as OrientationMode;
-      this.apply();
-    }, options);
     shell.addEventListener('pointerdown', ({ pointerId }) => {
       this.interrupted.delete(pointerId);
       this.interruptedRelease = undefined;
@@ -117,16 +100,10 @@ export class OrientationManager {
     this.refresh();
   }
 
-  setDiagnosticMode(mode?: OrientationMode) {
-    if (this.diagnosticMode === mode) return;
-    this.diagnosticMode = mode;
-    this.apply();
-  }
-
   setScene(root: OrientationRoot | null, onLayout: () => void) {
     this.root = root;
     this.onLayout = onLayout;
-    root?.orient(this.mode === 'gpu' ? this.angle : 0, this.availableWidth);
+    root?.orient(this.angle, this.canvasWidth);
   }
 
   private readonly orientationChanged = () => {
@@ -183,19 +160,13 @@ export class OrientationManager {
     const availableHeight = Math.max(1, Math.floor(Math.min(physical.height, matched?.height ?? physical.height)));
     const platform = this.bridge.platform;
     const mobile = platform === 'ios' || platform === 'android' || this.browserIsMobile;
-    const preferredMode = this.requestedMode ?? (mobile ? 'gpu' : 'portrait');
-    this.mode = this.diagnosticMode ?? preferredMode;
-    if (this.preference.value !== preferredMode) this.preference.value = preferredMode;
-    const rotate = availableHeight > availableWidth && this.mode !== 'portrait';
-    const cssRotate = rotate && this.mode === 'css';
-    this.availableWidth = availableWidth;
-    this.availableHeight = availableHeight;
+    const rotate = mobile && availableHeight > availableWidth;
     this.width = rotate ? availableHeight : availableWidth;
     this.height = rotate ? availableWidth : availableHeight;
-    this.canvasWidth = cssRotate ? this.width : availableWidth;
-    this.canvasHeight = cssRotate ? this.height : availableHeight;
+    this.canvasWidth = availableWidth;
+    this.canvasHeight = availableHeight;
     this.angle = rotate ? 90 : 0;
-    const sizeKey = [availableWidth, availableHeight, this.mode, this.angle].join('/');
+    const sizeKey = [availableWidth, availableHeight, this.angle].join('/');
     const key = [sizeKey, physical.x, physical.y].join('/');
     this.shell.dataset.mobile = String(mobile);
     if (key !== this.layoutKey) {
@@ -207,15 +178,12 @@ export class OrientationManager {
         const matrix = rotate ? [0, 1, -1, 0, availableWidth, 0] : [1, 0, 0, 1, 0, 0];
         this.cssMatrix = new DOMMatrixReadOnly(matrix);
         this.cssInverse = this.cssMatrix.inverse();
-        this.shell.style.width = `${cssRotate ? this.width : availableWidth}px`;
-        this.shell.style.height = `${cssRotate ? this.height : availableHeight}px`;
+        this.shell.style.width = `${availableWidth}px`;
+        this.shell.style.height = `${availableHeight}px`;
         this.viewport.style.width = `${this.canvasWidth}px`;
         this.viewport.style.height = `${this.canvasHeight}px`;
-        const cssTransform = rotate ? `matrix(${matrix.join(',')})` : '';
-        // The comparison mode keeps the original common CSS transform.
-        this.shell.style.transform = cssRotate ? cssTransform : '';
-        this.overlay.style.transform = cssRotate ? '' : cssTransform;
-        this.root?.orient(this.mode === 'gpu' ? this.angle : 0, availableWidth);
+        this.overlay.style.transform = rotate ? `matrix(${matrix.join(',')})` : '';
+        this.root?.orient(this.angle, availableWidth);
         this.shell.style.setProperty('--game-width', `${this.width}px`);
         this.shell.style.setProperty('--game-height', `${this.height}px`);
         this.shell.dataset.rotated = String(rotate);
@@ -226,42 +194,15 @@ export class OrientationManager {
     }
   };
 
-  describe() {
-    const { physical, nativeSize } = this;
-    return [
-      `Platform ${this.bridge.platform ?? 'browser'}`,
-      `Device ${this.bridge.deviceName ?? '—'}`,
-      `MAX version ${this.bridge.version ?? '—'}`,
-      `Viewport ${this.availableWidth}×${this.availableHeight}`,
-      `WebView ${physical.width}×${physical.height}`,
-      `MAX viewport ${nativeSize ? `${nativeSize.width}×${nativeSize.height}` : '—'}`,
-      `${modeLabels[this.mode]} · ${this.angle}°`,
-      `MAX Bridge ${bridgeStatus[this.bridge.status]}`,
-    ].join(' · ');
-  }
-
-  describeLayout() {
-    const css = (element: HTMLElement) => getComputedStyle(element).transform;
-    const { nativeSize } = this;
-    const rotation = Math.round((this.root?.rotation ?? 0) * 180 / Math.PI);
-    return [
-      `${modeLabels[this.mode]} · WebView ${this.physical.width}×${this.physical.height} · zoom ${window.visualViewport?.scale ?? 1}`,
-      `Доступно ${this.availableWidth}×${this.availableHeight} · игра ${this.width}×${this.height}`,
-      `Поворот PixiJS ${rotation}° · MAX viewport ${nativeSize ? `${nativeSize.width}×${nativeSize.height}` : '—'}`,
-      `CSS оболочка: ${css(this.shell)} · viewport: ${css(this.viewport)}`,
-      `CSS интерфейс: ${css(this.overlay)}`,
-    ];
-  }
-
   screenToGame(point: ScreenPoint) {
     const local = { x: point.clientX - this.origin.x, y: point.clientY - this.origin.y };
-    if (this.mode === 'gpu' && this.root) return this.root.localTransform.applyInverse(local);
+    if (this.angle === 90 && this.root) return this.root.localTransform.applyInverse(local);
     const game = this.cssInverse.transformPoint(local);
     return { x: game.x, y: game.y };
   }
 
   gameToScreen(point: { x: number; y: number }) {
-    const local = this.mode === 'gpu' && this.root ? this.root.localTransform.apply(point) : this.cssMatrix.transformPoint(point);
+    const local = this.angle === 90 && this.root ? this.root.localTransform.apply(point) : this.cssMatrix.transformPoint(point);
     return { x: local.x + this.origin.x, y: local.y + this.origin.y };
   }
 

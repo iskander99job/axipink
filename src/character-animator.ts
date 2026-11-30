@@ -1,4 +1,3 @@
-import { diagnostics } from './performance-diagnostics';
 import { bearScale, nativeDirection, pivots } from './character-renderer';
 import type { CharacterRenderer, PartPose, Pose } from './character-renderer';
 import { characterConfig } from './character-config';
@@ -39,7 +38,7 @@ function soleCorrection(name: Foot, angle: number) {
   return rotated - flat;
 }
 
-function walkFoot(part: PartPose, name: Foot, phase: number, legsOff: boolean) {
+function walkFoot(part: PartPose, name: Foot, phase: number) {
   const amplitude = walkAmplitude;
   const stance = walk.stanceRatio;
   if (phase < stance) {
@@ -50,7 +49,6 @@ function walkFoot(part: PartPose, name: Foot, phase: number, legsOff: boolean) {
   const t = (phase - stance) / (1 - stance);
   const tangent = -2 * amplitude * (1 - stance) / stance;
   part.x = nativeDirection * (-amplitude + 2 * amplitude * smooth(t) + tangent * (2*t*t*t - 3*t*t + t));
-  if (legsOff) return;
   const lift = Math.sin(Math.PI * t) ** 2;
   part.angle = -nativeDirection * walk.footRotationDeg * lift * Math.sin(tau * t);
   part.y = -walk.liftHeight * lift - soleCorrection(name, part.angle);
@@ -109,19 +107,13 @@ export class CharacterAnimator {
       part.x = part.y = part.angle = 0;
       part.sx = part.sy = 1;
     }
-    const legsOff = diagnostics?.legsOff ?? false;
-    this.sample(delta, input, legsOff);
+    this.sample(delta, input);
     const blend = smooth(this.elapsed / (this.state === 'LAND' ? 48
       : this.state === 'JUMP' || this.state === 'BACKFLIP' ? jump.airborneBlendMs
       : idle.transitionDurationMs));
     for (const key of parts) {
       const a = this.from[key], b = this.target[key], dest = this.current[key];
       const walkingFoot = this.state === 'WALK' && (key === 'foot_near' || key === 'foot_far');
-      if (walkingFoot && legsOff) {
-        dest.x = dest.y = dest.angle = 0;
-        dest.sx = dest.sy = 1;
-        continue;
-      }
       dest.x = walkingFoot ? b.x : mix(a.x, b.x, blend);
       dest.y = mix(a.y, b.y, blend);
       dest.angle = mix(a.angle, b.angle, blend);
@@ -130,7 +122,7 @@ export class CharacterAnimator {
     this.renderer.apply(this.current, input.facing, this.roll, delta * 1000);
   }
 
-  private sample(delta: number, input: AnimationFrame, legsOff: boolean) {
+  private sample(delta: number, input: AnimationFrame) {
     const { body } = this.target;
     this.roll = 0;
     if (this.state === 'IDLE') {
@@ -144,8 +136,8 @@ export class CharacterAnimator {
         Math.sin(wave) * idle.intensity * arms.idleSwayDeg * arms.intensity * (hand === 'arm_near' ? 1 : -0.7);
     } else if (this.state === 'WALK') {
       this.walkPhase = (this.walkPhase + input.walkDistance / walkCycleDistance) % 1;
-      walkFoot(this.target.foot_near, 'foot_near', this.walkPhase, legsOff);
-      walkFoot(this.target.foot_far, 'foot_far', (this.walkPhase + walk.phaseOffset) % 1, legsOff);
+      walkFoot(this.target.foot_near, 'foot_near', this.walkPhase);
+      walkFoot(this.target.foot_far, 'foot_far', (this.walkPhase + walk.phaseOffset) % 1);
       const wave = Math.cos(tau * 2 * (this.walkPhase - walk.stanceRatio / 2));
       body.y = -walk.bodyBob * (0.5 + 0.5 * wave);
       body.angle = nativeDirection * walk.bodyTiltDeg * (0.62 + 0.38 * Math.sin(tau * this.walkPhase));
