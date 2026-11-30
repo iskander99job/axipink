@@ -1,5 +1,5 @@
 import { InviteError, inviteLifetimeMs, inviteRoomIdPattern, SessionTransferredError } from './network/protocol';
-import { savedLanToken } from './network/lan-resume';
+import { ownedLanToken, savedLanToken } from './network/lan-resume';
 import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
@@ -219,9 +219,10 @@ if (import.meta.env.DEV) {
   }
   window.addEventListener('online', () => {
     const inviteRoomId = new URL(location.href).searchParams.get('invite');
-    if (!sessionTransferred && !pending && !menu.hidden && !back.disabled && savedLanToken(inviteRoomId ?? undefined)) {
-      showScreen(duels);
-      void playLan(inviteRoomId !== null ? { type: 'invite', roomId: inviteRoomId } : { type: 'resume' });
-    }
+    if (sessionTransferred || pending || menu.hidden || back.disabled) return;
+    const token = ownedLanToken(inviteRoomId ?? undefined);
+    if (!token) return;
+    showScreen(duels);
+    void playLan(inviteRoomId !== null ? { type: 'invite', roomId: inviteRoomId, token } : { type: 'resume', token });
   });
 }

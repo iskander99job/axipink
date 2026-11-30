@@ -7,15 +7,22 @@ import {
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
-import { clearLanTabToken, clearLanToken, savedLanToken, storeLanToken } from './lan-resume';
+import {
+  clearLanTabToken, clearLanToken, savedLanToken, sharedLanToken, storeLanToken, watchLanToken,
+} from './lan-resume';
 import { privateGuestId } from './lan-guest';
 
-export type LanMatch = { type: 'random' | 'resume' } | { type: 'create' } | { type: 'invite'; roomId: string };
+export type LanMatch = { type: 'random' } | { type: 'create' } | { type: 'resume'; token?: string } |
+  { type: 'invite'; roomId: string; token?: string };
 
 function connectionError(code?: number) {
   return code === inviteExpiredCloseCode
     ? new InviteError('Срок действия приглашения истёк.')
     : Error('Соединение прервано.');
+}
+
+function closesSession(code?: number) {
+  return code === CloseCode.CONSENTED || code === inviteExpiredCloseCode;
 }
 
 const tickMs = 1000 / 60;
@@ -42,12 +49,12 @@ export class LanClient {
   constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
     this.restoring = resumed && info.started;
     const privateRoom = inviteRoomIdPattern.test(room.roomId);
-    if (resumed) this.storedToken = room.reconnectionToken;
-    else if (privateRoom) this.saveToken(room.reconnectionToken);
+    if (resumed || privateRoom) this.storedToken = room.reconnectionToken;
     Object.assign(room.reconnection, { enabled: resumed || privateRoom, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
+        if (this.closed) return;
         if (this.restoring) {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
@@ -62,6 +69,11 @@ export class LanClient {
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
       room.onMessage('session-transferred', this.onSessionTransferred),
     ];
+    if (privateRoom) {
+      this.unsubscribers.push(watchLanToken(room.roomId, (token) => {
+        if (!this.closed && this.storedToken && token !== this.storedToken) this.onSessionTransferred();
+      }));
+    }
     room.onLeave(this.disconnect);
     room.onDrop(this.onDrop);
     room.onReconnect(this.onReconnect);
@@ -139,10 +151,13 @@ export class LanClient {
   }
 
   private readonly onSessionTransferred = () => {
+    const retrying = this.room.reconnection.isReconnecting;
     this.room.reconnection.enabled = false;
     if (this.storedToken) clearLanTabToken(this.storedToken);
     this.storedToken = undefined;
     this.endConnection(new SessionTransferredError());
+    // During SDK retries, leave cancels the retry locally without sending a consented leave.
+    if (retrying) void this.room.leave();
   };
 
   private endConnection(error: Error) {
@@ -153,11 +168,13 @@ export class LanClient {
 
   private readonly disconnect = (code?: number) => {
     if (this.closed) return;
-    const waiting = !this.info.started && !this.latest && inviteRoomIdPattern.test(this.roomId);
-    // A waiting host may still return through the invite after the SDK stops retrying.
-    if (!waiting || code === undefined || code === CloseCode.CONSENTED || code === inviteExpiredCloseCode) {
-      this.saveToken();
+    const shared = this.storedToken && sharedLanToken(this.roomId);
+    if (shared && shared !== this.storedToken) {
+      this.onSessionTransferred();
+      return;
     }
+    // A closed transport can still have a valid seat on the server.
+    if (closesSession(code)) this.saveToken();
     this.endConnection(connectionError(code));
   };
 
@@ -198,6 +215,7 @@ export class LanClient {
       this.finishSync();
     } catch (error) {
       console.error(error);
+      this.saveToken();
       this.disconnect();
       void this.room.leave();
     }
@@ -272,8 +290,12 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
   const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
   });
-  const token = match.type === 'resume' ? savedLanToken() :
-    match.type === 'invite' ? savedLanToken(match.roomId) : null;
+  const token = match.type === 'resume' ? match.token ?? savedLanToken() :
+    match.type === 'invite' ? match.token ?? savedLanToken(match.roomId) : null;
+  if ((match.type === 'resume' || match.type === 'invite') && match.token &&
+      savedLanToken(match.type === 'invite' ? match.roomId : undefined) !== match.token) {
+    throw new SessionTransferredError();
+  }
   if (match.type === 'resume' && !token) throw Error('Нет сохранённого подключения.');
   let room: Room;
   try {
@@ -290,8 +312,14 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
       const unavailable = error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ||
         error.code === ErrorCode.MATCHMAKE_EXPIRED;
       if (token && unavailable) {
+        const [roomId] = token.split(':', 1);
+        const shared = sharedLanToken(roomId);
+        if (shared && shared !== token) {
+          clearLanTabToken(token);
+          throw new SessionTransferredError();
+        }
         clearLanToken(token);
-        if (match.type === 'invite') {
+        if (inviteRoomIdPattern.test(roomId)) {
           throw new InviteError('Бой завершён или время переподключения истекло.');
         }
       }
@@ -301,7 +329,10 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
         }
         if (error.code === inviteExpiredCloseCode) throw connectionError(error.code);
         // Colyseus returns the same code for a missing room and a locked room.
-        if (error.message.endsWith('is locked') || error.message.endsWith('is already full.')) {
+        if (error.message.endsWith('is locked')) {
+          throw new InviteError('Комната уже занята или бой завершён.');
+        }
+        if (error.message.endsWith('is already full.')) {
           throw new InviteError('Комната поединка уже заполнена.');
         }
         if (unavailable) throw new InviteError('Ссылка недействительна или срок приглашения истёк.');
@@ -310,7 +341,8 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
     throw error;
   }
   room.reconnection.enabled = false;
-  if (token) storeLanToken(room.reconnectionToken);
+  const rememberSession = !!token || inviteRoomIdPattern.test(room.roomId);
+  if (rememberSession) storeLanToken(room.reconnectionToken);
   try {
     connectSignal.throwIfAborted();
     const info = await new Promise<MatchInfo>((resolve, reject) => {
@@ -325,7 +357,11 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
         clear();
         reject(new SessionTransferredError());
       });
-      const left = (code: number) => { clear(); reject(connectionError(code)); };
+      const left = (code: number) => {
+        clear();
+        if (rememberSession && closesSession(code)) clearLanToken(room.reconnectionToken);
+        reject(connectionError(code));
+      };
       const abort = () => { clear(); reject(connectSignal.reason); };
       connectSignal.addEventListener('abort', abort, { once: true });
       room.onLeave(left);
@@ -335,9 +371,12 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
   } catch (error) {
     if (error instanceof SessionTransferredError) {
       clearLanTabToken(room.reconnectionToken);
-    } else {
-      if (token) clearLanToken(room.reconnectionToken);
+    } else if (signal.aborted || !rememberSession) {
+      if (rememberSession) clearLanToken(room.reconnectionToken);
       void room.leave();
+    } else if (room.connection.isOpen) {
+      // A failure while loading match info must leave the seat available for reconnect.
+      void room.leave(false);
     }
     throw error;
   }
