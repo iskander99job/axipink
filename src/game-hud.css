@@ -141,7 +141,7 @@
   pointer-events: auto;
   touch-action: none;
   user-select: none;
-  transition: background-color 120ms, box-shadow 120ms, transform 120ms;
+  transition: transform 120ms;
 }
 
 .hud-button:is(:active, .held):enabled {
@@ -153,6 +153,20 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-button { transition: none; }
   .hud-button:is(:active, .held):enabled { transform: none; }
+}
+
+#character-controls,
+#weapon-controls,
+#arsenal-grid {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#weapon-controls img,
+#arsenal-grid img {
+  -webkit-user-drag: none;
 }
 
 .direction-pad,

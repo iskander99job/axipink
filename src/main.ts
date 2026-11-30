@@ -93,6 +93,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     input.addEventListener('input', applyPresentationSettings, { signal: presentationInput.signal });
   }
   applyPresentationSettings();
+  for (const controls of document.querySelectorAll('#character-controls, #weapon-controls, #arsenal-grid')) {
+    for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+      controls.addEventListener(type, (event) => event.preventDefault(), { signal: presentationInput.signal });
+    }
+  }
   const unlockAudio = (event: Event) => { if (event.isTrusted) audio.unlock(); };
   const unlockOptions = { capture: true, signal: presentationInput.signal };
   document.addEventListener('pointerup', unlockAudio, unlockOptions);

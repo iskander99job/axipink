@@ -265,7 +265,6 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   botDestination(direction: -1 | 1, kind: 'walk' | 'jump' | 'backflip', walkSteps = 3): Point | undefined {
     const config = characterConfig;
-    const shape = new this.api.Capsule(config.halfSegment / unitsPerMeter, config.radius / unitsPerMeter);
     const origin = this.character.position;
     if (!this.character.onGround) return;
     const inBounds = ({ x, y }: Point) =>
@@ -276,19 +275,13 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         actor !== this.character && actor.blocksSpawn(position.x, position.y, config.radius));
 
     if (kind === 'walk') {
-      if (!this.canWalk(direction)) return;
-      let position = origin;
-      for (let step = 0; step < walkSteps * 4; step++) {
-        const next = { x: position.x + direction * 4, y: position.y - config.stepHeight };
-        const top = { x: position.x, y: next.y };
-        if (!inBounds(next) || this.botSweep(position, top, shape) || this.botSweep(top, next, shape)) break;
-        const surface = this.botSweep(next, { x: next.x, y: position.y + config.stepHeight }, shape);
-        if (!surface || !landable(surface.position, surface.normalY)) break;
-        position = surface.position;
-      }
-      return position !== origin ? position : undefined;
+      const duration = walkSteps * 16 / config.walkSpeed;
+      const destination = this.character.walkDestination(direction, duration);
+      return destination && inBounds(destination) && !this.characters.some((actor) =>
+        actor !== this.character && actor.blocksSpawn(destination.x, destination.y, config.radius)) ? destination : undefined;
     }
 
+    const shape = new this.api.Capsule(config.halfSegment / unitsPerMeter, config.radius / unitsPerMeter);
     const speed = kind === 'backflip' ? config.backflipBackwardSpeed : config.jumpForwardSpeed;
     const rise = kind === 'backflip' ? config.backflipSpeed : config.jumpSpeed;
     let from = origin;

@@ -50,7 +50,14 @@ export class EffectsManager {
       for (let i = 0; i < budgets[kind]; i++) {
         const node = new Graphics(this.contexts[kind]);
         node.eventMode = 'none';
-        node.visible = false;
+        // Footstep dust stays in the batch so the first steps do not build
+        // its geometry or rebuild the batch as individual puffs appear.
+        if (kind === 'dust') {
+          node.alpha = 0;
+          node.scale.set(0);
+        } else {
+          node.visible = false;
+        }
         this.layer.addChild(node);
         this.free[kind].push({ kind, node, age: 0, lifetime: 0, vx: 0, vy: 0, spin: 0, gravity: 0,
           size: 1, aspect: 1, expansion: 0, opacity: 1 });
@@ -196,7 +203,12 @@ export class EffectsManager {
     const entry = this.active[index];
     const last = this.active.pop()!;
     if (index < this.active.length) this.active[index] = last;
-    entry.node.visible = false;
+    if (entry.kind === 'dust') {
+      entry.node.alpha = 0;
+      entry.node.scale.set(0);
+    } else {
+      entry.node.visible = false;
+    }
     this.free[entry.kind].push(entry);
     if (entry.kind === 'flash' || entry.kind === 'wave' || entry.kind === 'muzzle' || entry.kind === 'tracer') this.effects--;
     else this.particles--;
