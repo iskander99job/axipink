@@ -124,5 +124,31 @@ body[data-mode="battle"] .sandbox-only { display: none; }
   font: 11px/1.2 system-ui, sans-serif;
   color: #fff;
   text-shadow: 0 1px 2px #000;
-  pointer-events: none;
+  pointer-events: auto;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
+
+#performance-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(8px, var(--safe-bottom)) + 32px);
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 8px;
+  border: 1px solid #49607a;
+  border-radius: 8px;
+  background: #141e2df5;
+  font: 12px/1.25 system-ui, sans-serif;
+  max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+  max-height: calc(100% - 48px - var(--safe-bottom) - var(--safe-top));
+  overflow: auto;
+  pointer-events: auto;
+}
+#performance-panel pre { margin: 0 0 6px; font: inherit; font-variant-numeric: tabular-nums; white-space: pre-wrap; }
+.performance-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.performance-controls label { display: inline-flex; align-items: center; min-height: 28px; }
+#performance-panel textarea { box-sizing: border-box; width: 100%; min-height: 64px; }

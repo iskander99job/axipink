@@ -78,7 +78,21 @@
           </div>
         </nav>
         <output id="terrain-sync" aria-label="Версия геометрии грунта" hidden></output>
-        <output id="fps">FPS: 60</output>
+        <button type="button" id="fps" hidden aria-expanded="false" aria-controls="performance-panel"
+          title="Диагностика производительности">FPS: 60</button>
+        <section id="performance-panel" aria-label="Диагностика производительности" hidden>
+          <pre>Сбор данных…</pre>
+          <div class="performance-controls">
+            <label><input id="performance-legs" type="checkbox"> Без ног</label>
+            <label><input id="performance-effects" type="checkbox"> Без эффектов</label>
+            <label><input id="performance-camera" type="checkbox"> Без слежения</label>
+          </div>
+          <div class="performance-controls">
+            <button id="performance-copy" type="button" disabled>Копировать</button>
+            <button type="button" data-close>Закрыть</button>
+          </div>
+          <textarea aria-label="Отчёт для ручного копирования" readonly hidden></textarea>
+        </section>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
