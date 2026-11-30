@@ -108,6 +108,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let width = 0;
   let height = 0;
   let currentMode = orientation.mode;
+  let rendererResizes = 0;
   const canvasSizes = new WeakMap<typeof renderer, string>();
 
   function resizeCanvas(target: typeof renderer, resolution: number) {
@@ -115,6 +116,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const key = `${canvasWidth}/${canvasHeight}/${resolution}`;
     if (canvasSizes.get(target) === key) return false;
     target.resize(canvasWidth, canvasHeight, resolution);
+    rendererResizes++;
     canvasSizes.set(target, key);
     return true;
   }
@@ -139,6 +141,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       resizeBackground(width, height);
       camera.resize(width, height, initial);
     }
+    diagnostics?.reset();
   }
 
   resize();
@@ -258,7 +261,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   restartBattle.hidden = !!remote;
 
   const fps = document.querySelector<HTMLButtonElement>('#fps')!;
-  const performancePanel = new PerformanceDiagnostics(renderer, orientationRoot, !!remote, applyEffectsSettings);
+  const performancePanel = new PerformanceDiagnostics(renderer, orientationRoot, !!remote, applyEffectsSettings,
+    orientation, () => rendererResizes);
   fps.hidden = false;
   let fpsStart: number | undefined;
   let fpsFrames = 0;

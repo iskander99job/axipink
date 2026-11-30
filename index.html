@@ -81,6 +81,13 @@
         <button type="button" id="fps" hidden aria-expanded="false" aria-controls="performance-panel"
           title="Диагностика производительности">FPS: 60</button>
         <section id="performance-panel" aria-label="Диагностика производительности" hidden>
+          <label>Ориентация
+            <select id="performance-orientation">
+              <option value="portrait">Нативный (без поворота)</option>
+              <option value="gpu">GPU Landscape</option>
+              <option value="css">CSS Landscape</option>
+            </select>
+          </label>
           <pre>Сбор данных…</pre>
           <div class="performance-controls">
             <label><input id="performance-legs" type="checkbox"> Без ног</label>

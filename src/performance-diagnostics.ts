@@ -1,4 +1,5 @@
 import type { Container, Geometry, WebGLRenderer } from 'pixi.js';
+import type { OrientationManager, OrientationMode } from './platform/orientation-manager';
 
 const sections = {
   physics: 'Физика (фикс. шаг)',
@@ -29,6 +30,7 @@ export class PerformanceDiagnostics {
   private readonly legs = this.panel.querySelector<HTMLInputElement>('#performance-legs')!;
   private readonly effects = this.panel.querySelector<HTMLInputElement>('#performance-effects')!;
   private readonly camera = this.panel.querySelector<HTMLInputElement>('#performance-camera')!;
+  private readonly orientationMode = this.panel.querySelector<HTMLSelectElement>('#performance-orientation')!;
   private readonly copy = this.panel.querySelector<HTMLButtonElement>('#performance-copy')!;
   private readonly fallback = this.panel.querySelector<HTMLTextAreaElement>('textarea')!;
   private readonly listeners = new AbortController();
@@ -52,12 +54,17 @@ export class PerformanceDiagnostics {
   cameraOff = false;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly root: Container,
-    private readonly lan: boolean, private readonly settingsChanged: () => void) {
+    private readonly lan: boolean, private readonly settingsChanged: () => void,
+    private readonly orientation: OrientationManager, private readonly resizeCount: () => number) {
     const { signal } = this.listeners;
     this.toggle.addEventListener('click', () => this.setEnabled(diagnostics !== this), { signal });
     this.panel.querySelector('button[data-close]')!.addEventListener('click', () => this.setEnabled(false), { signal });
     this.panel.addEventListener('change', (event) => {
       if (event.target === this.fallback) return;
+      if (event.target === this.orientationMode) {
+        this.orientation.setDiagnosticMode(this.orientationMode.value as OrientationMode);
+        return;
+      }
       this.legsOff = this.legs.checked;
       this.cameraOff = this.camera.checked;
       if (this.effectsOff !== this.effects.checked) {
@@ -97,6 +104,7 @@ export class PerformanceDiagnostics {
       this.restoreRenderer = undefined;
       this.legs.checked = this.effects.checked = this.camera.checked = false;
       this.legsOff = this.effectsOff = this.cameraOff = false;
+      this.orientation.setDiagnosticMode();
     }
     this.settingsChanged();
     this.reset();
@@ -147,6 +155,7 @@ export class PerformanceDiagnostics {
     this.clearWindow();
     this.windowStart = undefined;
     this.report = '';
+    this.orientationMode.value = this.orientation.mode;
     this.output.textContent = 'Сбор данных…';
     this.copy.disabled = true;
     this.copy.textContent = 'Копировать';
@@ -173,9 +182,16 @@ export class PerformanceDiagnostics {
         || ((key === 'snapshots' || key === 'interpolation') && !this.lan);
       return `${sections[key]}: ${unavailable ? '—' : ms(this.totals[key]) + ' мс'}`;
     });
+    const { canvas, gl, resolution } = this.renderer;
+    const rect = canvas.getBoundingClientRect();
+    const canvasCss = getComputedStyle(canvas);
     this.report = [
       `${this.lan ? 'LAN' : 'Локально'} · ${(this.frames * 1000 / elapsed).toFixed(1)} FPS`,
       `Кадр: ${ms(elapsed)} мс · CPU: ${ms(this.frameWork)} мс`,
+      ...this.orientation.describeLayout(),
+      `Canvas CSS ${canvasCss.width}×${canvasCss.height} → экран ${rect.width.toFixed(1)}×${rect.height.toFixed(1)}`,
+      `CSS canvas: ${canvasCss.transform}`,
+      `Framebuffer ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · DPR ${resolution}/${window.devicePixelRatio} · resize ${this.resizeCount()}`,
       `Макс.: ${this.maxFrame.toFixed(1)} мс · >33⅓: ${this.slowFrames} · ≥50: ${this.longFrames}`,
       ...timings,
       `Групп пересобрано: ${this.rebuilds} · сетевых событий: ${this.snapshots}`,

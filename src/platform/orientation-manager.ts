@@ -4,7 +4,15 @@ import { MaxBridge } from './max';
 import type { ViewportSize } from './max';
 
 export type OrientationMode = 'portrait' | 'css' | 'gpu';
-const modeLabels = { portrait: 'Portrait', css: 'CSS Landscape', gpu: 'GPU Landscape' };
+const modeLabels = { portrait: 'Нативный', css: 'CSS Landscape', gpu: 'GPU Landscape' };
+
+function mobileBrowser() {
+  const hints = (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
+  return hints?.mobile === true || hints?.platform === 'Android'
+    || /Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent)
+    // iPadOS can advertise a Mac desktop user agent.
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
 type ScreenPoint = { clientX: number; clientY: number };
 
 function browserViewport() {
@@ -27,11 +35,13 @@ export class OrientationManager {
   readonly bridge: MaxBridge;
   private readonly abort = new AbortController();
   private readonly preference = document.querySelector<HTMLSelectElement>('#virtual-orientation')!;
+  private readonly browserIsMobile = mobileBrowser();
   private nativeSize?: ViewportSize;
   private physical = browserViewport();
   private cssMatrix = new DOMMatrixReadOnly();
   private cssInverse = new DOMMatrixReadOnly();
   private requestedMode?: OrientationMode;
+  private diagnosticMode?: OrientationMode;
   private layoutKey = '';
   private sizeKey = '';
   private origin = { x: 0, y: 0 };
@@ -107,6 +117,12 @@ export class OrientationManager {
     this.refresh();
   }
 
+  setDiagnosticMode(mode?: OrientationMode) {
+    if (this.diagnosticMode === mode) return;
+    this.diagnosticMode = mode;
+    this.apply();
+  }
+
   setScene(root: OrientationRoot | null, onLayout: () => void) {
     this.root = root;
     this.onLayout = onLayout;
@@ -165,8 +181,11 @@ export class OrientationManager {
     const matched = nativeSize && nativePortrait === (physical.height > physical.width) ? nativeSize : undefined;
     const availableWidth = Math.max(1, Math.floor(Math.min(physical.width, matched?.width ?? physical.width)));
     const availableHeight = Math.max(1, Math.floor(Math.min(physical.height, matched?.height ?? physical.height)));
-    const mobile = this.bridge.platform === 'ios' || this.bridge.platform === 'android';
-    this.mode = this.requestedMode ?? (mobile ? 'gpu' : 'portrait');
+    const platform = this.bridge.platform;
+    const mobile = platform === 'ios' || platform === 'android' || this.browserIsMobile;
+    const preferredMode = this.requestedMode ?? (mobile ? 'gpu' : 'portrait');
+    this.mode = this.diagnosticMode ?? preferredMode;
+    if (this.preference.value !== preferredMode) this.preference.value = preferredMode;
     const rotate = availableHeight > availableWidth && this.mode !== 'portrait';
     const cssRotate = rotate && this.mode === 'css';
     this.availableWidth = availableWidth;
@@ -209,7 +228,6 @@ export class OrientationManager {
 
   describe() {
     const { physical, nativeSize } = this;
-    if (this.preference.value !== this.mode) this.preference.value = this.mode;
     return [
       `Platform ${this.bridge.platform ?? 'browser'}`,
       `Device ${this.bridge.deviceName ?? '—'}`,
@@ -220,6 +238,19 @@ export class OrientationManager {
       `${modeLabels[this.mode]} · ${this.angle}°`,
       `MAX Bridge ${bridgeStatus[this.bridge.status]}`,
     ].join(' · ');
+  }
+
+  describeLayout() {
+    const css = (element: HTMLElement) => getComputedStyle(element).transform;
+    const { nativeSize } = this;
+    const rotation = Math.round((this.root?.rotation ?? 0) * 180 / Math.PI);
+    return [
+      `${modeLabels[this.mode]} · WebView ${this.physical.width}×${this.physical.height} · zoom ${window.visualViewport?.scale ?? 1}`,
+      `Доступно ${this.availableWidth}×${this.availableHeight} · игра ${this.width}×${this.height}`,
+      `Поворот PixiJS ${rotation}° · MAX viewport ${nativeSize ? `${nativeSize.width}×${nativeSize.height}` : '—'}`,
+      `CSS оболочка: ${css(this.shell)} · viewport: ${css(this.viewport)}`,
+      `CSS интерфейс: ${css(this.overlay)}`,
+    ];
   }
 
   screenToGame(point: ScreenPoint) {
