@@ -1,4 +1,4 @@
-import type { DestructibleTerrain, SolidChunk } from './destructible-terrain';
+import type { TerrainState, SolidChunk } from './terrain-state';
 import { polygonScale } from './terrain-polygons';
 
 export type Segment = [ax: number, ay: number, bx: number, by: number];
@@ -14,7 +14,7 @@ function visitEdges(chunk: SolidChunk, visit: (...segment: Segment) => void) {
   }
 }
 
-export function exposedEdges(terrain: DestructibleTerrain, chunk: SolidChunk): Segment[] {
+export function exposedEdges(terrain: TerrainState, chunk: SolidChunk): Segment[] {
   const size = terrain.chunkSize * polygonScale;
   const left = chunk.column * size, right = left + size;
   const top = chunk.row * size, bottom = top + size;

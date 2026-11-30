@@ -1,4 +1,4 @@
-import { nativeDirection, pivots } from './character-renderer';
+import { bearScale, nativeDirection, pivots } from './character-renderer';
 import type { CharacterRenderer, PartPose, Pose } from './character-renderer';
 import { characterConfig } from './character-config';
 import walk from './assets/bear/walk.config.json';
@@ -13,6 +13,9 @@ const feet = ['foot_far', 'foot_near'] as const;
 const hands = ['arm_far', 'arm_near'] as const;
 const parts = ['body', ...feet, ...hands] as const;
 const tau = 2 * Math.PI;
+// A planted foot travels from +amplitude to -amplitude during stance.
+const walkCycleDistance = 2 * characterConfig.walkStepAmplitude / walk.stanceRatio;
+const walkAmplitude = characterConfig.walkStepAmplitude / bearScale;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 function smooth(value: number) {
   const t = clamp(value);
@@ -36,7 +39,7 @@ function soleCorrection(name: Foot, angle: number) {
 }
 
 function walkFoot(part: PartPose, name: Foot, phase: number) {
-  const amplitude = walk.stepAmplitude;
+  const amplitude = walkAmplitude;
   const stance = walk.stanceRatio;
   if (phase < stance) {
     part.x = nativeDirection * (amplitude - 2 * amplitude * phase / stance);
@@ -54,7 +57,8 @@ function walkFoot(part: PartPose, name: Foot, phase: number) {
 export interface AnimationFrame {
   grounded: boolean;
   facing: number;
-  speed: number;
+  walking: boolean;
+  walkDistance: number;
   rising: boolean;
   flipProgress?: number;
   flipDirection: number;
@@ -83,7 +87,7 @@ export class CharacterAnimator {
     const next: State = !input.grounded
       ? input.flipProgress !== undefined ? 'BACKFLIP' : input.rising ? 'JUMP' : 'FALL'
       : !this.wasGrounded || (this.state === 'LAND' && this.elapsed < landing.landingDurationMs)
-        ? 'LAND' : input.speed > 1 ? 'WALK' : 'IDLE';
+        ? 'LAND' : input.walking ? 'WALK' : 'IDLE';
 
     if (next !== this.state) {
       if (next === 'LAND') {
@@ -109,11 +113,13 @@ export class CharacterAnimator {
       : idle.transitionDurationMs));
     for (const key of parts) {
       const a = this.from[key], b = this.target[key], dest = this.current[key];
-      dest.x = mix(a.x, b.x, blend); dest.y = mix(a.y, b.y, blend);
+      const walkingFoot = this.state === 'WALK' && (key === 'foot_near' || key === 'foot_far');
+      dest.x = walkingFoot ? b.x : mix(a.x, b.x, blend);
+      dest.y = mix(a.y, b.y, blend);
       dest.angle = mix(a.angle, b.angle, blend);
       dest.sx = mix(a.sx, b.sx, blend); dest.sy = mix(a.sy, b.sy, blend);
     }
-    this.renderer.apply(this.current, input.facing, this.roll);
+    this.renderer.apply(this.current, input.facing, this.roll, delta * 1000);
   }
 
   private sample(delta: number, input: AnimationFrame) {
@@ -129,7 +135,7 @@ export class CharacterAnimator {
       for (const hand of hands) this.target[hand].angle =
         Math.sin(wave) * idle.intensity * arms.idleSwayDeg * arms.intensity * (hand === 'arm_near' ? 1 : -0.7);
     } else if (this.state === 'WALK') {
-      this.walkPhase = (this.walkPhase + input.speed / characterConfig.walkSpeed * delta * 1000 / walk.cycleDurationMs) % 1;
+      this.walkPhase = (this.walkPhase + input.walkDistance / walkCycleDistance) % 1;
       walkFoot(this.target.foot_near, 'foot_near', this.walkPhase);
       walkFoot(this.target.foot_far, 'foot_far', (this.walkPhase + walk.phaseOffset) % 1);
       const wave = Math.cos(tau * 2 * (this.walkPhase - walk.stanceRatio / 2));
@@ -138,7 +144,7 @@ export class CharacterAnimator {
       body.sy = 1 + walk.squashStretch * wave;
       body.sx = 1 / body.sy;
       for (const hand of hands) {
-        const swing = Math.max(-1, Math.min(1, this.target[hand === 'arm_near' ? 'foot_near' : 'foot_far'].x / walk.stepAmplitude));
+        const swing = Math.max(-1, Math.min(1, this.target[hand === 'arm_near' ? 'foot_near' : 'foot_far'].x / walkAmplitude));
         this.target[hand].angle = swing * arms.walkSwingDeg * arms.intensity;
         this.target[hand].x = -swing * arms.walkShift * arms.intensity;
       }

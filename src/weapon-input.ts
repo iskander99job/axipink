@@ -1,10 +1,19 @@
-import type { PhysicsWorld } from './physics-world';
+import { minAimAngle, maxAimAngle } from './weapon-config';
+export interface WeaponInputPort {
+  readonly canAim: boolean;
+  readonly angle: number;
+  readonly power: number;
+  startCharge(): boolean;
+  release(): void;
+  cancel(): void;
+  setAim(degrees: number): void;
+}
 
 const aimSpeed = 70; // Degrees per second, as in the reference controls.
 type AimDirection = -1 | 1;
 type FireSource = number | string;
 
-export function bindWeaponInput(locked: () => boolean) {
+export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) {
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
@@ -13,7 +22,7 @@ export function bindWeaponInput(locked: () => boolean) {
   const options = { signal: abort.signal };
   const aimPointers = new Map<number, AimDirection>();
   const aimKeys = new Map<string, AimDirection>();
-  let physics: PhysicsWorld | undefined;
+  let physics: WeaponInputPort | undefined;
   let held: FireSource | undefined;
   let wasBlocked = true;
 
@@ -27,7 +36,7 @@ export function bindWeaponInput(locked: () => boolean) {
     const pointer = held;
     held = undefined;
     if (typeof pointer === 'number' && fire.hasPointerCapture(pointer)) fire.releasePointerCapture(pointer);
-    physics?.weapon.cancel();
+    if (ownsWeapon() || pointer !== undefined) physics?.cancel();
     syncButtons();
   }
 
@@ -43,8 +52,8 @@ export function bindWeaponInput(locked: () => boolean) {
   }
 
   function press(source: FireSource) {
-    if (!physics || locked() || held !== undefined || !physics.character.canAim) return false;
-    if (!physics.command({ type: 'CHARGE' }) || !physics.weapon.hold(physics.character)) return false;
+    if (!physics || locked() || held !== undefined || !physics.canAim) return false;
+    if (!physics.startCharge()) return false;
     held = source;
     syncButtons();
     return true;
@@ -53,8 +62,8 @@ export function bindWeaponInput(locked: () => boolean) {
   function release(source: FireSource) {
     if (held !== source) return;
     held = undefined;
-    if (locked()) physics?.weapon.cancel();
-    else physics?.weapon.release();
+    if (locked()) physics?.cancel();
+    else physics?.release();
     syncButtons();
   }
 
@@ -116,9 +125,8 @@ export function bindWeaponInput(locked: () => boolean) {
   }
 
   return {
-    enable(value: PhysicsWorld) {
+    enable(value: WeaponInputPort) {
       physics = value;
-      physics.weapon.aim.setDegrees(12);
     },
     update(delta: number) {
       const blocked = !physics || locked();
@@ -127,7 +135,7 @@ export function bindWeaponInput(locked: () => boolean) {
         if (blocked) cancel();
         up.disabled = down.disabled = blocked;
       }
-      const fireDisabled = blocked || !physics?.character.canAim;
+      const fireDisabled = blocked || !physics?.canAim;
       if (fire.disabled !== fireDisabled) {
         fire.disabled = fireDisabled;
         if (fireDisabled && held !== undefined) cancelFire();
@@ -142,13 +150,11 @@ export function bindWeaponInput(locked: () => boolean) {
           raising ||= direction === 1;
           lowering ||= direction === -1;
         }
-        const degrees = physics.weapon.aim.angle * 180 / Math.PI;
-        const next = Math.max(-70, Math.min(80, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
-        if (next !== degrees && physics.command({ type: 'AIM', angle: next * Math.PI / 180 })) {
-          physics.weapon.aim.setDegrees(next);
-        }
+        const degrees = physics.angle * 180 / Math.PI;
+        const next = Math.max(minAimAngle, Math.min(maxAimAngle, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
+        if (next !== degrees) physics.setAim(next);
       }
-      const value = physics?.weapon.power ?? 0;
+      const value = physics?.power ?? 0;
       if (power.value !== value) power.value = value;
     },
     cancel,

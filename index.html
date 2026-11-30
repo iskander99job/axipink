@@ -6,22 +6,106 @@
     <title>Wormix</title>
   </head>
   <body>
-    <div id="game-shell">
+    <div id="game-shell" class="menu-open">
       <main id="viewport" aria-label="Игровая карта"></main>
       <div id="ui-overlay">
+        <nav id="main-menu" aria-label="Игровые режимы">
+          <div class="menu-profile">
+            <span class="menu-profile-avatar" aria-hidden="true"><span id="menu-profile-initials">Г</span></span>
+            <span id="menu-profile-name">Гость</span>
+          </div>
+          <div class="menu-panel">
+            <section id="menu-home" aria-labelledby="menu-home-title">
+              <header class="menu-header"><h1 id="menu-home-title" tabindex="-1">Wormix</h1></header>
+              <div class="menu-options">
+                <button class="menu-card" type="button" data-screen="missions">
+                  <span class="menu-art menu-art-missions" aria-hidden="true">
+                    <svg viewBox="0 0 72 72" fill="none">
+                      <path d="m12 20 16-6 16 6 16-6v39l-16 6-16-6-16 6z" fill="#f7d88a" stroke="#573a2a" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="M28 15v38m16-33v38" stroke="#c59051" stroke-width="2"/>
+                      <path d="m20 43 10-10 9 9 11-14" stroke="#a14436" stroke-width="3" stroke-dasharray="3 4" stroke-linecap="round"/>
+                      <path d="m47 25 7 7m0-7-7 7" stroke="#a14436" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span class="menu-card-label">Миссии</span>
+                </button>
+                <button class="menu-card" type="button" data-screen="duels">
+                  <span class="menu-art menu-art-duels" aria-hidden="true">
+                    <svg viewBox="0 0 72 72" fill="none">
+                      <path d="m15 14 14 4 28 29-10 10-29-28z" fill="#ece8d2" stroke="#26334b" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="m57 14-14 4-28 29 10 10 29-28z" fill="#f7d88a" stroke="#26334b" stroke-width="3" stroke-linejoin="round"/>
+                      <path d="m10 44 18 18m34-18L44 62" stroke="#26334b" stroke-width="6" stroke-linecap="round"/>
+                      <path d="m10 44 18 18m34-18L44 62" stroke="#c68151" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span class="menu-card-label">Поединки</span>
+                </button>
+              </div>
+            </section>
+            <section id="menu-missions" aria-labelledby="menu-missions-title" hidden>
+              <header class="menu-header">
+                <button class="menu-back" type="button" data-screen="home">← Назад</button>
+                <h1 id="menu-missions-title" tabindex="-1">Миссии</h1>
+              </header>
+              <div class="menu-options menu-difficulties" role="group" aria-label="Сложность бота">
+                <button class="menu-card menu-card-easy" data-difficulty="easy" type="button">
+                  <span class="menu-card-label">Лёгкий</span>
+                </button>
+                <button class="menu-card menu-card-medium" data-difficulty="medium" type="button">
+                  <span class="menu-card-label">Средний</span>
+                </button>
+                <button class="menu-card menu-card-hard" data-difficulty="hard" type="button">
+                  <span class="menu-card-label">Сложный</span>
+                </button>
+              </div>
+              <p id="mission-status" role="status" hidden></p>
+            </section>
+            <section id="menu-duels" aria-labelledby="menu-duels-title" hidden>
+              <header class="menu-header">
+                <button class="menu-back" type="button" data-screen="home">← Назад</button>
+                <h1 id="menu-duels-title" tabindex="-1">Поединки</h1>
+              </header>
+              <div class="menu-options">
+                <button class="menu-card" id="lan-match" type="button" disabled>
+                  <span class="menu-card-label"><span id="lan-match-label">Случайный подбор</span> <span class="menu-soon" id="lan-soon">Скоро</span></span>
+                </button>
+                <button class="menu-card" type="button" disabled>
+                  <span class="menu-card-label">Приглашение по ссылке <span class="menu-soon">Скоро</span></span>
+                </button>
+              </div>
+              <p id="lan-status" role="status" hidden></p>
+            </section>
+          </div>
+        </nav>
+        <output id="terrain-sync" aria-label="Версия геометрии грунта" hidden></output>
         <output id="fps">FPS: 60</output>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
             <span id="turn-timer" aria-label="Осталось времени"></span>
+            <span id="turn-wind" aria-label="Ветер">Штиль</span>
             <div id="battle-status" role="status"></div>
-            <button id="end-turn" type="button" disabled>Завершить ход</button>
           </div>
+          <button id="surrender-open" type="button" aria-label="Сдаться">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </section>
+        <div id="surrender-dialog" role="dialog" aria-modal="true" aria-labelledby="surrender-question" hidden>
+          <div class="surrender-panel">
+            <p id="surrender-question">Вы действительно хотите сдаться?</p>
+            <div class="surrender-actions">
+              <button id="surrender-confirm" type="button">Сдаться</button>
+              <button id="surrender-cancel" type="button">Отмена</button>
+            </div>
+          </div>
+        </div>
         <div id="battle-overhead" aria-hidden="true" hidden></div>
         <section id="battle-result" aria-label="Результат боя" hidden>
           <strong id="battle-result-text" role="status"></strong>
           <button id="battle-restart" type="button">Новый бой</button>
+          <button id="battle-menu" type="button">В меню</button>
         </section>
         <details class="panel" id="debug-panel" hidden inert>
           <summary title="Диагностика" aria-label="Диагностика">Диагностика</summary>
@@ -91,6 +175,6 @@
         </div>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main-menu.ts"></script>
   </body>
 </html>

@@ -1,3 +1,5 @@
+import { readMaxProfile } from './user-profile';
+
 const sdkUrl = 'https://st.max.ru/js/max-web-app.js';
 export type MaxPlatform = 'ios' | 'android' | 'desktop' | 'web';
 export type BridgeStatus = 'loading' | 'connected' | 'browser' | 'unavailable';
@@ -5,6 +7,7 @@ export interface ViewportSize { width: number; height: number }
 
 interface MaxWebApp {
   readonly platform: MaxPlatform | null;
+  readonly initDataUnsafe?: { readonly user?: unknown } | null;
   readonly deviceName: string | null;
   readonly version: string | null;
   getViewportSize?(): Promise<{ width: string; height: string }>;
@@ -49,6 +52,7 @@ export class MaxBridge {
     document.head.append(script);
   }
 
+  get profile() { return readMaxProfile(this.app?.initDataUnsafe?.user); }
   get platform() { return this.app?.platform ?? null; }
   get deviceName() { return this.app?.deviceName ?? null; }
   get version() { return this.app?.version ?? null; }
