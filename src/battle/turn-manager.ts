@@ -15,6 +15,13 @@ export class TurnManager {
   private quietElapsed = 0;
   private shotTaken = false;
 
+  checkpointState() {
+    return {
+      phase: this.phase, playerId: this.playerId ?? null, remaining: this.remaining, wind: this.wind,
+      settleElapsed: this.settleElapsed, quietElapsed: this.quietElapsed, shotTaken: this.shotTaken,
+    };
+  }
+
   constructor(private readonly config: BattleConfig, private readonly random: () => number) {
     this.remaining = config.turnSeconds;
   }

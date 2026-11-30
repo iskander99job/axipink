@@ -3,3 +3,7 @@ dist/
 *.local
 
 src/generated/
+
+.env
+.env.*
+!.env.example

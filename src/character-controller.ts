@@ -314,6 +314,22 @@ export class CharacterController {
 
   get position() { return this.current; }
   get facing() { return this.direction; }
+
+  checkpointState() {
+    const body = this.body.translation();
+    return {
+      position: { ...this.current },
+      bodyPosition: { x: body.x * scale, y: body.y * scale },
+      velocity: { x: this.vx, y: this.vy },
+      motion: { x: this.motionX, y: this.motionY },
+      facing: this.direction, grounded: this.grounded, visible: this.visible, dead: this.dead,
+      supportNormal: this.supportNormal ? { ...this.supportNormal } : null,
+      airborne: this.airborne ?? null, blastTime: this.blastTime,
+      flipDirection: this.flipDirection, flipTime: this.flipTime,
+      pendingSpawn: this.pendingSpawn, terrainDirty: this.terrainDirty,
+    };
+  }
+
   get colliderHandle() { return this.collider.handle; }
   get onGround() { return this.grounded; }
   get canAim() { return this.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }

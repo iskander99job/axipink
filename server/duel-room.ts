@@ -19,8 +19,15 @@ import {
   inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
+import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
-interface RoomOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics }
+interface RoomOptions {
+  source: SolidSource;
+  polygons: TerrainPolygons;
+  metrics?: ServerMetrics;
+  checkpoints: CheckpointStore;
+  mapVersion: string;
+}
 interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
@@ -39,22 +46,30 @@ export class DuelRoom extends Room {
   private tick = 0;
   private snapshotSequence = 0;
   private turn = 0;
+  private turnNumber = 0;
   private revision: TerrainRevision = 0;
   private hash: TerrainHash = '';
   private input = idle;
   private inputExpires = 0;
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
+  private readonly battleId = randomUUID();
+  private readonly createdAt = new Date();
+  private checkpointRevision = 0;
+  private checkpoints!: CheckpointStore;
+  private mapVersion!: string;
 
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ source, polygons, metrics }: RoomOptions) {
+  async onCreate({ source, polygons, metrics, checkpoints, mapVersion }: RoomOptions) {
     if (this.roomName === privateDuelRoom) {
       this.roomId = `invite-${randomBytes(16).toString('hex')}`;
       await this.setPrivate();
     }
     this.metrics = metrics;
+    this.checkpoints = checkpoints;
+    this.mapVersion = mapVersion;
     if (metrics) {
       this.onUncaughtException = (error, method) => {
         metrics.error(method);
@@ -148,10 +163,11 @@ export class DuelRoom extends Room {
     if (!expired) return;
     if (seats.every((seat) => seat.expired)) {
       this.ended = true;
+      this.saveCheckpoint('both_disconnected');
       void this.disconnect();
     } else if (seats.some((seat) => seat.ready)) {
       this.rules.surrender(this.rules.core.participants.players[expired.slot].id);
-      this.publish();
+      this.publish('disconnect');
     }
   }
 
@@ -219,7 +235,7 @@ export class DuelRoom extends Room {
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
     if (command.type === 'surrender') {
-      if (this.rules.surrender(fighter.ownerId)) this.publish();
+      if (this.rules.surrender(fighter.ownerId)) this.publish('surrender');
       return;
     }
     if (command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
@@ -260,7 +276,9 @@ export class DuelRoom extends Room {
       return;
     }
     this.tick++;
-    const previous = this.rules.core.turn.playerId;
+    const turn = this.rules.core.turn;
+    const previous = turn.playerId;
+    const previousPhase = turn.phase;
     const start = this.metrics && performance.now();
     this.physics.fixedStep(() => {
       const input = this.tick <= this.inputExpires ? this.input : idle;
@@ -268,10 +286,14 @@ export class DuelRoom extends Room {
       return input;
     });
     if (start !== undefined) this.metrics?.step(performance.now() - start);
-    if (previous !== this.rules.core.turn.playerId) {
+    if (previous !== turn.playerId) {
       this.input = idle;
       this.turn++;
       this.metrics?.turn();
+    }
+    if (turn.phase === 'TURN_START' && previousPhase !== 'TURN_START') {
+      this.turnNumber++;
+      this.saveCheckpoint();
     }
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
   }
@@ -297,7 +319,53 @@ export class DuelRoom extends Room {
     };
   }
 
-  private publish() {
+  private saveCheckpoint(finishReason?: FinishReason) {
+    const revision = ++this.checkpointRevision;
+    try {
+      const { core } = this.rules;
+      const { players, fighters } = core.participants;
+      const activeSlot = players.findIndex(({ id }) => id === core.turn.playerId);
+      const winnerId = core.result && 'winnerId' in core.result ? core.result.winnerId : null;
+      const winnerSlot = players.findIndex(({ id }) => id === winnerId);
+      const actors = fighters.map((_, slot) => this.physics.fighterAt(slot));
+      const { weapon } = this.physics;
+      const { columns, rows, chunkSize } = this.terrain;
+      this.checkpoints.enqueue({
+        battleId: this.battleId, matchType: this.roomName === privateDuelRoom ? 'private' : 'random',
+        createdAt: this.createdAt, revision, turnNumber: this.turnNumber,
+        participants: [players[0].id, players[1].id],
+        activePlayer: activeSlot === -1 ? null : activeSlot, winner: winnerSlot === -1 ? null : winnerSlot,
+        finishedAt: finishReason ? new Date() : undefined, finishReason,
+        terrain: {
+          revision: this.revision, hash: this.hash, columns, rows, chunkSize,
+          // TerrainState replaces a chunk's rings on change. Capture the references at this revision.
+          chunks: Array.from(this.terrain.solidChunks(), ({ column, row, remaining }) => ({ column, row, remaining })),
+        },
+        state: {
+          map: { id: 'geometry-map', version: this.mapVersion, width: map.worldWidth, height: map.worldHeight },
+          status: finishReason ? 'finished' : 'active',
+          result: finishReason ? { winnerId, reason: finishReason } : null,
+          turn: { ...core.turn.checkpointState(), number: this.turnNumber, slot: activeSlot === -1 ? null : activeSlot },
+          tick: this.tick,
+          activeFighterSlot: actors.indexOf(this.physics.character),
+          fighters: fighters.map(({ id, ownerId }, slot) => ({
+            id, ownerId, slot, hp: core.health.hp(id), ...actors[slot].checkpointState(),
+          })),
+          weapon: weapon.checkpointState((actor) => actors.indexOf(actor)),
+          projectiles: weapon.projectiles.checkpointState((handle) => actors.findIndex((actor) => actor.colliderHandle === handle)),
+          input: { ...this.input, remainingTicks: Math.max(0, this.inputExpires - this.tick) },
+        },
+      });
+    } catch {
+      console.error(`[postgres] Не удалось сформировать снимок. Бой ${this.battleId}, ревизия ${revision}.`);
+    }
+  }
+
+  private publish(finishReason?: FinishReason) {
+    if (this.rules.finished && !this.ended) {
+      const result = this.rules.core.result;
+      this.saveCheckpoint(finishReason ?? (result && 'draw' in result ? 'draw' : 'knockout'));
+    }
     this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
     if (this.rules.finished) {
       this.ended = true;
