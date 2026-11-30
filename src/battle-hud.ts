@@ -10,6 +10,7 @@ interface HudState {
   wind: number;
   result?: BattleResult;
   disconnected?: boolean;
+  transferMessage?: string;
   pauseStatus?: string;
 }
 
@@ -195,7 +196,7 @@ export class BattleHud {
     if ((result || state.disconnected) && this.result.hidden) {
       this.surrenderButton.hidden = this.surrenderDialog.hidden = true;
       if (state.disconnected) {
-        this.resultText.textContent = 'Соединение прервано';
+        this.resultText.textContent = state.transferMessage ?? 'Соединение прервано';
       } else if (!result || 'draw' in result) {
         this.resultText.textContent = 'Ничья';
       } else if (this.localPlayerId) {

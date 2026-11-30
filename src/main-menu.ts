@@ -1,4 +1,4 @@
-import { InviteError, inviteLifetimeMs, inviteRoomIdPattern } from './network/protocol';
+import { InviteError, inviteLifetimeMs, inviteRoomIdPattern, SessionTransferredError } from './network/protocol';
 import { savedLanToken } from './network/lan-resume';
 import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
@@ -109,6 +109,7 @@ if (import.meta.env.DEV) {
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
   const duels = menu.querySelector<HTMLElement>('#menu-duels')!;
   let pending: AbortController | undefined;
+  let sessionTransferred = false;
   match.disabled = invite.disabled = false;
   menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
   menu.querySelector<HTMLElement>('#lan-invite-soon')!.hidden = true;
@@ -150,6 +151,7 @@ if (import.meta.env.DEV) {
       pending.abort();
       return;
     }
+    sessionTransferred = false;
     const attempt = pending = new AbortController();
     const { signal } = attempt;
     const creating = selection.type === 'create';
@@ -188,6 +190,7 @@ if (import.meta.env.DEV) {
       menu.hidden = true;
       matchStatus.hidden = true;
     } catch (error) {
+      if (error instanceof SessionTransferredError) sessionTransferred = true;
       network?.dispose();
       matchStatus.hidden = signal.aborted;
       if (!signal.aborted) {
@@ -216,7 +219,7 @@ if (import.meta.env.DEV) {
   }
   window.addEventListener('online', () => {
     const inviteRoomId = new URL(location.href).searchParams.get('invite');
-    if (!pending && !menu.hidden && !back.disabled && savedLanToken(inviteRoomId ?? undefined)) {
+    if (!sessionTransferred && !pending && !menu.hidden && !back.disabled && savedLanToken(inviteRoomId ?? undefined)) {
       showScreen(duels);
       void playLan(inviteRoomId !== null ? { type: 'invite', roomId: inviteRoomId } : { type: 'resume' });
     }

@@ -19,6 +19,10 @@ export const reconnectSeconds = 60;
 
 export class InviteError extends Error {}
 
+export class SessionTransferredError extends InviteError {
+  constructor() { super('Игра открыта в другой вкладке'); }
+}
+
 export type TerrainRevision = number;
 export type TerrainHash = string;
 

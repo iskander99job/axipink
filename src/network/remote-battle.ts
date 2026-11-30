@@ -197,8 +197,10 @@ export class RemoteBattle implements WeaponInputPort {
       this.lastHp[slot] = hp;
     });
     const playerId = this.network.info.players[state.activeSlot]?.id;
-    this.hud.render(now, shake, { ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected },
-      this.hpAt, this.viewAt);
+    this.hud.render(now, shake, {
+      ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected,
+      transferMessage: this.network.transferMessage,
+    }, this.hpAt, this.viewAt);
   }
 
   dispose(preserve = false) {

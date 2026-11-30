@@ -119,6 +119,14 @@ export class DuelRoom extends Room {
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
   }
 
+  override checkReconnectionToken(token: string) {
+    if (this.hostGuestId !== undefined && !this.ended) {
+      // Colyseus reserves the seat in onDrop as it replaces this live connection.
+      this.clients.find((client) => client.reconnectionToken === token)?.send('session-transferred');
+    }
+    return super.checkReconnectionToken(token);
+  }
+
   onDrop(client: Client) {
     const seat = this.seats.get(client.sessionId);
     if (this.ended || !seat || seat.expired) return;

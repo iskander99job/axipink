@@ -32,11 +32,15 @@ export function storeLanToken(token: string) {
   }
 }
 
-export function clearLanToken(token: string) {
-  // Another tab may already have saved a rotated token.
+export function clearLanTabToken(token: string) {
   try {
     if (sessionStorage.getItem(lanResumeKey) === token) sessionStorage.removeItem(lanResumeKey);
   } catch { /* Storage can be disabled. */ }
+}
+
+export function clearLanToken(token: string) {
+  // Another tab may already have saved a rotated token.
+  clearLanTabToken(token);
   const [roomId] = token.split(':', 1);
   if (inviteRoomIdPattern.test(roomId)) {
     try {
