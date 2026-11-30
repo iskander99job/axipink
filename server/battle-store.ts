@@ -57,18 +57,33 @@ export class BattleStore {
     }
   }
 
-  async save(roomId: string, state: BattleCheckpoint) {
-    const result = await this.pool.query(
-      `INSERT INTO battle_checkpoints (battle_id, room_id, format_version, revision, turn_number, state)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (battle_id) DO UPDATE SET format_version = EXCLUDED.format_version,
-         revision = EXCLUDED.revision, turn_number = EXCLUDED.turn_number, state = EXCLUDED.state,
-         updated_at = now()
-       WHERE battle_checkpoints.room_id = EXCLUDED.room_id
-         AND battle_checkpoints.revision <= EXCLUDED.revision`,
-      [state.battleId, roomId, formatVersion, state.revision, state.turnNumber, state],
-    );
-    return result.rowCount === 1;
+  async save(roomId: string, state: BattleCheckpoint, measure?: (name: string, ms: number) => void) {
+    const payload = measure ? {
+      toPostgres() {
+        const jsonStart = performance.now();
+        try {
+          return JSON.stringify(state);
+        } finally {
+          measure('pgJsonMs', performance.now() - jsonStart);
+        }
+      },
+    } : state;
+    const start = measure && performance.now();
+    try {
+      const result = await this.pool.query(
+        `INSERT INTO battle_checkpoints (battle_id, room_id, format_version, revision, turn_number, state)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (battle_id) DO UPDATE SET format_version = EXCLUDED.format_version,
+           revision = EXCLUDED.revision, turn_number = EXCLUDED.turn_number, state = EXCLUDED.state,
+           updated_at = now()
+         WHERE battle_checkpoints.room_id = EXCLUDED.room_id
+           AND battle_checkpoints.revision <= EXCLUDED.revision`,
+        [state.battleId, roomId, formatVersion, state.revision, state.turnNumber, payload],
+      );
+      return result.rowCount === 1;
+    } finally {
+      if (start !== undefined) measure?.('pgPoolAndQueryMs', performance.now() - start);
+    }
   }
 
   async recover(battleId: string, createRoom: (state: BattleCheckpoint, previousRoomId: string) => Promise<string>) {

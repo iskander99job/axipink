@@ -3,6 +3,7 @@ import type { Room } from '@colyseus/sdk';
 import { duelRoom, inviteIdPattern, inviteRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
+import { LanClientDiagnostics } from './lan-client-diagnostics';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function savedToken() {
@@ -34,10 +35,14 @@ export class LanClient {
   private receivedRestoreSnapshot = false;
   private localDeadline?: number;
   private storedToken?: string;
+  readonly diagnostics?: LanClientDiagnostics;
   private readonly unsubscribers: (() => void)[];
 
   constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean, readonly inviteId?: string) {
     this.restoring = resumed;
+    if (new URLSearchParams(location.search).get('lanDiag') === '1') {
+      this.diagnostics = new LanClientDiagnostics(room.roomId);
+    }
     Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
@@ -46,12 +51,15 @@ export class LanClient {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
         }
-        this.received.push({ state, at: performance.now() });
+        const at = performance.now();
+        this.diagnostics?.snapshot(state, at, this.restoring);
+        this.received.push({ state, at });
         if (this.received.length > 8) this.received.shift();
         this.room.reconnection.enabled = !state.result;
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
         this.checkTerrain();
         this.finishSync();
+        this.diagnostics?.measure('snapshotHandleMs', at);
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
@@ -151,6 +159,7 @@ export class LanClient {
       this.requestTerrain();
       return;
     }
+    const startedAt = this.diagnostics && performance.now();
     try {
       this.hash = applyTerrainUpdate(this.terrain, update);
       if (this.hash === update.hash) this.revision = update.revision;
@@ -161,6 +170,8 @@ export class LanClient {
       console.error(error);
       this.disconnect();
       void this.room.leave();
+    } finally {
+      this.diagnostics?.measure(update.full ? 'terrainFullApplyMs' : 'terrainDeltaApplyMs', startedAt);
     }
   }
 

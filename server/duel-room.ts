@@ -1,3 +1,5 @@
+import type { LanDiagnostics } from './lan-diagnostics';
+import type { LanMetrics } from '../src/network/lan-metrics';
 import { TimedTerrain } from './load/server-metrics';
 import type { ServerMetrics } from './load/server-metrics';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -27,6 +29,7 @@ interface RoomOptions {
   metrics?: ServerMetrics;
   privateInvite: boolean;
   store?: BattleStore;
+  diagnostics?: LanDiagnostics;
   takeRecovery: (ticket: unknown) => BattleRecovery | undefined;
   recoveryTicket?: string;
 }
@@ -65,9 +68,13 @@ export class DuelRoom extends Room {
   private pendingSave = Promise.resolve();
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
   private metrics?: ServerMetrics;
+  private diagnostics?: LanDiagnostics;
+  private lanMetrics?: LanMetrics;
+  private lastStepAt?: number;
+  private lastSnapshotAt?: number;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ source, polygons, metrics, privateInvite, store, takeRecovery, recoveryTicket }: RoomOptions) {
+  async onCreate({ source, polygons, metrics, privateInvite, store, diagnostics, takeRecovery, recoveryTicket }: RoomOptions) {
     this.store = store;
     const recovery = takeRecovery(recoveryTicket);
     if (recovery) {
@@ -103,11 +110,23 @@ export class DuelRoom extends Room {
       if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
     }, recovery?.state);
     if (recovery) this.restoreCheckpoint(recovery.state);
-    this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
+    this.diagnostics = diagnostics;
+    this.lanMetrics = diagnostics?.room(this.roomId, () => ({
+      tick: this.tick, sequence: this.snapshotSequence, paused: this.paused, phase: this.rules.core.turn.phase,
+      projectiles: this.physics.weapon.projectiles.count,
+    }));
+    this.unsubscribeTerrain = this.terrain.onChange(({ chunks, differenceMs }) => {
+      this.lanMetrics?.add('terrainClipperMs', differenceMs);
+      const startedAt = this.lanMetrics && performance.now();
       this.revision++;
       this.hash = terrainHash(this.terrain);
-      this.broadcast('terrain', { revision: this.revision, hash: this.hash, full: false,
-        chunks: chunks.map(encodeChunk) } satisfies TerrainUpdate);
+      this.measure('terrainHashMs', startedAt);
+      const encodeAt = this.lanMetrics && performance.now();
+      const update: TerrainUpdate = { revision: this.revision, hash: this.hash, full: false, chunks: chunks.map(encodeChunk) };
+      this.measure('terrainDeltaBuildMs', encodeAt);
+      const sendAt = this.lanMetrics && performance.now();
+      this.broadcast('terrain', update);
+      this.measure('terrainDeltaSendMs', sendAt);
     });
     this.onMessage('info', (client) => this.sendInfo(client));
     this.onMessage('ready', (client) => this.ready(client));
@@ -197,8 +216,12 @@ export class DuelRoom extends Room {
     const now = performance.now();
     if (!seat || now - seat.lastSync < 1000) return;
     seat.lastSync = now;
-    client.send('terrain', { revision: this.revision, hash: this.hash, full: true,
-      chunks: Array.from(this.terrain.solidChunks(), encodeChunk) } satisfies TerrainUpdate);
+    const update: TerrainUpdate = { revision: this.revision, hash: this.hash, full: true,
+      chunks: Array.from(this.terrain.solidChunks(), encodeChunk) };
+    this.measure('terrainFullBuildMs', now);
+    const sendAt = this.lanMetrics && performance.now();
+    client.send('terrain', update);
+    this.measure('terrainFullSendMs', sendAt);
   }
 
   private ready(client: Client) {
@@ -206,7 +229,7 @@ export class DuelRoom extends Room {
     if (!seat) return;
     if (this.started) {
       this.sendTerrain(client);
-      client.send('snapshot', this.snapshot([]));
+      this.sendSnapshot([], client);
       return;
     }
     seat.ready = true;
@@ -234,7 +257,7 @@ export class DuelRoom extends Room {
     const { revision, hash } = state as Record<string, unknown>;
     if (revision !== this.revision || hash !== this.hash) {
       this.sendTerrain(client);
-      client.send('snapshot', this.snapshot([]));
+      this.sendSnapshot([], client);
       return;
     }
     seat.ready = true;
@@ -300,18 +323,27 @@ export class DuelRoom extends Room {
   private advance() {
     if (!this.started || this.ended) return;
     if (this.paused) {
+      this.lastStepAt = this.lastSnapshotAt = undefined;
       this.resolveAbsences();
       return;
     }
     this.tick++;
     const { playerId: previous, phase } = this.rules.core.turn;
-    const start = this.metrics && performance.now();
+    const start = (this.metrics || this.lanMetrics) && performance.now();
+    if (this.lanMetrics && start !== undefined) {
+      if (this.lastStepAt !== undefined) this.lanMetrics.add('stepIntervalMs', start - this.lastStepAt);
+      this.lastStepAt = start;
+    }
     this.physics.fixedStep(() => {
       const input = this.tick <= this.inputExpires ? this.input : idle;
       this.input = { direction: input.direction };
       return input;
     });
-    if (start !== undefined) this.metrics?.step(performance.now() - start);
+    if (start !== undefined) {
+      const stepMs = performance.now() - start;
+      this.metrics?.step(stepMs);
+      this.lanMetrics?.add('physicsStepMs', stepMs);
+    }
     if (previous !== this.rules.core.turn.playerId) {
       this.input = idle;
       this.turn++;
@@ -355,6 +387,7 @@ export class DuelRoom extends Room {
   private saveCheckpoint() {
     const store = this.store;
     if (!store) return;
+    const captureAt = this.lanMetrics && performance.now();
     const { core } = this.rules;
     const { weapon } = this.physics;
     const { players, fighters } = core.participants;
@@ -370,12 +403,16 @@ export class DuelRoom extends Room {
           loadout: { selected, ammo: { ...ammo } } };
       }),
     };
+    this.measure('checkpointCaptureMs', captureAt);
+    const queuedAt = this.lanMetrics && performance.now();
+    const record = this.lanMetrics?.add.bind(this.lanMetrics);
     // The promise callback runs after the synchronous physics step.
     this.pendingSave = this.pendingSave.then(async () => {
       if (this.saveFenced) return;
+      this.measure('checkpointQueueMs', queuedAt);
       for (let attempt = 1; ; attempt++) {
         try {
-          if (await store.save(this.roomId, state)) return;
+          if (await store.save(this.roomId, state, record)) return;
           console.error('Комната больше не владеет боем', this.battleId);
           this.saveFenced = this.shuttingDown = true;
           void this.disconnect();
@@ -412,8 +449,32 @@ export class DuelRoom extends Room {
     };
   }
 
+  private measure(name: string, start?: number) {
+    if (start !== undefined) this.lanMetrics?.add(name, performance.now() - start);
+  }
+
+  private sendSnapshot(cues: PresentationCue[], client?: Client) {
+    const buildAt = this.lanMetrics && performance.now();
+    const state = this.snapshot(cues);
+    this.measure('snapshotBuildMs', buildAt);
+    const sendAt = this.lanMetrics && performance.now();
+    if (this.lanMetrics && sendAt !== undefined && !client && !this.paused) {
+      if (this.lastSnapshotAt !== undefined) this.lanMetrics.add('snapshotSendIntervalMs', sendAt - this.lastSnapshotAt);
+      this.lastSnapshotAt = sendAt;
+    }
+    if (client) client.send('snapshot', state);
+    else this.broadcast('snapshot', state);
+    this.measure('snapshotSendMs', sendAt);
+    if (this.lanMetrics) {
+      for (const recipient of client ? [client] : this.clients) {
+        const socket = recipient.ref as { bufferedAmount?: number };
+        if (socket.bufferedAmount !== undefined) this.lanMetrics.add('wsBufferedBytes', socket.bufferedAmount);
+      }
+    }
+  }
+
   private publish() {
-    this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
+    this.sendSnapshot(this.cues.splice(0));
     if (this.rules.finished && !this.ended) {
       if (!this.restoredResult) this.saveCheckpoint();
       this.ended = true;
@@ -432,5 +493,6 @@ export class DuelRoom extends Room {
     this.terrain?.dispose();
     this.metrics?.disposed(this.roomId);
     await this.pendingSave;
+    this.diagnostics?.remove(this.roomId);
   }
 }

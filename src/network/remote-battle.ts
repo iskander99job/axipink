@@ -210,15 +210,22 @@ export class RemoteBattle implements WeaponInputPort {
       (!local || !this.chargeReleased);
     this.weaponView.render(equipped, shownAngle, showCharge ? charge.power : undefined, !!tool);
 
+    const diag = this.network.diagnostics;
+    const projectileStart = diag && performance.now();
     const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
-    this.projectileView.render(shown.projectiles.map((pose) => {
+    const projectiles = shown.projectiles.map((pose) => {
       const next = end.get(pose.id);
       if (!next || alpha === 1) return pose;
       const difference = next.angle - pose.angle;
       return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
         angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha,
         fuse: pose.fuse !== undefined && next.fuse !== undefined ? mix(pose.fuse, next.fuse, alpha) : pose.fuse };
-    }), this.network.paused ? 0 : delta);
+    });
+    this.projectileView.render(projectiles, this.network.paused ? 0 : delta);
+    if (diag) {
+      diag.measure('projectileRenderMs', projectileStart);
+      diag.frame(now, latest, mix(from.tick, to.tick, alpha), projectiles, from, end, this.network.paused);
+    }
 
     const text = this.network.terrainIndicator;
     if (this.indicator.textContent !== text) this.indicator.textContent = text;
