@@ -1,6 +1,6 @@
 import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import { duelRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
+import { duelRoom, inviteIdPattern, inviteRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
@@ -36,7 +36,7 @@ export class LanClient {
   private storedToken?: string;
   private readonly unsubscribers: (() => void)[];
 
-  constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
+  constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean, readonly inviteId?: string) {
     this.restoring = resumed;
     Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
@@ -231,22 +231,42 @@ export class LanClient {
   }
 }
 
-export async function joinLan(signal: AbortSignal) {
+export type LanEntry = { type: 'random' | 'invite' | 'resume' } | { type: 'link'; id: string };
+
+export class InviteError extends Error {}
+
+export async function joinLan(signal: AbortSignal, entry: LanEntry) {
+  const invite = entry.type === 'link' ? inviteIdPattern.exec(entry.id) : null;
+  if (entry.type === 'link' && !invite) throw new InviteError('Недействительная ссылка-приглашение.');
   const endpoint = new URL(location.origin);
   endpoint.port = String(lanPort);
   const connectSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
   const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
   });
-  const token = savedToken();
+  const token = entry.type === 'resume' ? savedToken() : null;
+  if (entry.type === 'resume' && !token) throw Error('Нет сохранённого боя.');
   let room: Room;
   try {
-    room = token ? await client.reconnect(token) : await client.joinOrCreate(duelRoom);
+    if (entry.type === 'link') room = await client.joinById(entry.id);
+    else if (entry.type === 'invite') room = await client.create(inviteRoom);
+    else if (token) room = await client.reconnect(token);
+    else room = await client.joinOrCreate(duelRoom);
   } catch (error) {
     // A matchmaking rejection means the server no longer accepts this token.
     if (token && error instanceof MatchMakeError &&
       (error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || error.code === ErrorCode.MATCHMAKE_EXPIRED)) {
       storeToken();
+    }
+    if (invite && error instanceof MatchMakeError) {
+      if (/is locked|already full|no available seat/i.test(error.message)) {
+        throw new InviteError('Места в поединке уже заняты.');
+      }
+      if (error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || error.code === ErrorCode.MATCHMAKE_EXPIRED) {
+        throw new InviteError(Date.now() >= Number(invite[1])
+          ? 'Срок действия приглашения истёк.'
+          : 'Приглашение недействительно или было отменено.');
+      }
     }
     throw error;
   }
@@ -267,7 +287,7 @@ export async function joinLan(signal: AbortSignal) {
       room.onLeave(left);
       room.send('info');
     });
-    return new LanClient(room, info, !!token);
+    return new LanClient(room, info, !!token, entry.type === 'invite' ? room.roomId : undefined);
   } catch (error) {
     void room.leave();
     throw error;

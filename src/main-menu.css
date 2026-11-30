@@ -187,3 +187,21 @@
   outline: 3px solid #234e83;
   outline-offset: 2px;
 }
+
+#lan-invitation:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#lan-invite-url {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 2px solid #bba475;
+  border-radius: 10px;
+  background: #fff9eb;
+  color: inherit;
+  font: inherit;
+}
