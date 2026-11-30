@@ -20,8 +20,14 @@ const collisionOffset = config.collisionOffset / scale;
 const groundReach = config.groundReach / scale;
 const groundInset = config.groundProbeInset / scale;
 const groundRadius = config.radius / scale;
+const groundSamples = config.groundProbeFractions.map((fraction) => ({
+  x: groundRadius * fraction,
+  foot: groundRadius * Math.sqrt(1 - fraction * fraction),
+}));
+const stepHeight = config.stepHeight / scale;
+const stepWidth = config.stepWidth / scale;
 const height = config.halfSegment + config.radius;
-const slopeAngle = config.maxWalkSlopeDegrees * Math.PI / 180;
+const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
 const maxWalkRise = Math.tan(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
@@ -43,12 +49,14 @@ export class CharacterController {
   private readonly collider: Rapier.Collider;
   private readonly standingFriction: number;
   private readonly controller: Rapier.KinematicCharacterController;
+  private readonly capsule: Rapier.Capsule;
   private readonly probe: Rapier.Ball;
   private readonly groundRay: Rapier.Ray;
   private readonly groundOrigin = { x: 0, y: 0 };
   private readonly travel = { x: 0, y: 0 };
   private readonly collision: Rapier.CharacterCollision;
   private readonly movement = { x: 0, y: 0 };
+  private readonly retryMovement = { x: 0, y: 0 };
   private previous = { x: 0, y: 0 };
   private current = { x: 0, y: 0 };
   private vx = 0;
@@ -93,6 +101,7 @@ export class CharacterController {
     this.controller.setMaxSlopeClimbAngle(slopeAngle);
     this.controller.setMinSlopeSlideAngle(slopeAngle);
     this.controller.enableSnapToGround(config.snapDistance / scale);
+    this.capsule = new api.Capsule(config.halfSegment / scale, groundRadius);
     this.probe = new api.Ball((config.radius - config.groundProbeInset) / scale);
     this.groundRay = new api.Ray({ x: 0, y: 0 }, down);
     this.collision = new api.CharacterCollision();
@@ -106,6 +115,7 @@ export class CharacterController {
     if (input.direction) this.direction = input.direction;
     this.blastTime = Math.max(0, this.blastTime - dt);
     const pos = this.body.translation();
+    let edgeStep: Rapier.Vector | undefined;
     if (input.jump && (this.grounded || (this.supportNormal && !this.blastTime))) {
       const flip = input.jump === 'backflip';
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
@@ -122,14 +132,24 @@ export class CharacterController {
         this.vx = input.direction * config.walkSpeed;
       }
       this.vy = config.groundStickSpeed;
+    } else if (!this.blastTime && input.direction && this.supportNormal &&
+        input.direction * this.supportNormal.x < 0 &&
+        (edgeStep = this.stepUp(pos, input.direction, dt))) {
+      this.walkDirection = input.direction;
+      this.vx = input.direction * config.walkSpeed;
+      this.vy = 0;
     } else {
-      if (input.direction) this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
+      if (input.direction) {
+        this.vx = !this.blastTime && this.supportNormal && input.direction * this.supportNormal.x > 0
+          ? input.direction * config.walkSpeed
+          : approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
+      }
       this.vy = Math.min(config.maxFallSpeed, this.vy + config.gravity * dt);
     }
 
-    const movement = this.walkDirection && this.supportNormal
-      ? this.walkMovement(this.walkDirection, this.supportNormal, dt)
-      : this.computeMovement(this.vx, this.vy, dt);
+    const movement = edgeStep ?? (this.walkDirection && this.supportNormal
+      ? this.walkMovement(pos, this.walkDirection, this.supportNormal, dt)
+      : this.computeMovement(this.vx, this.vy, dt));
     if (movement === stopped) this.vx = this.vy = 0;
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
     if (!this.walkDirection || this.vy < 0) {
@@ -150,34 +170,72 @@ export class CharacterController {
 
   walkDestination(direction: -1 | 1, dt: number) {
     const support = this.supportNormal;
-    if (!this.grounded || !support || this.pendingSpawn || this.body.isDynamic()) return;
+    if (!support || this.pendingSpawn || this.body.isDynamic()) return;
     const position = this.body.translation();
-    const move = this.walkMovement(direction, support, dt);
-    if (move.x * direction <= collisionOffset) return;
+    const move = this.grounded ? this.walkMovement(position, direction, support, dt) :
+      direction * support.x < 0 ? this.stepUp(position, direction, dt) : undefined;
+    if (!move || move.x * direction <= collisionOffset) return;
     const x = position.x + move.x;
     const y = position.y + move.y;
     if (x < groundRadius || x > (this.width - config.radius) / scale) return;
     const normal = this.probeGround(x, y);
-    if (normal && -normal.y >= minGroundNormal) return { x: x * scale, y: y * scale };
+    if (normal && (-normal.y >= minGroundNormal || move.y < 0)) return { x: x * scale, y: y * scale };
   }
 
-  private walkMovement(direction: -1 | 1, support: Rapier.Vector, dt: number) {
+  private walkMovement(position: Rapier.Vector, direction: -1 | 1, support: Rapier.Vector, dt: number) {
     const speed = direction * config.walkSpeed;
-    const movement = this.computeMovement(-support.y * speed - support.x * config.walkGroundBias,
-      support.x * speed - support.y * config.walkGroundBias, dt);
-    // Tiny corrections are normal at seams. A larger rise without forward
-    // progress would let a held direction push the capsule up a wall.
-    const forward = movement.x * direction;
-    if (forward <= 0 || -movement.y > forward * maxWalkRise + collisionOffset) return stopped;
-    return movement;
+    const vx = -support.y * speed;
+    const vy = support.x * speed;
+    const move = this.computeMovement(vx - support.x * config.walkGroundBias,
+      vy - support.y * config.walkGroundBias, dt);
+    const forward = move.x * direction;
+    if (forward >= Math.abs(vx) * dt / scale * 0.9 &&
+        -move.y <= forward * maxWalkRise + collisionOffset) return move;
+
+    // The ground bias can pin the foot at a seam. Retry along the tangent.
+    const retry = this.computeMovement(vx, vy, dt, this.retryMovement);
+    const progress = retry.x * direction;
+    if (progress > Math.max(0, forward) && -retry.y <= progress * maxWalkRise + collisionOffset) return retry;
+
+    // Check for a short, walkable step only when the ordinary solve loses progress.
+    const step = this.stepUp(position, direction, dt);
+    if (step) return step;
+    return forward > 0 && -move.y <= forward * maxWalkRise + collisionOffset ? move : stopped;
   }
 
-  private computeMovement(vx: number, vy: number, dt: number) {
+  private stepUp(position: Rapier.Vector, direction: -1 | 1, dt: number) {
+    const dx = direction * config.walkSpeed * dt / scale;
+    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
+    const sweep = (origin: Rapier.Vector, travel: Rapier.Vector, distance: number) =>
+      this.world.castShape(origin, 0, travel, this.capsule, collisionOffset, distance, false,
+        flags, fighterCollisionGroups, this.collider, undefined, this.characterObstacle);
+
+    const ceiling = sweep(position, up, stepHeight);
+    const lift = ceiling ? ceiling.time_of_impact - collisionOffset * 0.1 : stepHeight;
+    if (lift <= 0) return;
+    const raised = { x: position.x, y: position.y - lift };
+    const across = { x: direction, y: 0 };
+    if (sweep(raised, across, Math.abs(dx))) return;
+    const ground = sweep({ x: raised.x + dx, y: raised.y }, down, lift);
+    if (!ground || ground.time_of_impact >= lift) return;
+    const dy = ground.time_of_impact - lift;
+    const landing = this.probeGround(position.x + dx, position.y + dy);
+    if (!landing) return;
+    if (-ground.normal1.y < minGroundNormal || -landing.y < minGroundNormal) {
+      const ahead = Math.abs(dx) + stepWidth;
+      if (sweep(raised, across, ahead)) return;
+      const top = sweep({ x: raised.x + direction * ahead, y: raised.y }, down, lift);
+      if (!top || -top.normal1.y < minGroundNormal) return;
+    }
+    return { x: dx, y: dy };
+  }
+
+  private computeMovement(vx: number, vy: number, dt: number, out = this.movement) {
     this.travel.x = vx * dt / scale;
     this.travel.y = vy * dt / scale;
     this.controller.computeColliderMovement(this.collider, this.travel,
       this.api.QueryFilterFlags.EXCLUDE_SENSORS, fighterCollisionGroups, this.characterObstacle);
-    return this.controller.computedMovement(this.movement);
+    return this.controller.computedMovement(out);
   }
 
   private probeGround(x: number, y: number) {
@@ -188,19 +246,20 @@ export class CharacterController {
     const ground = this.world.castShape(this.groundOrigin, 0, down, this.probe, groundInset, groundReach, true,
       flags, fighterCollisionGroups, this.collider, undefined, this.characterObstacle);
     if (!ground && !this.supportNormal) return;
-    const normal = ground && ground.time_of_impact > 0 && -ground.normal1.y >= minJumpSupportNormal
+    let normal = ground && ground.time_of_impact > 0 && -ground.normal1.y >= minJumpSupportNormal
       ? ground.normal1 : undefined;
     if (normal && -normal.y >= minGroundNormal) return normal;
 
-    // When the rounded foot first meets an edge or overlaps, confirm support
-    // directly under its center. Keep shallow side contact for launching a jump.
+    // The first shape hit can be the side of a lip. Check under the rounded foot.
     const ray = this.groundRay;
-    ray.origin.x = x;
     ray.origin.y = centerY;
-    const hit = this.world.castRayAndGetNormal(ray, groundRadius + groundReach, false,
-      flags, fighterCollisionGroups, this.collider, undefined, this.characterObstacle);
-    if (hit && hit.timeOfImpact >= groundRadius - groundInset &&
-        -hit.normal.y >= minJumpSupportNormal && hit.normal.y < (normal?.y ?? 0)) return hit.normal;
+    for (const sample of groundSamples) {
+      ray.origin.x = x + sample.x;
+      const hit = this.world.castRayAndGetNormal(ray, sample.foot + groundReach, false,
+        flags, fighterCollisionGroups, this.collider, undefined, this.characterObstacle);
+      if (hit && hit.timeOfImpact >= sample.foot - groundInset &&
+          -hit.normal.y >= minJumpSupportNormal && hit.normal.y < (normal?.y ?? 0)) normal = hit.normal;
+    }
     return normal;
   }
 
