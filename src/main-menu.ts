@@ -1,4 +1,4 @@
-import { InviteError, inviteLifetimeMs } from './network/protocol';
+import { InviteError, inviteLifetimeMs, inviteRoomIdPattern } from './network/protocol';
 import { savedLanToken } from './network/lan-resume';
 import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
@@ -154,7 +154,6 @@ if (import.meta.env.DEV) {
     const { signal } = attempt;
     const creating = selection.type === 'create';
     const joining = selection.type === 'invite';
-    const resuming = selection.type === 'resume' || (joining && !!savedLanToken(selection.roomId));
     if (!joining) clearInviteUrl();
     match.disabled = creating || joining;
     invite.disabled = !creating;
@@ -166,14 +165,18 @@ if (import.meta.env.DEV) {
     try {
       const { joinLan } = await import('./network/lan-client');
       network = await joinLan(signal, selection);
-      if (creating) {
+      const hosting = !network.info.started && network.info.slot === 0 && inviteRoomIdPattern.test(network.roomId);
+      if (hosting) {
+        match.disabled = true;
+        invite.disabled = false;
+        inviteLabel.textContent = 'Отменить приглашение';
         const url = new URL(location.href);
         url.searchParams.set('invite', network.roomId);
         link.value = url.href;
         share.hidden = false;
       }
-      matchStatus.textContent = resuming ? 'Восстановление боя…' :
-        creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
+      matchStatus.textContent = network.info.started ? 'Восстановление боя…' :
+        hosting ? `Ожидание друга. Ссылка действует до ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
       const { startLanBattle } = await import('./main');
       await startLanBattle(orientation, network, signal, () => {
         shell.classList.add('menu-open');

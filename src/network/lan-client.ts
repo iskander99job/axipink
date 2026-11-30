@@ -1,15 +1,16 @@
-import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
+import { Client, CloseCode, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, privateDuelRoom,
+  duelRoom, guestAlreadyJoinedCode, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, privateDuelRoom,
   reconnectSeconds, snapshotIntervalMs,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 import { clearLanToken, savedLanToken, storeLanToken } from './lan-resume';
+import { privateGuestId } from './lan-guest';
 
-export type LanMatch = { type: 'random' | 'resume' | 'create' } | { type: 'invite'; roomId: string };
+export type LanMatch = { type: 'random' | 'resume' } | { type: 'create' } | { type: 'invite'; roomId: string };
 
 function connectionError(code?: number) {
   return code === inviteExpiredCloseCode
@@ -39,9 +40,11 @@ export class LanClient {
   private readonly unsubscribers: (() => void)[];
 
   constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
-    this.restoring = resumed;
+    this.restoring = resumed && info.started;
+    const privateRoom = inviteRoomIdPattern.test(room.roomId);
     if (resumed) this.storedToken = room.reconnectionToken;
-    Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
+    else if (privateRoom) this.saveToken(room.reconnectionToken);
+    Object.assign(room.reconnection, { enabled: resumed || privateRoom, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
@@ -133,7 +136,11 @@ export class LanClient {
 
   private readonly disconnect = (code?: number) => {
     this.closeError = connectionError(code);
-    this.saveToken();
+    const waiting = !this.info.started && !this.latest && inviteRoomIdPattern.test(this.roomId);
+    // A waiting host may still return through the invite after the SDK stops retrying.
+    if (!waiting || code === undefined || code === CloseCode.CONSENTED || code === inviteExpiredCloseCode) {
+      this.saveToken();
+    }
     this.closed = true;
     this.events.dispatchEvent(new Event('change'));
   };
@@ -223,11 +230,13 @@ export class LanClient {
   drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
 
   dispose(preserve = false) {
+    const alreadyClosed = this.closed;
     this.closed = true;
     this.room.onLeave.remove(this.disconnect);
     this.room.onDrop.remove(this.onDrop);
     this.room.onReconnect.remove(this.onReconnect);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
+    if (alreadyClosed) return;
     if (preserve && this.latest && !this.latest.result) {
       // Page teardown closes the socket without forfeiting the reserved seat.
       return;
@@ -253,9 +262,13 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
   let room: Room;
   try {
     if (token) room = await client.reconnect(token);
-    else if (match.type === 'create') room = await client.create(privateDuelRoom);
-    else if (match.type === 'invite') room = await client.joinById(match.roomId);
-    else room = await client.joinOrCreate(duelRoom);
+    else if (match.type === 'create' || match.type === 'invite') {
+      const guestId = await privateGuestId();
+      connectSignal.throwIfAborted();
+      room = match.type === 'create'
+        ? await client.create(privateDuelRoom, { guestId })
+        : await client.joinById(match.roomId, { guestId });
+    } else room = await client.joinOrCreate(duelRoom);
   } catch (error) {
     if (error instanceof MatchMakeError) {
       const unavailable = error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ||
@@ -267,6 +280,9 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
         }
       }
       if (match.type === 'invite') {
+        if (error.code === guestAlreadyJoinedCode) {
+          throw new InviteError('Место в этом поединке уже занято. Если бой открыт в другой вкладке, вернитесь в неё.');
+        }
         if (error.code === inviteExpiredCloseCode) throw connectionError(error.code);
         // Colyseus returns the same code for a missing room and a locked room.
         if (error.message.endsWith('is locked') || error.message.endsWith('is already full.')) {

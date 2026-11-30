@@ -1,7 +1,7 @@
 import { TimedTerrain } from './load/server-metrics';
 import type { ServerMetrics } from './load/server-metrics';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Room } from '@colyseus/core';
+import { ErrorCode, Room, ServerError } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import * as rapier from '@dimforge/rapier2d-compat';
 import map from '../src/assets/geometry-map/map_config.json';
@@ -16,15 +16,24 @@ import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
-  inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
+  guestAlreadyJoinedCode, guestIdPattern, inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom,
+  reconnectSeconds, snapshotIntervalMs,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
-interface RoomOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics }
+interface GuestOptions { guestId?: unknown }
+interface RoomOptions extends GuestOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics }
 interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
+
+function validateGuestId(guestId: unknown) {
+  if (typeof guestId !== 'string' || !guestIdPattern.test(guestId)) {
+    throw new ServerError(ErrorCode.AUTH_FAILED, 'Invalid guest identity.');
+  }
+  return guestId;
+}
 
 export class DuelRoom extends Room {
   maxClients = 2;
@@ -45,12 +54,14 @@ export class DuelRoom extends Room {
   private inputExpires = 0;
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
+  private hostGuestId?: string;
 
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ source, polygons, metrics }: RoomOptions) {
+  async onCreate({ source, polygons, metrics, guestId }: RoomOptions) {
     if (this.roomName === privateDuelRoom) {
+      this.hostGuestId = validateGuestId(guestId);
       this.roomId = `invite-${randomBytes(16).toString('hex')}`;
       await this.setPrivate();
     }
@@ -94,15 +105,31 @@ export class DuelRoom extends Room {
     }
   }
 
-  onJoin(client: Client) {
+  onJoin(client: Client, options: GuestOptions) {
+    const seats = Array.from(this.seats.values());
+    let slot = seats.some((seat) => seat.slot === 0) ? 1 : 0;
+    if (this.hostGuestId !== undefined) {
+      const guestId = validateGuestId(options?.guestId);
+      slot = guestId === this.hostGuestId ? 0 : 1;
+      if (seats.some((seat) => seat.slot === slot)) {
+        throw new ServerError(guestAlreadyJoinedCode, 'The private duel seat is already in use.');
+      }
+    }
     client.reconnectionToken = randomBytes(32).toString('base64url');
-    const slot = Array.from(this.seats.values()).some((seat) => seat.slot === 0) ? 1 : 0;
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
   }
 
   onDrop(client: Client) {
     const seat = this.seats.get(client.sessionId);
-    if (!this.started || this.ended || !seat || seat.expired) return;
+    if (this.ended || !seat || seat.expired) return;
+    if (!this.started) {
+      if (this.hostGuestId !== undefined) {
+        seat.ready = false;
+        // The invite timer already bounds how long the host can return before the battle.
+        void this.allowReconnection(client, seat.slot === 0 ? 'manual' : reconnectSeconds).catch(() => {});
+      }
+      return;
+    }
     const now = performance.now();
     seat.ready = false;
     seat.deadline ??= now + reconnectSeconds * 1000;
@@ -162,7 +189,9 @@ export class DuelRoom extends Room {
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
     const { players, fighters } = this.rules.core.participants;
-    client.send('info', { slot: seat.slot, players, fighters, maxHp: duelConfig.maxHp } satisfies MatchInfo);
+    client.send('info', {
+      slot: seat.slot, started: this.started, players, fighters, maxHp: duelConfig.maxHp,
+    } satisfies MatchInfo);
   }
 
   private sendTerrain(client: Client) {

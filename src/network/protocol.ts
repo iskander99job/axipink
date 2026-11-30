@@ -9,6 +9,8 @@ export const duelRoom = 'lan-duel';
 export const privateDuelRoom = 'lan-private-duel';
 export const inviteLifetimeMs = 10 * 60 * 1000;
 export const inviteExpiredCloseCode = 4100;
+export const guestAlreadyJoinedCode = 4101;
+export const guestIdPattern = /^[0-9a-f]{64}$/;
 export const inviteRoomIdPattern = /^invite-[0-9a-f]{32}$/;
 export const lanResumeKey = 'wormix.lan.reconnection';
 export const lanPort = 2567;
@@ -35,6 +37,7 @@ export interface TerrainUpdate {
 
 export interface MatchInfo {
   slot: number;
+  started: boolean;
   players: readonly Player[];
   fighters: readonly Fighter[];
   maxHp: number;
