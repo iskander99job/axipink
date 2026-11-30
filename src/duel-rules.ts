@@ -5,6 +5,7 @@ import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent, BattleCommand } from './battle/battle-manager';
 import type { BattleConfig } from './battle/battle-config';
 import type { DamagePoint, DamageProfile } from './battle/damage-system';
+import type { PlayerManager } from './battle/player-manager';
 import type { TurnPhase } from './battle/turn-manager';
 
 export class DuelRules implements BattlePort {
@@ -12,8 +13,9 @@ export class DuelRules implements BattlePort {
 
   constructor(protected readonly physics: BattlePhysics, config: BattleConfig, createId: () => string,
     private readonly onDamage?: (event: BattleEvent, actor: CharacterController) => void,
-    private readonly onStep?: (phase: TurnPhase) => void) {
-    this.core = new BattleManager(config, createId);
+    private readonly onStep?: (phase: TurnPhase) => void,
+    participants?: Pick<PlayerManager, 'players' | 'fighters'>) {
+    this.core = new BattleManager(config, createId, Math.random, participants);
   }
 
   get wind() { return this.core.turn.wind; }

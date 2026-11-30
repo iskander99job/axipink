@@ -111,7 +111,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (!this.battle) this.resizeRoster(count);
   }
 
-  resetScenario(count: number, battle?: BattlePort) {
+  resetScenario(count: number, battle?: BattlePort,
+    positions?: readonly (SpawnPosition & { facing: -1 | 1 })[]) {
     this.weapon.reset();
     this.resetExtras();
     this.resizeRoster(0);
@@ -119,8 +120,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.terrain.reset();
 
     // Refresh Rapier's queries after rebuilding terrain and before adding the fighters.
-    if (battle && count === 2) this.world.step();
-    const spawns = battle && count === 2 ? this.planDuelSpawns() : undefined;
+    if (!positions && battle && count === 2) this.world.step();
+    const spawns = positions ?? (battle && count === 2 ? this.planDuelSpawns() : undefined);
     this.resizeRoster(count);
     spawns?.forEach((spawn, slot) => this.characters[slot].spawnAt(spawn, spawn.facing));
   }

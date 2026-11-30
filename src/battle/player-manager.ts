@@ -5,9 +5,10 @@ export class PlayerManager {
   readonly players: readonly Player[];
   readonly fighters: readonly Fighter[];
 
-  constructor(participants: readonly { name: string }[], createId: () => string) {
-    this.players = participants.map(({ name }) => ({ id: createId(), name }));
-    this.fighters = this.players.map(({ id }) => ({ id: createId(), ownerId: id }));
+  constructor(participants: readonly { name: string }[], createId: () => string,
+    saved?: Pick<PlayerManager, 'players' | 'fighters'>) {
+    this.players = saved?.players ?? participants.map(({ name }) => ({ id: createId(), name }));
+    this.fighters = saved?.fighters ?? this.players.map(({ id }) => ({ id: createId(), ownerId: id }));
   }
 
   nextEligible(after: string | undefined, eligible: (id: string) => boolean) {

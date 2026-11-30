@@ -1,4 +1,4 @@
-import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
+import { Client, ErrorCode, MatchMakeError, ServerError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { duelRoom, inviteIdPattern, inviteRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
@@ -231,7 +231,7 @@ export class LanClient {
   }
 }
 
-export type LanEntry = { type: 'random' | 'invite' | 'resume' } | { type: 'link'; id: string };
+export type LanEntry = { type: 'random' | 'invite' | 'resume' } | { type: 'link'; id: string; recoveryKey?: string };
 
 export class InviteError extends Error {}
 
@@ -239,7 +239,7 @@ export async function joinLan(signal: AbortSignal, entry: LanEntry) {
   const invite = entry.type === 'link' ? inviteIdPattern.exec(entry.id) : null;
   if (entry.type === 'link' && !invite) throw new InviteError('Недействительная ссылка-приглашение.');
   const endpoint = new URL(location.origin);
-  endpoint.port = String(lanPort);
+  endpoint.port = import.meta.env.VITE_WORMIX_PORT || String(lanPort);
   const connectSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
   const client = new Client(endpoint.origin, {
     fetchFn: (url, options) => fetch(url, { ...options, signal: connectSignal }),
@@ -248,7 +248,7 @@ export async function joinLan(signal: AbortSignal, entry: LanEntry) {
   if (entry.type === 'resume' && !token) throw Error('Нет сохранённого боя.');
   let room: Room;
   try {
-    if (entry.type === 'link') room = await client.joinById(entry.id);
+    if (entry.type === 'link') room = await client.joinById(entry.id, entry.recoveryKey ? { recoveryKey: entry.recoveryKey } : {});
     else if (entry.type === 'invite') room = await client.create(inviteRoom);
     else if (token) room = await client.reconnect(token);
     else room = await client.joinOrCreate(duelRoom);
@@ -257,6 +257,9 @@ export async function joinLan(signal: AbortSignal, entry: LanEntry) {
     if (token && error instanceof MatchMakeError &&
       (error.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || error.code === ErrorCode.MATCHMAKE_EXPIRED)) {
       storeToken();
+    }
+    if (invite && error instanceof ServerError && error.code === ErrorCode.AUTH_FAILED) {
+      throw new InviteError('Недействительная ссылка восстановления.');
     }
     if (invite && error instanceof MatchMakeError) {
       if (/is locked|already full|no available seat/i.test(error.message)) {

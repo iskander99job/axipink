@@ -465,16 +465,7 @@ export class CharacterController {
   face(direction: -1 | 1) { this.direction = direction; }
 
   applyBulletImpulse(x: number, y: number, limits: { horizontal: number; upward: number }) {
-    if (!this.body.isDynamic()) {
-      this.body.setBodyType(this.api.RigidBodyType.Dynamic, true);
-      // Let Rapier resolve the wall's normal impulse without friction braking the fall.
-      this.collider.setFriction(0);
-      this.collider.setFrictionCombineRule(this.api.CoefficientCombineRule.Min);
-      this.body.setGravityScale(config.gravity / (this.world.gravity.y * scale), true);
-      this.body.enableCcd(true);
-      this.body.recomputeMassPropertiesFromColliders();
-      this.body.setLinvel({ x: this.vx / scale, y: this.grounded ? 0 : this.vy / scale }, true);
-    }
+    if (!this.body.isDynamic()) this.resumeDynamicMovement();
     const v = this.body.linvel();
     const horizontal = limits.horizontal / scale;
     const vx = Math.max(-horizontal, Math.min(horizontal, v.x + x / scale));
@@ -482,6 +473,28 @@ export class CharacterController {
     this.applyVelocityImpulse(vx - v.x, vy - v.y);
     this.grounded = false;
     this.supportNormal = undefined;
+  }
+
+  checkpointMotion() {
+    return { vx: this.vx, vy: this.vy, dynamic: this.body.isDynamic(), blastTime: this.blastTime };
+  }
+
+  restoreMotion({ vx, vy, dynamic, blastTime }: ReturnType<CharacterController['checkpointMotion']>) {
+    this.vx = vx;
+    this.vy = vy;
+    this.blastTime = blastTime;
+    if (dynamic) this.resumeDynamicMovement();
+  }
+
+  private resumeDynamicMovement() {
+    this.body.setBodyType(this.api.RigidBodyType.Dynamic, true);
+    // Let Rapier resolve the wall's normal impulse without friction braking the fall.
+    this.collider.setFriction(0);
+    this.collider.setFrictionCombineRule(this.api.CoefficientCombineRule.Min);
+    this.body.setGravityScale(config.gravity / (this.world.gravity.y * scale), true);
+    this.body.enableCcd(true);
+    this.body.recomputeMassPropertiesFromColliders();
+    this.body.setLinvel({ x: this.vx / scale, y: this.grounded ? 0 : this.vy / scale }, true);
   }
 
   private applyVelocityImpulse(x: number, y: number) {

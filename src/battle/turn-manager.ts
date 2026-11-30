@@ -29,6 +29,13 @@ export class TurnManager {
     this.phase = 'TURN_START';
   }
 
+  restoreAtStart(playerId: string | undefined, wind: number, finished: boolean) {
+    this.playerId = playerId;
+    this.windLevel = wind;
+    this.remaining = finished ? 0 : this.config.turnSeconds;
+    this.phase = finished ? 'BATTLE_END' : 'TURN_START';
+  }
+
   attack(boundedSettle = false, firingSeconds = 0, continuous = false) {
     this.boundedSettle = boundedSettle;
     this.shotTaken = true;

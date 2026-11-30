@@ -1,4 +1,4 @@
-import { inviteIdPattern, inviteParam, lanResumeKey } from './network/protocol';
+import { inviteIdPattern, inviteParam, lanResumeKey, recoveryKeyParam } from './network/protocol';
 import type { LanEntry } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
@@ -167,6 +167,11 @@ if (import.meta.env.DEV) {
         const url = new URL(location.href);
         if (url.searchParams.has(inviteParam)) {
           url.searchParams.delete(inviteParam);
+          const fragment = new URLSearchParams(url.hash.slice(1));
+          if (fragment.has(recoveryKeyParam)) {
+            fragment.delete(recoveryKeyParam);
+            url.hash = fragment.toString();
+          }
           history.replaceState(history.state, '', url);
         }
       }
@@ -194,15 +199,21 @@ if (import.meta.env.DEV) {
       inviteLabel.textContent = 'Пригласить друга';
     }
   }
-  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
+  match.addEventListener('click', () => void playLan({ type: savedLanToken() ? 'resume' : 'random' }));
   invite.addEventListener('click', () => void playLan({ type: 'invite' }));
 
-  function canResumeLan() {
-    try { return !!sessionStorage.getItem(lanResumeKey); } catch { return false; }
+  function savedLanToken() {
+    try { return sessionStorage.getItem(lanResumeKey); } catch { return null; }
   }
 
-  const id = new URL(location.href).searchParams.get(inviteParam);
-  if (canResumeLan()) {
+  const url = new URL(location.href);
+  const id = url.searchParams.get(inviteParam);
+  const recoveryKey = new URLSearchParams(url.hash.slice(1)).get(recoveryKeyParam) ?? undefined;
+  const token = savedLanToken();
+  if (id !== null && recoveryKey && !token?.startsWith(`${id}:`)) {
+    showScreen(duels);
+    void playLan({ type: 'link', id, recoveryKey });
+  } else if (token) {
     showScreen(duels);
     void playLan({ type: 'resume' });
   } else if (id !== null) {
@@ -210,7 +221,7 @@ if (import.meta.env.DEV) {
     void playLan({ type: 'link', id });
   }
   window.addEventListener('online', () => {
-    if (!pending && !menu.hidden && canResumeLan()) {
+    if (!pending && !menu.hidden && savedLanToken()) {
       showScreen(duels);
       void playLan({ type: 'resume' });
     }

@@ -9,6 +9,7 @@ import type { PresentationCue } from '../presentation-cue';
 export const duelRoom = 'lan-duel';
 export const inviteRoom = 'lan-invite';
 export const inviteParam = 'invite';
+export const recoveryKeyParam = 'seat';
 export const inviteLifetimeMs = 10 * 60 * 1000;
 export const inviteIdPattern = /^invite-([0-9]{13})-[a-f0-9]{32}$/;
 export const lanResumeKey = 'wormix.lan.reconnection';

@@ -1,7 +1,9 @@
 import { TimedTerrain } from './load/server-metrics';
 import type { ServerMetrics } from './load/server-metrics';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Room } from '@colyseus/core';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { BattleCheckpoint, BattleStore } from './battle-store';
+import { ErrorCode, Room, ServerError } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import * as rapier from '@dimforge/rapier2d-compat';
 import map from '../src/assets/geometry-map/map_config.json';
@@ -14,11 +16,20 @@ import type { PresentationCue } from '../src/presentation-cue';
 import { TerrainState } from '../src/terrain-state';
 import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
-import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
+import { applyTerrainUpdate, encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import { inviteLifetimeMs, reconnectSeconds, snapshotIntervalMs } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
-interface RoomOptions { source: SolidSource; polygons: TerrainPolygons; metrics?: ServerMetrics; privateInvite: boolean }
+export interface BattleRecovery { state: BattleCheckpoint; keys: [string, string] }
+interface RoomOptions {
+  source: SolidSource;
+  polygons: TerrainPolygons;
+  metrics?: ServerMetrics;
+  privateInvite: boolean;
+  store?: BattleStore;
+  takeRecovery: (ticket: unknown) => BattleRecovery | undefined;
+  recoveryTicket?: string;
+}
 interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
@@ -43,11 +54,26 @@ export class DuelRoom extends Room {
   private inputExpires = 0;
   private unsubscribeTerrain?: () => void;
 
+  private battleId: string = randomUUID();
+  private turnNumber = 1;
+  private checkpointRevision = 0;
+  private store?: BattleStore;
+  private recoveryKeys?: BattleRecovery['keys'];
+  private shuttingDown = false;
+  private saveFenced = false;
+  private restoredResult = false;
+  private pendingSave = Promise.resolve();
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ source, polygons, metrics, privateInvite }: RoomOptions) {
+  async onCreate({ source, polygons, metrics, privateInvite, store, takeRecovery, recoveryTicket }: RoomOptions) {
+    this.store = store;
+    const recovery = takeRecovery(recoveryTicket);
+    if (recovery) {
+      this.recoveryKeys = recovery.keys;
+      this.autoDispose = false;
+    }
     if (privateInvite) {
       const expiresAt = Date.now() + inviteLifetimeMs;
       this.roomId = `invite-${expiresAt}-${randomBytes(16).toString('hex')}`;
@@ -75,7 +101,8 @@ export class DuelRoom extends Room {
       if (event.dead) this.cues.push({ type: 'death' });
     }, (phase) => {
       if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
-    });
+    }, recovery?.state);
+    if (recovery) this.restoreCheckpoint(recovery.state);
     this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
       this.revision++;
       this.hash = terrainHash(this.terrain);
@@ -90,15 +117,21 @@ export class DuelRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
-  onJoin(client: Client) {
+  onJoin(client: Client, options?: { recoveryKey?: string }) {
+    const occupied = [...this.seats.values()];
+    const slot = this.recoveryKeys
+      ? this.recoveryKeys.findIndex((key) => key === options?.recoveryKey)
+      : occupied.some((seat) => seat.slot === 0) ? 1 : 0;
+    if (slot < 0 || occupied.some((seat) => seat.slot === slot)) {
+      throw new ServerError(ErrorCode.AUTH_FAILED, 'Недействительная ссылка восстановления.');
+    }
     client.reconnectionToken = randomBytes(32).toString('base64url');
-    const slot = Array.from(this.seats.values()).some((seat) => seat.slot === 0) ? 1 : 0;
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
   }
 
   onDrop(client: Client) {
     const seat = this.seats.get(client.sessionId);
-    if (!this.started || this.ended || !seat || seat.expired) return;
+    if (this.shuttingDown || !this.started || this.ended || !seat || seat.expired) return;
     const now = performance.now();
     seat.ready = false;
     seat.deadline ??= now + reconnectSeconds * 1000;
@@ -122,10 +155,10 @@ export class DuelRoom extends Room {
 
   onLeave(client: Client) {
     const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
+    if (this.shuttingDown || !seat) return;
     if (!this.started || this.ended) {
       this.seats.delete(client.sessionId);
-      if (!this.started && this.inviteTimeout && seat.slot === 0) void this.disconnect();
+      if (!this.started && this.inviteTimeout && !this.recoveryKeys && seat.slot === 0) void this.disconnect();
       return;
     }
     seat.ready = false;
@@ -183,8 +216,13 @@ export class DuelRoom extends Room {
     this.inviteTimeout = undefined;
     this.metrics?.start(this.roomId);
     void this.lock();
-    this.physics.resetScenario(2, this.rules);
-    this.physics.weapon.aim.setDegrees(12);
+    if (this.recoveryKeys) {
+      this.autoDispose = true;
+      this.recoveryKeys = undefined;
+    } else {
+      this.physics.resetScenario(2, this.rules);
+      this.physics.weapon.aim.setDegrees(12);
+    }
     this.publish();
   }
 
@@ -266,7 +304,7 @@ export class DuelRoom extends Room {
       return;
     }
     this.tick++;
-    const previous = this.rules.core.turn.playerId;
+    const { playerId: previous, phase } = this.rules.core.turn;
     const start = this.metrics && performance.now();
     this.physics.fixedStep(() => {
       const input = this.tick <= this.inputExpires ? this.input : idle;
@@ -279,7 +317,77 @@ export class DuelRoom extends Room {
       this.turn++;
       this.metrics?.turn();
     }
+    if (phase === 'TURN_END' && !this.rules.finished) {
+      this.turnNumber++;
+      this.saveCheckpoint();
+    }
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
+  }
+
+  private restoreCheckpoint(state: BattleCheckpoint) {
+    const { core } = this.rules;
+    this.battleId = state.battleId;
+    this.turnNumber = state.turnNumber;
+    this.checkpointRevision = state.revision;
+    this.turn = state.turnNumber;
+    this.physics.resetScenario(state.actors.length, this.rules, state.actors);
+    this.hash = applyTerrainUpdate(this.terrain, state.terrain);
+    if (this.hash !== state.terrain.hash) throw Error('Грунт в сохранении несовместим с картой.');
+    this.revision = state.terrain.revision;
+    const { weapon } = this.physics;
+    state.actors.forEach(({ hp, loadout, motion }, slot) => {
+      const actor = this.physics.fighterAt(slot);
+      const fighter = core.participants.fighters[slot];
+      core.health.damage(fighter.id, duelConfig.maxHp - hp);
+      if (hp === 0) actor.kill();
+      else actor.restoreMotion(motion);
+      const inventory = weapon.loadout(actor);
+      inventory.selected = loadout.selected;
+      Object.assign(inventory.ammo, loadout.ammo);
+    });
+    core.result = state.result;
+    this.restoredResult = !!state.result;
+    core.turn.restoreAtStart(state.activePlayerId, state.wind, !!state.result);
+    this.physics.selectCharacter(core.participants.players.findIndex(({ id }) => id === state.activePlayerId));
+    weapon.aim.setDegrees(state.angle * 180 / Math.PI);
+  }
+
+  private saveCheckpoint() {
+    const store = this.store;
+    if (!store) return;
+    const { core } = this.rules;
+    const { weapon } = this.physics;
+    const { players, fighters } = core.participants;
+    const state: BattleCheckpoint = {
+      battleId: this.battleId, revision: ++this.checkpointRevision, turnNumber: this.turnNumber,
+      players, fighters, activePlayerId: core.turn.playerId, wind: core.turn.wind,
+      angle: weapon.aim.angle, result: core.result,
+      terrain: { revision: this.revision, hash: this.hash, full: true, chunks: Array.from(this.terrain.solidChunks(), encodeChunk) },
+      actors: fighters.map(({ id }, slot) => {
+        const actor = this.physics.fighterAt(slot);
+        const { selected, ammo } = weapon.loadout(actor);
+        return { ...actor.position, facing: actor.facing, hp: core.health.hp(id), motion: actor.checkpointMotion(),
+          loadout: { selected, ammo: { ...ammo } } };
+      }),
+    };
+    // The promise callback runs after the synchronous physics step.
+    this.pendingSave = this.pendingSave.then(async () => {
+      if (this.saveFenced) return;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          if (await store.save(this.roomId, state)) return;
+          console.error('Комната больше не владеет боем', this.battleId);
+          this.saveFenced = this.shuttingDown = true;
+          void this.disconnect();
+          return;
+        } catch (error) {
+          if (attempt === 3) throw error;
+          await delay(250 * attempt);
+        }
+      }
+    }).catch((error) => {
+      console.error('Не удалось сохранить бой', this.battleId, state.revision, error);
+    });
   }
 
   private snapshot(cues: PresentationCue[]): BattleSnapshot {
@@ -306,16 +414,23 @@ export class DuelRoom extends Room {
 
   private publish() {
     this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
-    if (this.rules.finished) {
+    if (this.rules.finished && !this.ended) {
+      if (!this.restoredResult) this.saveCheckpoint();
       this.ended = true;
       this.metrics?.stop(this.roomId);
     }
   }
 
-  onDispose() {
+  onBeforeShutdown() {
+    this.shuttingDown = true;
+    super.onBeforeShutdown();
+  }
+
+  async onDispose() {
     this.unsubscribeTerrain?.();
     this.physics?.dispose();
     this.terrain?.dispose();
     this.metrics?.disposed(this.roomId);
+    await this.pendingSave;
   }
 }
