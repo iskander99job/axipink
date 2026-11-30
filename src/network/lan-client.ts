@@ -210,7 +210,7 @@ export class LanClient {
       const { cues, sequence } = state;
       let remaining = 0;
       for (const cue of cues) {
-        if (sequence > visibleSequence && (cue.type === 'teleport' || cue.type === 'terrain-tool-dust')) {
+        if (sequence > visibleSequence && (cue.type === 'teleport' || cue.type === 'terrain-tool-debris')) {
           cues[remaining++] = cue;
         } else {
           (ready ??= []).push(cue);

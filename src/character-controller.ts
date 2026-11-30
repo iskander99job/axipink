@@ -38,7 +38,6 @@ function approach(value: number, target: number, amount: number) {
 export class CharacterController {
   visible = false;
   private blastTime = 0;
-  private dustCooldown = 0;
   private dead = false;
   private readonly body: Rapier.RigidBody;
   private readonly collider: Rapier.Collider;
@@ -235,15 +234,8 @@ export class CharacterController {
     if (forward > 0 && (this.grounded || this.drilling)) {
       this.walkDistance += this.drilling ? Math.hypot(forward, y - this.previous.y) : forward;
     }
-    this.dustCooldown = Math.max(0, this.dustCooldown - dt);
     if (this.grounded) {
-      if (!wasGrounded && this.vy > 34) {
-        this.emit({ type: 'land', x, y: y + height });
-        this.dustCooldown = 0.12;
-      } else if (Math.abs(this.motionX) > 20 && this.dustCooldown === 0) {
-        this.emit({ type: 'footstep', x, y: y + height });
-        this.dustCooldown = 0.09;
-      }
+      if (!wasGrounded && this.vy > 34) this.emit({ type: 'land' });
       this.vy = 0;
       this.airborne = undefined;
     }

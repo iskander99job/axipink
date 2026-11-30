@@ -492,7 +492,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const { cutRadius: radius, cutArcTolerance: arcTolerance } = run.config;
     try {
       if (this.terrain.cutBatch([{ ...(start ?? end), to: end, radius, arcTolerance }])) {
-        this.emit({ type: 'terrain-tool-dust', ...end, direction: run.direction.x > 0 ? 1 : -1 });
+        this.emit({ type: 'terrain-tool-debris', ...end, direction: run.direction.x > 0 ? 1 : -1 });
       }
       return true;
     } catch (error: unknown) {
