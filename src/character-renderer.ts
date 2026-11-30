@@ -43,6 +43,7 @@ export type CharacterArt = Awaited<ReturnType<typeof loadCharacterArt>>;
 
 type HeldWeapon = WeaponConfig['held'];
 type Arm = 'arm_near' | 'arm_far';
+const arms = ['arm_far', 'arm_near'] as const;
 const layerSwitch = grasp / 2;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -89,13 +90,12 @@ export class CharacterRenderer {
   }
 
   setWeapon(held?: HeldWeapon, aim = 0, instantiate?: WeaponArt['instantiate'], toolElapsed?: number) {
-    const rotorScale = Math.cos((toolElapsed ?? 0) * 2 * Math.PI * 8);
     const weapon = this.equipped;
     if (weapon) {
       const wanted = weapon.held === held;
       weapon.wanted = wanted;
       if (wanted) weapon.aim = aim;
-      if (weapon.rotor) weapon.rotor.scale.y = wanted ? rotorScale : 1;
+      if (weapon.rotor) weapon.rotor.scale.y = wanted ? this.rotorScale(toolElapsed) : 1;
       return;
     }
     if (!held || !instantiate) return;
@@ -110,11 +110,15 @@ export class CharacterRenderer {
     if (held.rotor) {
       rotor = instantiate(held.rotor.art).node;
       rotor.pivot.y = rotor.y = held.rotor.axisY;
-      rotor.scale.y = rotorScale;
+      rotor.scale.y = this.rotorScale(toolElapsed);
       node.addChild(rotor);
     }
     this.mirror.addChild(node);
     this.equipped = { node, rotor, held, aim, wanted: true, progress: held.farGrip ? 0 : 1 };
+  }
+
+  private rotorScale(elapsed = 0) {
+    return Math.cos(elapsed * 2 * Math.PI * 8);
   }
 
   playRecoil(held: HeldWeapon) {
@@ -155,7 +159,7 @@ export class CharacterRenderer {
     const body = this.recoil === 0 ? pose.body
       : { ...pose.body, angle: pose.body.angle - nativeDirection * motion.bodyRecoilDeg * this.recoil };
     for (const [part, joint] of this.joints) this.transform(joint, part === 'body' ? body : pose[part]);
-    for (const arm of ['arm_far', 'arm_near'] as const) this.transform(this.layers.get(arm)!, body);
+    for (const arm of arms) this.transform(this.layers.get(arm)!, body);
     if (!weapon) return;
 
     const { node, held, aim, progress } = weapon;

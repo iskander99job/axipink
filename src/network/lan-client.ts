@@ -1,9 +1,9 @@
+import type { PresentationCue } from '../presentation-cue';
 import { Client, ErrorCode, MatchMakeError, ServerError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { duelRoom, inviteIdPattern, inviteRoom, lanPort, lanResumeKey, reconnectSeconds, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
-import { LanClientDiagnostics } from './lan-client-diagnostics';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function savedToken() {
@@ -19,6 +19,7 @@ function storeToken(token?: string) {
 
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
+const noCues: readonly PresentationCue[] = [];
 
 interface ReceivedSnapshot { state: BattleSnapshot; at: number }
 
@@ -35,14 +36,10 @@ export class LanClient {
   private receivedRestoreSnapshot = false;
   private localDeadline?: number;
   private storedToken?: string;
-  readonly diagnostics?: LanClientDiagnostics;
   private readonly unsubscribers: (() => void)[];
 
   constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean, readonly inviteId?: string) {
     this.restoring = resumed;
-    if (new URLSearchParams(location.search).get('lanDiag') === '1') {
-      this.diagnostics = new LanClientDiagnostics(room.roomId);
-    }
     Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
@@ -51,15 +48,12 @@ export class LanClient {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
         }
-        const at = performance.now();
-        this.diagnostics?.snapshot(state, at, this.restoring);
-        this.received.push({ state, at });
+        this.received.push({ state, at: performance.now() });
         if (this.received.length > 8) this.received.shift();
         this.room.reconnection.enabled = !state.result;
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
         this.checkTerrain();
         this.finishSync();
-        this.diagnostics?.measure('snapshotHandleMs', at);
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
@@ -83,8 +77,6 @@ export class LanClient {
     const state = this.latest;
     return !!state && state.terrainRevision === this.revision && state.terrainHash === this.hash;
   }
-
-  get terrainIndicator() { return `Terrain r${this.revision} · ${this.hash}`; }
 
   private readonly onDrop = () => {
     if (!this.room.reconnection.enabled) return;
@@ -159,7 +151,6 @@ export class LanClient {
       this.requestTerrain();
       return;
     }
-    const startedAt = this.diagnostics && performance.now();
     try {
       this.hash = applyTerrainUpdate(this.terrain, update);
       if (this.hash === update.hash) this.revision = update.revision;
@@ -170,8 +161,6 @@ export class LanClient {
       console.error(error);
       this.disconnect();
       void this.room.leave();
-    } finally {
-      this.diagnostics?.measure(update.full ? 'terrainFullApplyMs' : 'terrainDeltaApplyMs', startedAt);
     }
   }
 
@@ -215,16 +204,21 @@ export class LanClient {
     return { from: latest.state, to: latest.state, alpha: 1 };
   }
 
-  drainCues(visibleSequence: number) {
-    return this.received.flatMap(({ state }) => {
-      const cues = state.cues.splice(0);
-      if (state.sequence <= visibleSequence) return cues;
-      return cues.filter((cue) => {
-        if (cue.type !== 'teleport' && cue.type !== 'terrain-tool-dust') return true;
-        state.cues.push(cue);
-        return false;
-      });
-    });
+  drainCues(visibleSequence: number): readonly PresentationCue[] {
+    let ready: PresentationCue[] | undefined;
+    for (const { state } of this.received) {
+      const { cues, sequence } = state;
+      let remaining = 0;
+      for (const cue of cues) {
+        if (sequence > visibleSequence && (cue.type === 'teleport' || cue.type === 'terrain-tool-dust')) {
+          cues[remaining++] = cue;
+        } else {
+          (ready ??= []).push(cue);
+        }
+      }
+      cues.length = remaining;
+    }
+    return ready ?? noCues;
   }
 
   dispose(preserve = false) {

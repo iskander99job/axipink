@@ -22,7 +22,8 @@ const budgets: Record<Kind, number> = { flash: 8, wave: 8, muzzle: 8, tracer: 16
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class EffectsManager {
-  private readonly layer = new Container({ label: 'effects', eventMode: 'none' });
+  // A particle changing visibility only invalidates the effects draw list.
+  private readonly layer = new Container({ label: 'effects', isRenderGroup: true, eventMode: 'none' });
   private readonly active: Particle[] = [];
   private readonly free: Record<Kind, Particle[]> = { flash: [], wave: [], muzzle: [], tracer: [], smoke: [], debris: [], dust: [] };
   private readonly contexts: Record<Kind, GraphicsContext> = {

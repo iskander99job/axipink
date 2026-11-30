@@ -4,8 +4,6 @@ import { ServerMetrics } from './load/server-metrics';
 import type { MetricCommand, MetricReply } from './load/server-metrics';
 import { readFile } from 'node:fs/promises';
 import { Server, matchMaker } from '@colyseus/core';
-import { Redis } from 'ioredis';
-import { LanDiagnostics } from './lan-diagnostics';
 import { RedisDriver } from '@colyseus/redis-driver';
 import { RedisPresence } from '@colyseus/redis-presence';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -46,18 +44,15 @@ try {
   throw error;
 }
 
-const diagnosticsEnabled = !metrics && process.env.WORMIX_LAN_DIAG === '1';
-const diagnosticRedis = diagnosticsEnabled && redisUrl ? new Redis(redisUrl) : undefined;
-const diagnostics = diagnosticsEnabled ? new LanDiagnostics(port, diagnosticRedis) : undefined;
 const server = new Server({
   publicAddress,
   presence: redisUrl ? new RedisPresence(redisUrl) : undefined,
-  driver: redisUrl ? new RedisDriver(diagnosticRedis ?? redisUrl) : undefined,
+  driver: redisUrl ? new RedisDriver(redisUrl) : undefined,
   transport: new WebSocketTransport({ server: http, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2 }),
 });
 const recoveries = new Map<string, BattleRecovery>();
 const roomOptions = {
-  source, polygons: new TerrainPolygons(clipper), metrics, store, diagnostics,
+  source, polygons: new TerrainPolygons(clipper), metrics, store,
   takeRecovery(ticket: unknown) {
     if (typeof ticket !== 'string') return;
     const recovery = recoveries.get(ticket);
@@ -67,7 +62,6 @@ const roomOptions = {
 };
 server.define(duelRoom, DuelRoom, { ...roomOptions, privateInvite: false });
 server.define(inviteRoom, DuelRoom, { ...roomOptions, privateInvite: true });
-if (diagnostics) server.onBeforeShutdown(() => diagnostics.close());
 if (store) server.onShutdown(() => store.close());
 try {
   await server.listen(port, metrics ? '127.0.0.1' : '0.0.0.0');

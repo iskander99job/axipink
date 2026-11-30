@@ -63,7 +63,6 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly projectileView: ProjectileView;
   private readonly weaponView: WeaponView;
   private readonly hud: BattleHud;
-  private readonly indicator = document.querySelector<HTMLOutputElement>('#terrain-sync')!;
   private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.maxHp;
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
   private lastHp: number[];
@@ -86,7 +85,6 @@ export class RemoteBattle implements WeaponInputPort {
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
       () => this.finished || this.network.paused, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
-    this.indicator.hidden = false;
   }
 
   static async load(network: LanClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal) {
@@ -210,25 +208,17 @@ export class RemoteBattle implements WeaponInputPort {
       (!local || !this.chargeReleased);
     this.weaponView.render(equipped, shownAngle, showCharge ? charge.power : undefined, !!tool);
 
-    const diag = this.network.diagnostics;
-    const projectileStart = diag && performance.now();
-    const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
-    const projectiles = shown.projectiles.map((pose) => {
-      const next = end.get(pose.id);
-      if (!next || alpha === 1) return pose;
-      const difference = next.angle - pose.angle;
-      return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
-        angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha,
-        fuse: pose.fuse !== undefined && next.fuse !== undefined ? mix(pose.fuse, next.fuse, alpha) : pose.fuse };
-    });
-    this.projectileView.render(projectiles, this.network.paused ? 0 : delta);
-    if (diag) {
-      diag.measure('projectileRenderMs', projectileStart);
-      diag.frame(now, latest, mix(from.tick, to.tick, alpha), projectiles, from, end, this.network.paused);
+    if (shown.projectiles.length || this.projectileView.followTarget) {
+      const end = from === to ? undefined : new Map(to.projectiles.map((pose) => [pose.id, pose]));
+      this.projectileView.render(shown.projectiles.map((pose) => {
+        const next = end?.get(pose.id);
+        if (!next || alpha === 1) return pose;
+        const difference = next.angle - pose.angle;
+        return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
+          angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha,
+          fuse: pose.fuse !== undefined && next.fuse !== undefined ? mix(pose.fuse, next.fuse, alpha) : pose.fuse };
+      }), this.network.paused ? 0 : delta);
     }
-
-    const text = this.network.terrainIndicator;
-    if (this.indicator.textContent !== text) this.indicator.textContent = text;
     if (latest.result && !this.resultAnnounced && 'winnerId' in latest.result) {
       this.resultAnnounced = true;
       this.emit({ type: latest.result.winnerId === this.network.info.players[this.network.info.slot].id ? 'victory' : 'defeat' });
@@ -256,7 +246,6 @@ export class RemoteBattle implements WeaponInputPort {
     this.unsubscribe?.();
     this.network.dispose(preserve);
     this.hud.dispose();
-    this.indicator.hidden = true;
     this.projectileView.dispose();
     this.weaponView.dispose();
     this.layer.destroy({ children: true });
