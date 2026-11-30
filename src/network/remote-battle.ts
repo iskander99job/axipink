@@ -78,7 +78,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
-      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender());
+      () => this.finished || this.network.paused, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
     this.indicator.hidden = false;
   }
@@ -197,10 +197,8 @@ export class RemoteBattle implements WeaponInputPort {
       this.lastHp[slot] = hp;
     });
     const playerId = this.network.info.players[state.activeSlot]?.id;
-    this.hud.render(now, shake, {
-      ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected,
-      transferMessage: this.network.transferMessage,
-    }, this.hpAt, this.viewAt);
+    this.hud.render(now, shake, { ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected },
+      this.hpAt, this.viewAt);
   }
 
   dispose(preserve = false) {

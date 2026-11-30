@@ -9,8 +9,6 @@ export const duelRoom = 'lan-duel';
 export const privateDuelRoom = 'lan-private-duel';
 export const inviteLifetimeMs = 10 * 60 * 1000;
 export const inviteExpiredCloseCode = 4100;
-export const guestAlreadyJoinedCode = 4101;
-export const guestIdPattern = /^[0-9a-f]{64}$/;
 export const inviteRoomIdPattern = /^invite-[0-9a-f]{32}$/;
 export const lanResumeKey = 'wormix.lan.reconnection';
 export const lanPort = 2567;
@@ -18,10 +16,6 @@ export const snapshotIntervalMs = 50;
 export const reconnectSeconds = 60;
 
 export class InviteError extends Error {}
-
-export class SessionTransferredError extends InviteError {
-  constructor() { super('Игра открыта в другой вкладке'); }
-}
 
 export type TerrainRevision = number;
 export type TerrainHash = string;
@@ -41,7 +35,6 @@ export interface TerrainUpdate {
 
 export interface MatchInfo {
   slot: number;
-  started: boolean;
   players: readonly Player[];
   fighters: readonly Fighter[];
   maxHp: number;
@@ -79,6 +72,6 @@ export interface BattleSnapshot {
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
   { type: 'aim' | 'release'; angle: number } |
-  { type: 'charge' | 'cancel' };
+  { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };

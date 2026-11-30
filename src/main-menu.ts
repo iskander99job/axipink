@@ -1,5 +1,4 @@
-import { InviteError, inviteLifetimeMs, inviteRoomIdPattern, SessionTransferredError } from './network/protocol';
-import { ownedLanToken, savedLanToken } from './network/lan-resume';
+import { InviteError, inviteLifetimeMs, lanResumeKey } from './network/protocol';
 import type { LanMatch } from './network/lan-client';
 import type { BotDifficulty } from './battle/bot-config';
 import { OrientationManager } from './platform/orientation-manager';
@@ -109,7 +108,6 @@ if (import.meta.env.DEV) {
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
   const duels = menu.querySelector<HTMLElement>('#menu-duels')!;
   let pending: AbortController | undefined;
-  let sessionTransferred = false;
   match.disabled = invite.disabled = false;
   menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
   menu.querySelector<HTMLElement>('#lan-invite-soon')!.hidden = true;
@@ -151,7 +149,6 @@ if (import.meta.env.DEV) {
       pending.abort();
       return;
     }
-    sessionTransferred = false;
     const attempt = pending = new AbortController();
     const { signal } = attempt;
     const creating = selection.type === 'create';
@@ -167,18 +164,14 @@ if (import.meta.env.DEV) {
     try {
       const { joinLan } = await import('./network/lan-client');
       network = await joinLan(signal, selection);
-      const hosting = !network.info.started && network.info.slot === 0 && inviteRoomIdPattern.test(network.roomId);
-      if (hosting) {
-        match.disabled = true;
-        invite.disabled = false;
-        inviteLabel.textContent = 'Отменить приглашение';
+      if (creating) {
         const url = new URL(location.href);
         url.searchParams.set('invite', network.roomId);
         link.value = url.href;
         share.hidden = false;
       }
-      matchStatus.textContent = network.info.started ? 'Восстановление боя…' :
-        hosting ? `Ожидание друга. Ссылка действует до ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
+      matchStatus.textContent = selection.type === 'resume' ? 'Восстановление боя…' :
+        creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
       const { startLanBattle } = await import('./main');
       await startLanBattle(orientation, network, signal, () => {
         shell.classList.add('menu-open');
@@ -190,7 +183,6 @@ if (import.meta.env.DEV) {
       menu.hidden = true;
       matchStatus.hidden = true;
     } catch (error) {
-      if (error instanceof SessionTransferredError) sessionTransferred = true;
       network?.dispose();
       matchStatus.hidden = signal.aborted;
       if (!signal.aborted) {
@@ -209,20 +201,25 @@ if (import.meta.env.DEV) {
     }
   }
 
-  match.addEventListener('click', () => void playLan({ type: savedLanToken() ? 'resume' : 'random' }));
+  function canResumeLan(roomId?: string) {
+    try {
+      const token = sessionStorage.getItem(lanResumeKey);
+      return !!token && (roomId === undefined || token.startsWith(`${roomId}:`));
+    } catch { return false; }
+  }
+
+  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
   invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
   const roomId = new URL(location.href).searchParams.get('invite');
-  if (roomId !== null || savedLanToken()) {
+  if (roomId !== null || canResumeLan()) {
     showScreen(duels);
-    void playLan(roomId !== null ? { type: 'invite', roomId } : { type: 'resume' });
+    void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
   }
   window.addEventListener('online', () => {
-    const inviteRoomId = new URL(location.href).searchParams.get('invite');
-    if (sessionTransferred || pending || menu.hidden || back.disabled) return;
-    const token = ownedLanToken(inviteRoomId ?? undefined);
-    if (!token) return;
-    showScreen(duels);
-    void playLan(inviteRoomId !== null ? { type: 'invite', roomId: inviteRoomId, token } : { type: 'resume', token });
+    if (!pending && !menu.hidden && !back.disabled && canResumeLan()) {
+      showScreen(duels);
+      void playLan({ type: 'resume' });
+    }
   });
 }
