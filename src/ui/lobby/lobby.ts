@@ -12,6 +12,15 @@ const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
 const menu = document.querySelector<HTMLElement>('#main-menu')!;
+const startup = document.querySelector<HTMLElement>('#startup')!;
+const startupDurationMs = 2_000;
+const lobbyReady = new Promise<void>((resolve) => {
+  window.setTimeout(() => {
+    startup.hidden = true;
+    menu.inert = false;
+    resolve();
+  }, startupDurationMs);
+});
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
 const play = home.querySelector<HTMLButtonElement>('.play')!;
 const modes = menu.querySelector<HTMLDialogElement>('#game-modes')!;
@@ -254,13 +263,15 @@ if (import.meta.env.DEV) {
   match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
   invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
-  const roomId = new URL(location.href).searchParams.get('invite');
-  if (roomId !== null || canResumeLan()) {
-    openModes();
-    void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
-  }
+  void lobbyReady.then(() => {
+    const roomId = new URL(location.href).searchParams.get('invite');
+    if (roomId !== null || canResumeLan()) {
+      openModes();
+      void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
+    }
+  });
   window.addEventListener('online', () => {
-    if (!pending && !dialogs.active && !menu.hidden && !close.disabled && canResumeLan()) {
+    if (!menu.inert && !pending && !dialogs.active && !menu.hidden && !close.disabled && canResumeLan()) {
       openModes();
       void playLan({ type: 'resume' });
     }

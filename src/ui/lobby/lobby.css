@@ -1,6 +1,6 @@
 
 .menu-open #viewport,
-.menu-open #ui-overlay > :not(#main-menu) { display: none; }
+.menu-open #ui-overlay > :not(#main-menu, #startup) { display: none; }
 
 #main-menu:not([hidden]) {
   --safe-width: calc(100cqw - var(--safe-left) - var(--safe-right));
@@ -311,3 +311,37 @@
 #menu-profile-initials { font-size: calc(54 * var(--unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
+
+#startup:not([hidden]) {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #eef0fa;
+  color: #45536b;
+  pointer-events: auto;
+  font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+}
+
+.startup-inner {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 5cqh, 24px);
+}
+
+.startup-inner h1 {
+  margin: 0;
+  font-size: clamp(32px, min(12cqh, 20cqw), 100px);
+  font-weight: 900;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+
+#startup .game-popup-spinner {
+  box-sizing: border-box;
+  width: 30px;
+  border-width: 5px;
+  border-color: #dce2f3;
+  border-top-color: #4e91eb;
+}

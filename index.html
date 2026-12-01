@@ -9,7 +9,13 @@
     <div id="game-shell" class="menu-open">
       <main id="viewport" aria-label="Игровая карта"></main>
       <div id="ui-overlay">
-        <section id="main-menu" aria-label="Игровое лобби">
+        <section id="startup" role="status" aria-label="Загрузка игры">
+          <div class="startup-inner">
+            <h1>Wormix</h1>
+            <span class="game-popup-spinner" aria-hidden="true"></span>
+          </div>
+        </section>
+        <section id="main-menu" aria-label="Игровое лобби" inert>
 
           <div id="lobby-home" class="lobby">
             <div class="skyline" aria-hidden="true"></div>
