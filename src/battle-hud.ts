@@ -38,7 +38,6 @@ export class BattleHud {
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
   private readonly windArrows = this.windIndicator.querySelectorAll('.wind-arrow');
   private lastWind?: number;
-  private lastTurnPlayerId?: string;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-open')!;
   private readonly inventoryOverlay = document.querySelector<HTMLElement>('#battle-inventory')!;
@@ -169,12 +168,10 @@ export class BattleHud {
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
-    const canOpenInventory = localId !== undefined && state.playerId === localId && !state.result && !state.disconnected;
+    const canOpenInventory = localId !== undefined && state.playerId === localId &&
+      state.phase === 'PLAYER_CONTROL' && !state.result && !state.disconnected;
     if (this.inventoryButton.disabled === canOpenInventory) this.inventoryButton.disabled = !canOpenInventory;
-    if (this.lastTurnPlayerId !== state.playerId) {
-      this.lastTurnPlayerId = state.playerId;
-      if (!this.inventoryOverlay.hidden) this.hideInventory(canOpenInventory);
-    }
+    if (!canOpenInventory && !this.inventoryOverlay.hidden) this.hideInventory();
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';
     const status = state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
     if (this.status.textContent !== status) this.status.textContent = status;
