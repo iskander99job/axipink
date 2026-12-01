@@ -38,6 +38,7 @@ export class BattleHud {
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
   private readonly windArrows = this.windIndicator.querySelectorAll('.wind-arrow');
   private lastWind?: number;
+  private lastTurnPlayerId?: string;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-open')!;
   private readonly inventoryOverlay = document.querySelector<HTMLElement>('#battle-inventory')!;
@@ -100,10 +101,7 @@ export class BattleHud {
     this.result.hidden = true;
     this.inventoryButton.hidden = false;
     this.hideInventory();
-    const closeInventory = () => {
-      this.hideInventory();
-      this.inventoryButton.focus({ preventScroll: true });
-    };
+    const closeInventory = () => this.hideInventory(true);
     this.inventoryButton.onclick = () => {
       if (!this.inventoryOverlay.hidden) {
         closeInventory();
@@ -169,6 +167,10 @@ export class BattleHud {
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
     const { players, fighters } = this;
+    if (this.lastTurnPlayerId !== state.playerId) {
+      this.lastTurnPlayerId = state.playerId;
+      if (!this.inventoryOverlay.hidden) this.hideInventory(true);
+    }
     const localId = this.localPlayerId ?? players[0]?.id;
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';
     const status = state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
@@ -250,9 +252,10 @@ export class BattleHud {
     }
   }
 
-  private hideInventory() {
+  private hideInventory(restoreFocus = false) {
     this.inventoryOverlay.hidden = true;
     this.inventoryButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) this.inventoryButton.focus({ preventScroll: true });
   }
 
   dispose() {

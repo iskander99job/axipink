@@ -342,8 +342,12 @@
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   --side-clearance: calc(max(10px, var(--safe-left), var(--safe-right)) + var(--control-size) + 6px);
-  --inventory-width-by-height: calc((100cqh - var(--inventory-top-space) - var(--inventory-bottom-space)) * 8 / 3);
-  width: min(clamp(512px, 42cqw, 576px), calc(100% - 2 * var(--side-clearance)), var(--inventory-width-by-height));
+  --inventory-gap: 2px;
+  --inventory-width-by-height: calc((100cqh - var(--inventory-top-space) - var(--inventory-bottom-space)
+    - 2 * var(--inventory-gap)) * 8 / 3 + 7 * var(--inventory-gap));
+  gap: var(--inventory-gap);
+  width: min(clamp(1038px, calc(84cqw + 14px), 1166px),
+    calc(100% - 2 * var(--side-clearance)), var(--inventory-width-by-height));
 }
 
 .battle-inventory-selection {
