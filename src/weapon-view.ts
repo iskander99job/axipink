@@ -11,12 +11,12 @@ interface WeaponActor {
   canAim: boolean;
 }
 
-const chargeLength = 42;
-const chargeRadius = 6;
+const chargeLength = 50.4;
+const chargeRadius = 7.2;
 const chargeGap = 2;
 const cursorDistance = chargeGap + chargeLength + 8;
 const chargeSteps = 30;
-const firstRadius = 3.3;
+const firstRadius = 3.96;
 const centerStep = (chargeLength - firstRadius - chargeRadius) / (chargeSteps - 1);
 const chargeColors = [[240, 56, 32], [255, 134, 44], [255, 201, 81]] as const;
 
