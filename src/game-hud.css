@@ -225,9 +225,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: clamp(2px, .7cqw, 8px);
-  width: min(100%, 164px);
+  gap: clamp(2.4px, .84cqw, 9.6px);
+  width: min(120%, 196.8px);
   color: #fff;
+  font-size: 120%;
 }
 
 .wind-arrows {
