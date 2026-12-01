@@ -76,6 +76,7 @@ export class LanClient {
   get roomId() { return this.room.roomId; }
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
+  get reconnecting() { return this.restoring; }
   get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
     if (this.closed || this.latest?.result || !this.paused) return;

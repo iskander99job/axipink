@@ -14,6 +14,7 @@ import { WeaponView } from '../weapon-view';
 import { weapons } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { neutralBody, weaponRay } from '../weapon-pose';
+import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { LanClient } from './lan-client';
 import { snapshotIntervalMs } from './protocol';
 import type { FighterPose } from './protocol';
@@ -59,6 +60,7 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly projectileView: ProjectileView;
   private readonly weaponView: WeaponView;
   private readonly hud: BattleHud;
+  private readonly notice = new OnlineNotice();
   private readonly indicator = document.querySelector<HTMLOutputElement>('#terrain-sync')!;
   private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.maxHp;
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
@@ -196,6 +198,9 @@ export class RemoteBattle implements WeaponInputPort {
       if (hp < this.lastHp[slot]) this.hud.damage(this.lastHp[slot] - hp, view.x, view.y);
       this.lastHp[slot] = hp;
     });
+    const pauseMessage = this.network.reconnecting ? 'Переподключение к бою…' :
+      this.network.paused ? 'Соперник отключился. Ожидание переподключения…' : undefined;
+    this.notice.update(pauseMessage, this.finished, now);
     const playerId = this.network.info.players[state.activeSlot]?.id;
     this.hud.render(now, shake, { ...state, playerId, pauseStatus: this.network.pauseStatus, disconnected: !state.result && this.network.disconnected },
       this.hpAt, this.viewAt);
@@ -206,6 +211,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.unsubscribe?.();
     this.network.dispose(preserve);
     this.hud.dispose();
+    this.notice.dispose();
     this.indicator.hidden = true;
     this.projectileView.dispose();
     this.weaponView.dispose();
