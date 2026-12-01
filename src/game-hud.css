@@ -200,7 +200,7 @@
   mask: var(--icon) center / contain no-repeat;
 }
 
-.jump-icon { --icon: url('./assets/hud/jump-forward.svg'); }
+.jump-icon { width: 82%; --icon: url('./assets/hud/jump-forward.svg'); }
 .target-icon { --icon: url('./assets/hud/target.png'); }
 .jump-icon-back { --icon: url('./assets/hud/backflip.svg'); }
 
