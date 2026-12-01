@@ -100,6 +100,7 @@ export class BattleHud {
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
     this.inventoryButton.hidden = false;
+    this.inventoryButton.disabled = true;
     this.hideInventory();
     const closeInventory = () => this.hideInventory(true);
     this.inventoryButton.onclick = () => {
@@ -107,7 +108,7 @@ export class BattleHud {
         closeInventory();
         return;
       }
-      if (!this.result.hidden || !this.surrenderDialog.hidden) return;
+      if (this.inventoryButton.disabled || !this.result.hidden || !this.surrenderDialog.hidden) return;
       this.inventoryOverlay.hidden = false;
       this.inventoryButton.setAttribute('aria-expanded', 'true');
       onOpen();
@@ -167,11 +168,13 @@ export class BattleHud {
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
     const { players, fighters } = this;
+    const localId = this.localPlayerId ?? players[0]?.id;
+    const canOpenInventory = localId !== undefined && state.playerId === localId && !state.result && !state.disconnected;
+    if (this.inventoryButton.disabled === canOpenInventory) this.inventoryButton.disabled = !canOpenInventory;
     if (this.lastTurnPlayerId !== state.playerId) {
       this.lastTurnPlayerId = state.playerId;
-      if (!this.inventoryOverlay.hidden) this.hideInventory(true);
+      if (!this.inventoryOverlay.hidden) this.hideInventory(canOpenInventory);
     }
-    const localId = this.localPlayerId ?? players[0]?.id;
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';
     const status = state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
     if (this.status.textContent !== status) this.status.textContent = status;
