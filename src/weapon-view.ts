@@ -11,9 +11,11 @@ interface WeaponActor {
   canAim: boolean;
 }
 
-const cursorDistance = 30;
-const chargeLength = 23;
+const chargeLength = 42;
+const chargeRadius = 6;
 const chargeGap = 2;
+const cursorDistance = chargeGap + chargeLength + 8;
+const minChargeThickness = 0.35;
 
 export class WeaponView {
   private readonly chargeGradient = new FillGradient({
@@ -27,7 +29,7 @@ export class WeaponView {
     ],
   });
   private readonly charge = new Graphics()
-    .roundRect(0, -2.6, chargeLength, 5.2, 2.6).fill(this.chargeGradient);
+    .roundRect(0, -chargeRadius, chargeLength, 2 * chargeRadius, chargeRadius).fill(this.chargeGradient);
   private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-6, 0).lineTo(-2, 0)
     .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
     .stroke({ color: 0xffedaa, width: 1 });
@@ -58,7 +60,8 @@ export class WeaponView {
     if (this.charge.visible) {
       this.charge.position.set(x + direction.x * chargeGap, y + direction.y * chargeGap);
       this.charge.rotation = Math.atan2(direction.y, direction.x);
-      this.charge.scale.x = Math.min(1, power);
+      const progress = Math.min(1, power);
+      this.charge.scale.set(progress, minChargeThickness + (1 - minChargeThickness) * progress);
     }
   }
 
