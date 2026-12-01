@@ -200,9 +200,9 @@
   mask: var(--icon) center / contain no-repeat;
 }
 
-.jump-icon { --icon: url('./assets/hud/jump.png'); }
+.jump-icon { --icon: url('./assets/hud/jump-forward.svg'); }
 .target-icon { --icon: url('./assets/hud/target.png'); }
-.jump-icon-back { transform: scaleX(-1); }
+.jump-icon-back { --icon: url('./assets/hud/backflip.svg'); }
 
 .hud-button:disabled { opacity: .48; }
 
