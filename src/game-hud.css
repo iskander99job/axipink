@@ -57,6 +57,10 @@
   background: #182f406b url('./assets/bear/bear.svg') center / 100% no-repeat;
 }
 
+.avatar-opponent {
+  background: #182f406b url('./assets/ui/Bear_Portrait.svg') center / 100% no-repeat;
+}
+
 .fighter-stats { flex: 1; min-width: 0; }
 
 .health {
@@ -218,18 +222,14 @@
 #turn-timer { font-size: clamp(15px, 2.4cqw, 25px); font-variant-numeric: tabular-nums; }
 #turn-wind { color: #d8efff; font-variant-numeric: tabular-nums; }
 #surrender-open {
-  min-height: 36px;
-  border: 1px solid #ecf8ff80;
-  border-radius: 6px;
-  background: #172c39;
-  color: #fff;
-  pointer-events: auto;
-}
-#surrender-open {
   position: absolute;
   right: max(10px, var(--safe-right));
   top: calc(max(10px, var(--safe-top)) + clamp(34px, 5.4cqw, 62px) + 6px);
-  width: 36px;
+}
+
+#surrender-open svg {
+  width: 42%;
+  height: auto;
 }
 
 @container (max-width: 420px) {

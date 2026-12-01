@@ -70,9 +70,8 @@ export class BattleHud {
       const score = document.createElement('div');
       score.className = this.scores.length === 0 ? 'fighter' : 'fighter fighter-right';
       const avatar = document.createElement('span');
-      avatar.className = this.scores.length === 0 ? 'avatar avatar-player' : 'avatar';
+      avatar.className = this.scores.length === 0 ? 'avatar avatar-player' : 'avatar avatar-opponent';
       avatar.setAttribute('aria-hidden', 'true');
-      if (this.scores.length !== 0) avatar.textContent = '🍇';
 
       const stats = document.createElement('div');
       stats.className = 'fighter-stats';
