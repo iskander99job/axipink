@@ -65,7 +65,7 @@ export class BattleSession extends DuelRules {
           physics.weapon.aim.setDegrees(degrees);
           return true;
         },
-        charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
+        charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character, false),
         fire: () => physics.weapon.release(),
         cancelCharge: () => physics.weapon.cancel(),
       });
