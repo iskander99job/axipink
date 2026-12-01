@@ -11,7 +11,7 @@ const defaultWeapon = 'bazooka';
 export class WeaponController {
   readonly aim = new AimController();
   private key = '';
-  private charging?: { shooter: CharacterController; fireAtFullCharge: boolean };
+  private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
   power = 0;
 
@@ -27,7 +27,7 @@ export class WeaponController {
   checkpointState(slotOf: (actor: CharacterController) => number) {
     return {
       available: [defaultWeapon], ammo: null, equipped: this.key, angle: this.aim.angle, power: this.power,
-      chargingSlot: this.charging ? slotOf(this.charging.shooter) : null,
+      chargingSlot: this.charging ? slotOf(this.charging) : null,
       pendingShot: this.pending ? { slot: slotOf(this.pending.shooter), power: this.pending.power } : null,
     };
   }
@@ -38,16 +38,16 @@ export class WeaponController {
     this.key = key;
   }
 
-  hold(shooter: CharacterController, fireAtFullCharge = true) {
+  hold(shooter: CharacterController) {
     if (!this.selected || !shooter.canAim || this.charging || this.pending) return false;
-    this.charging = { shooter, fireAtFullCharge };
+    this.charging = shooter;
     this.power = 0;
     return true;
   }
 
   release() {
     if (!this.charging || !this.selected) return;
-    this.pending = { shooter: this.charging.shooter, config: this.selected, power: this.power };
+    this.pending = { shooter: this.charging, config: this.selected, power: this.power };
     this.charging = undefined;
     this.power = 0;
   }
@@ -59,14 +59,7 @@ export class WeaponController {
   }
 
   beforeStep(dt: number, active: CharacterController, wind: number) {
-    if (this.charging && this.selected) {
-      this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
-      // Allow for rounding when the charge duration lands exactly on a simulation step.
-      if (this.charging.fireAtFullCharge && this.power >= 1 - 1e-12) {
-        this.power = 1;
-        this.release();
-      }
-    }
+    if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
     const shot = this.pending;
     if (!shot) return;
     this.pending = undefined;
