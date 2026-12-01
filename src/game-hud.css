@@ -241,19 +241,22 @@
 .wind-outline { stroke: #344b60; stroke-width: 3.2; }
 .wind-core { stroke: #fff; stroke-width: 2; }
 .wind-arrow:not(.active) { opacity: .25; }
-.wind-arrow.active > .wind-core { animation: wind-pulse 1.15s ease-in-out infinite both; }
-.wind-left .wind-arrow:nth-last-child(2) > .wind-core, .wind-right .wind-arrow:nth-of-type(2) > .wind-core { animation-delay: 150ms; }
-.wind-left .wind-arrow:nth-last-child(3) > .wind-core, .wind-right .wind-arrow:nth-of-type(3) > .wind-core { animation-delay: 300ms; }
-.wind-left .wind-arrow:nth-last-child(4) > .wind-core, .wind-right .wind-arrow:nth-of-type(4) > .wind-core { animation-delay: 450ms; }
-.wind-left .wind-arrow:nth-last-child(5) > .wind-core, .wind-right .wind-arrow:nth-of-type(5) > .wind-core { animation-delay: 600ms; }
+@property --wind-pulse-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+#turn-wind:has(.wind-arrow.active) { animation: wind-pulse 1.15s ease-in-out infinite; }
+.wind-arrow.active > .wind-core { opacity: var(--wind-pulse-opacity, 1); }
 
 @keyframes wind-pulse {
-  0%, 100% { opacity: .7; }
-  50% { opacity: 1; }
+  0%, 100% { --wind-pulse-opacity: .7; }
+  50% { --wind-pulse-opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wind-arrow.active > .wind-core { animation: none; }
+  #turn-wind:has(.wind-arrow.active) { animation: none; }
 }
 
 .turn-clock {
