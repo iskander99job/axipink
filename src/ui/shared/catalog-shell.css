@@ -82,11 +82,11 @@ button:focus-visible { outline: 3px solid #164679; outline-offset: 4px; }
   justify-content: flex-end;
   min-width: calc(300 * var(--unit));
   height: calc(82 * var(--unit));
-  padding: 0 calc(12 * var(--unit)) 0 calc(96 * var(--unit));
+  padding: 0 10px 0 calc(96 * var(--unit));
   border-radius: calc(30 * var(--unit));
   background: #fff;
   color: #f99845;
-  font-size: calc(35 * var(--unit));
+  font-size: calc(52.5 * var(--unit));
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-weight: 700;
   box-shadow: 0 calc(6 * var(--unit)) #4057790e;
