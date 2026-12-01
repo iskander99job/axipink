@@ -126,15 +126,43 @@
                 <button class="game-mode-start" type="button" data-difficulty="hard" aria-label="Играть: Сложно">Играть</button>
               </article>
             </section>
-            <p class="game-mode-status" id="mission-status" role="status" hidden></p>
-            <p class="game-mode-status" id="lan-status" role="status" hidden></p>
             <p class="game-mode-status" id="lan-soon">Сетевые дуэли доступны в локальном режиме разработки.</p>
-            <div class="menu-invite" id="lan-invite-share" hidden>
-              <input id="lan-invite-link" type="url" aria-label="Ссылка-приглашение" readonly>
-              <button id="lan-copy-invite" type="button">Скопировать ссылку</button>
-              <span id="lan-copy-status" role="status"></span>
-            </div>
           </dialog>
+          <div class="game-popup-layer" id="lobby-popup-layer" hidden>
+            <section class="game-popup" id="lobby-loading" role="dialog" aria-modal="true" aria-labelledby="loading-title" tabindex="-1" hidden>
+              <h2 id="loading-title">Загрузка</h2>
+              <div class="game-popup-body">
+                <span class="game-popup-spinner" aria-hidden="true"></span>
+                <p id="loading-status" role="status"></p>
+                <button type="button" class="popup-cancel" hidden>Отмена</button>
+              </div>
+            </section>
+            <section class="game-popup" id="lobby-search" role="dialog" aria-modal="true" aria-labelledby="search-title" hidden>
+              <h2 id="search-title">Поиск соперника</h2>
+              <div class="game-popup-body">
+                <div class="search-versus" aria-hidden="true">
+                  <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="58" cy="56" r="49" fill="#13d1e9" stroke="#e8f9ff" stroke-width="5"/><circle cx="58" cy="40" r="14" fill="white"/><path d="M30 84Q30 59 45 59H71Q86 59 86 84Q86 87 82 87H34Q30 87 30 84Z" fill="white"/></svg>
+                  <span>VS</span>
+                  <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="56" r="49" fill="#eeedf7"/><circle cx="60" cy="56" r="40" fill="none" stroke="#c1b8df" stroke-width="2.5" stroke-dasharray="5 6"/><text x="60" y="75" text-anchor="middle" font-size="57" font-weight="800" fill="#a291d0">?</text></svg>
+                </div>
+                <p id="lan-status" role="status"></p>
+                <div id="lan-invite-share" hidden>
+                  <input id="lan-invite-link" type="url" aria-label="Ссылка-приглашение" readonly>
+                  <button id="lan-copy-invite" type="button">Скопировать ссылку</button>
+                  <span id="lan-copy-status" role="status"></span>
+                </div>
+                <button class="popup-cancel" type="button">Отмена</button>
+              </div>
+            </section>
+            <section class="game-popup" id="lobby-error" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden>
+              <h2 id="error-title">Ошибка</h2>
+              <div class="game-popup-body">
+                <svg class="error-art" viewBox="0 0 120 105" aria-hidden="true"><circle cx="60" cy="52" r="48" fill="#ffe5e8"/><path d="M47 13Q60 5 73 13L103 43Q111 52 103 64L73 94Q60 102 47 94L17 64Q9 52 17 43Z" fill="#ec465a"/><path d="M47 9Q60 1 73 9L103 39Q111 48 103 60L73 90Q60 98 47 90L17 60Q9 48 17 39Z" fill="#ff6573"/><rect x="54" y="24" width="12" height="32" rx="6" fill="white"/><circle cx="60" cy="70" r="6.5" fill="white"/></svg>
+                <p id="error-message"></p>
+                <button type="button">Понятно</button>
+              </div>
+            </section>
+          </div>
         </section>
         <output id="terrain-sync" aria-label="Версия геометрии грунта" hidden></output>
         <output id="fps" hidden>FPS: 60</output>
@@ -151,21 +179,34 @@
             </svg>
           </button>
         </section>
-        <div id="surrender-dialog" role="dialog" aria-modal="true" aria-labelledby="surrender-question" hidden>
-          <div class="surrender-panel">
-            <p id="surrender-question">Вы действительно хотите сдаться?</p>
-            <div class="surrender-actions">
-              <button id="surrender-confirm" type="button">Сдаться</button>
-              <button id="surrender-cancel" type="button">Отмена</button>
+        <div id="surrender-dialog" class="game-popup-layer" hidden>
+          <section class="game-popup" role="dialog" aria-modal="true" aria-labelledby="surrender-title" aria-describedby="surrender-question">
+            <h2 id="surrender-title">Подтверждение</h2>
+            <div class="game-popup-body">
+              <svg class="confirm-art" viewBox="0 0 120 105" aria-hidden="true"><circle cx="60" cy="52" r="48" fill="#e8f1ff"/><path d="M47 13Q60 5 73 13L103 43Q111 52 103 64L73 94Q60 102 47 94L17 64Q9 52 17 43Z" fill="#36aef0"/><path d="M47 9Q60 1 73 9L103 39Q111 48 103 60L73 90Q60 98 47 90L17 60Q9 48 17 39Z" fill="#55c0fb"/><text x="60" y="63" text-anchor="middle" dominant-baseline="middle" font-family="Arial Rounded MT Bold, Nunito, Arial, sans-serif" font-size="54" font-weight="900" fill="white">?</text></svg>
+              <p id="surrender-question">Вы действительно хотите сдаться?</p>
+              <div class="game-popup-actions">
+                <button id="surrender-confirm" type="button">Сдаться</button>
+                <button id="surrender-cancel" class="popup-cancel" type="button">Отмена</button>
+              </div>
             </div>
-          </div>
+          </section>
         </div>
         <div id="battle-overhead" aria-hidden="true" hidden></div>
-        <section id="battle-result" aria-label="Результат боя" hidden>
-          <strong id="battle-result-text" role="status"></strong>
-          <button id="battle-restart" type="button">Новый бой</button>
-          <button id="battle-menu" type="button">В меню</button>
-        </section>
+        <div id="battle-result" class="game-popup-layer" hidden>
+          <section class="game-popup" role="dialog" aria-modal="true" aria-labelledby="battle-result-title" aria-describedby="battle-result-text">
+            <h2 id="battle-result-title">Результат боя</h2>
+            <div class="game-popup-body">
+              <div id="result-art-win" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#fff0cc"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#f5ad43" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#ffca60"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#ffb849"/><path d="M80 75 V91 M59 94 H101" stroke="#f0a638" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#ffe7a0"/></svg></div>
+              <div id="result-art-lose" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#ededf7"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#aeb7cf" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#b8c2d9"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#a4afcb"/><path d="M80 75 V91 M59 94 H101" stroke="#9eaac6" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#e1e5f0"/></svg></div>
+              <strong id="battle-result-text" role="status"></strong>
+              <div class="game-popup-actions">
+                <button id="battle-restart" type="button">Новый бой</button>
+                <button id="battle-menu" type="button">В меню</button>
+              </div>
+            </div>
+          </section>
+        </div>
         <details class="panel" id="debug-panel" hidden inert>
           <summary title="Диагностика" aria-label="Диагностика">Диагностика</summary>
           <label id="mode-control">Режим

@@ -6,6 +6,7 @@ import type { UserProfile } from '../../platform/user-profile';
 import '../../style.css';
 import './lobby.css';
 import './game-modes.css';
+import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -14,6 +15,7 @@ const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
 const play = home.querySelector<HTMLButtonElement>('.play')!;
 const modes = menu.querySelector<HTMLDialogElement>('#game-modes')!;
+const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
@@ -49,6 +51,7 @@ function showLobby(online = false) {
 }
 
 function hideLobby() {
+  dialogs.hide(false);
   closeModes(false);
   shell.classList.remove('menu-open');
   menu.hidden = true;
@@ -127,21 +130,18 @@ const orientation = new OrientationManager(
 orientation.bridge.ready();
 
 const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
-const status = document.querySelector<HTMLElement>('#mission-status')!;
 
 async function playMission(difficulty: BotDifficulty) {
   if (pending) return;
   close.disabled = true;
   for (const button of modes.querySelectorAll<HTMLButtonElement>('.game-mode-start')) button.disabled = true;
-  status.hidden = false;
-  status.textContent = 'Загрузка боя…';
+  dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
     await startMission(orientation, difficulty, () => showLobby());
     hideLobby();
-    status.hidden = true;
   } catch (error) {
-    status.textContent = 'Не удалось запустить бой. Попробуйте ещё раз.';
+    dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');
     console.error(error);
   } finally {
     close.disabled = false;
@@ -157,27 +157,15 @@ for (const button of missions) {
   const difficulty = button.dataset.difficulty as BotDifficulty;
   button.addEventListener('click', () => void playMission(difficulty));
 }
-modes.addEventListener('close', () => {
-  if (!modes.open) status.hidden = true;
-});
-
 if (import.meta.env.DEV) {
   const match = menu.querySelector<HTMLButtonElement>('#lan-match')!;
-  const matchLabel = menu.querySelector<HTMLElement>('#lan-match-label')!;
   const invite = menu.querySelector<HTMLButtonElement>('#lan-invite')!;
-  const inviteLabel = menu.querySelector<HTMLElement>('#lan-invite-label')!;
-  const matchStatus = menu.querySelector<HTMLElement>('#lan-status')!;
   const share = menu.querySelector<HTMLElement>('#lan-invite-share')!;
   const link = menu.querySelector<HTMLInputElement>('#lan-invite-link')!;
   const copy = menu.querySelector<HTMLButtonElement>('#lan-copy-invite')!;
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
   match.disabled = invite.disabled = false;
   menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
-  modes.addEventListener('close', () => {
-    if (modes.open) return;
-    matchStatus.hidden = true;
-  });
-
   function clearInviteUrl() {
     const url = new URL(location.href);
     if (!url.searchParams.has('invite')) return;
@@ -216,12 +204,9 @@ if (import.meta.env.DEV) {
     const joining = selection.type === 'invite';
     if (!joining) clearInviteUrl();
     for (const button of missions) button.disabled = true;
-    match.disabled = creating || joining;
-    invite.disabled = !creating;
-    if (creating) inviteLabel.textContent = 'Отменить приглашение';
-    else if (!joining) matchLabel.textContent = 'Отменить поиск';
-    matchStatus.hidden = false;
-    matchStatus.textContent = creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…';
+    match.disabled = invite.disabled = true;
+    const cancel = () => attempt.abort();
+    dialogs.loading(creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…', cancel);
     let network: Awaited<ReturnType<typeof import('../../network/lan-client')['joinLan']>> | undefined;
     try {
       const { joinLan } = await import('../../network/lan-client');
@@ -232,19 +217,20 @@ if (import.meta.env.DEV) {
         link.value = url.href;
         share.hidden = false;
       }
-      matchStatus.textContent = selection.type === 'resume' ? 'Восстановление боя…' :
-        creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.` : 'Ожидание второго игрока…';
+      if (selection.type === 'resume') dialogs.loading('Восстановление боя…', cancel);
+      else dialogs.search(creating ? `Ожидание друга. Ссылка действует ${inviteLifetimeMs / 60_000} минут.`
+        : 'Ожидание второго игрока…', cancel);
       const { startLanBattle } = await import('../../main');
       await startLanBattle(orientation, network, signal, () => showLobby(true));
       if (joining) clearInviteUrl();
       hideLobby();
-      matchStatus.hidden = true;
     } catch (error) {
       network?.dispose();
-      matchStatus.hidden = signal.aborted;
-      if (!signal.aborted) {
-        matchStatus.textContent = error instanceof InviteError ? error.message :
-          'Не удалось начать бой. Проверьте локальный сервер и попробуйте снова.';
+      if (signal.aborted) {
+        dialogs.hide();
+      } else {
+        dialogs.error(error instanceof InviteError ? error.message :
+          'Не удалось начать бой. Проверьте локальный сервер и попробуйте снова.');
         if (!(error instanceof InviteError)) console.error(error);
       }
     } finally {
@@ -252,8 +238,6 @@ if (import.meta.env.DEV) {
       pending = undefined;
       match.disabled = invite.disabled = false;
       for (const button of missions) button.disabled = false;
-      matchLabel.textContent = 'Играть';
-      inviteLabel.textContent = 'Играть';
       share.hidden = true;
       link.value = '';
       copyStatus.textContent = '';
@@ -276,7 +260,7 @@ if (import.meta.env.DEV) {
     void playLan(roomId !== null && !canResumeLan(roomId) ? { type: 'invite', roomId } : { type: 'resume' });
   }
   window.addEventListener('online', () => {
-    if (!pending && !menu.hidden && !close.disabled && canResumeLan()) {
+    if (!pending && !dialogs.active && !menu.hidden && !close.disabled && canResumeLan()) {
       openModes();
       void playLan({ type: 'resume' });
     }

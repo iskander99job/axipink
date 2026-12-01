@@ -1,3 +1,4 @@
+import { keepDialogFocus } from './ui/dialogs/focus';
 import type { Container } from 'pixi.js';
 import type { Player, Fighter } from './battle/player-manager';
 import type { BattleResult } from './battle/battle-manager';
@@ -41,6 +42,8 @@ export class BattleHud {
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
   private readonly surrenderCancel = document.querySelector<HTMLButtonElement>('#surrender-cancel')!;
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
+  private readonly winArt = document.querySelector<HTMLElement>('#result-art-win')!;
+  private readonly loseArt = document.querySelector<HTMLElement>('#result-art-lose')!;
   private readonly resultText = document.querySelector<HTMLElement>('#battle-result-text')!;
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
@@ -112,11 +115,11 @@ export class BattleHud {
       if (event.key === 'Escape') {
         event.preventDefault();
         cancel();
-      } else if (event.key === 'Tab') {
-        event.preventDefault();
-        (document.activeElement === this.surrenderCancel ? this.surrenderConfirm : this.surrenderCancel).focus();
+      } else {
+        keepDialogFocus(event, this.surrenderDialog);
       }
     };
+    this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
   get inputOpen() { return this.surrenderDialog.hidden; }
@@ -190,14 +193,16 @@ export class BattleHud {
         const loser = players.find(({ id }) => id !== result.winnerId)!;
         this.resultText.textContent = `Победа — ${winner.name}\nПоражение — ${loser.name}`;
       }
+      this.winArt.hidden = this.resultText.textContent !== 'Победа';
+      this.loseArt.hidden = this.resultText.textContent !== 'Поражение';
       this.result.hidden = false;
-      this.result.querySelector('button')?.focus();
+      this.result.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
     }
   }
 
   dispose() {
     this.surrenderButton.onclick = this.surrenderConfirm.onclick = this.surrenderCancel.onclick = null;
-    this.surrenderDialog.onkeydown = null;
+    this.surrenderDialog.onkeydown = this.result.onkeydown = null;
     this.surrenderDialog.hidden = true;
     this.hud.hidden = this.overhead.hidden = this.result.hidden = true;
     this.overhead.replaceChildren();

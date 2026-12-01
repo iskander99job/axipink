@@ -1,0 +1,87 @@
+.game-popup-layer:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  padding: max(8px, var(--safe-top)) max(8px, var(--safe-right))
+    max(8px, var(--safe-bottom)) max(8px, var(--safe-left));
+  background: #101523c9;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.game-popup {
+  align-self: safe center;
+  box-sizing: border-box;
+  width: min(100%, 380px);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  background: #fff;
+  color: #46516b;
+  color-scheme: light;
+  box-shadow: 0 6px 20px #0002;
+  text-align: center;
+  font: 700 16px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+}
+
+.game-popup h2 {
+  margin: 0;
+  padding: clamp(8px, 3cqh, 20px) 12px;
+  background: #f0eff8;
+  font-size: clamp(18px, 5cqh, 24px);
+}
+
+.game-popup-body {
+  display: grid;
+  justify-items: center;
+  gap: clamp(8px, 3cqh, 16px);
+  padding: clamp(10px, 3cqh, 22px);
+}
+
+.game-popup-body p { margin: 0; overflow-wrap: anywhere; }
+.game-popup-body svg { display: block; width: clamp(42px, 22cqh, 110px); height: auto; }
+.game-popup-actions, .search-versus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.search-versus svg { width: clamp(38px, 19cqh, 92px); }
+
+.game-popup button,
+#main-menu .game-popup button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #467aff;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-popup button:focus-visible { outline: 2px solid #164679; outline-offset: 2px; }
+.game-popup button.popup-cancel,
+#main-menu .game-popup button.popup-cancel { background: #e8ebf3; color: #46516b; }
+#main-menu #lan-invite-share:not([hidden]) { display: grid; width: 100%; gap: 6px; }
+#lan-invite-link { box-sizing: border-box; width: 100%; padding: 6px; font: inherit; }
+#battle-result-text { white-space: pre-line; }
+
+.game-popup-spinner {
+  width: 32px;
+  aspect-ratio: 1;
+  border: 4px solid #e6edff;
+  border-top-color: #467aff;
+  border-radius: 50%;
+  animation: game-popup-spin .8s linear infinite;
+}
+
+@keyframes game-popup-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .game-popup-spinner { animation: none; } }

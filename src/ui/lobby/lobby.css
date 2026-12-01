@@ -307,12 +307,7 @@
 }
 
 #main-menu .game-mode-status { margin: 8px 0 0; font-size: clamp(12px, 2cqw, 16px); }
-#main-menu .menu-invite:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-#mode-online[hidden] ~ :is(#lan-status, #lan-soon),
-#mode-missions[hidden] ~ #mission-status { display: none; }
-#main-menu #mode-online[hidden] ~ #lan-invite-share { display: none; }
-#main-menu .menu-invite input { flex: 1 1 160px; min-width: 0; font: inherit; }
-#main-menu .menu-invite button { padding: 4px 8px; background: #dce9ff; border-radius: 6px; }
+#mode-online[hidden] ~ #lan-soon { display: none; }
 #menu-profile-initials { font-size: calc(54 * var(--unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
