@@ -216,12 +216,51 @@
   display: grid;
   justify-items: center;
   gap: 3px;
+  font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-size: clamp(9px, 1.45cqw, 13px);
   text-align: center;
   text-shadow: 0 1px 2px #172c39;
 }
-#turn-timer { font-size: clamp(15px, 2.4cqw, 25px); font-variant-numeric: tabular-nums; }
-#turn-wind { color: #d8efff; font-variant-numeric: tabular-nums; }
+#turn-wind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 124px);
+  height: clamp(8px, 1.5cqw, 13px);
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid #fff;
+  border-radius: 3px;
+  background: #d7e9f570;
+}
+
+.wind-half {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.wind-right { border-left: 1px solid #fff; }
+.wind-half span { background: #54708b; }
+.wind-left .filled { background: #57d3ff; }
+.wind-right .filled { background: #ff7554; }
+
+.turn-clock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.turn-clock svg { width: clamp(16px, 3cqw, 26px); height: auto; }
+#turn-timer {
+  min-width: 2ch;
+  color: #fff;
+  font-size: clamp(16px, 3cqw, 27px);
+  font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#turn-timer.urgent { color: #ff5353; }
+
 #surrender-open {
   position: absolute;
   right: max(10px, var(--safe-right));

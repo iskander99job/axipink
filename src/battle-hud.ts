@@ -36,6 +36,8 @@ export class BattleHud {
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
+  private readonly windSegments = this.windIndicator.querySelectorAll('span');
+  private lastWind?: number;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
@@ -133,13 +135,29 @@ export class BattleHud {
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
     const { players, fighters } = this;
-    const active = players.find(({ id }) => id === state.playerId);
-    const status = state.pauseStatus ?? [active?.name, phaseLabels[state.phase]].filter(Boolean).join(' · ');
+    const localId = this.localPlayerId ?? players[0]?.id;
+    const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';
+    const status = state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
     if (this.status.textContent !== status) this.status.textContent = status;
-    const timer = `${Math.ceil(state.remaining - 1e-9)} с`;
-    if (this.timer.textContent !== timer) this.timer.textContent = timer;
-    const wind = state.wind === 0 ? 'Штиль' : `${state.wind < 0 ? '←' : '→'} ${Math.abs(state.wind)}`;
-    if (this.windIndicator.textContent !== wind) this.windIndicator.textContent = wind;
+
+    const seconds = Math.max(0, Math.ceil(state.remaining - 1e-9));
+    const timer = String(seconds);
+    if (this.timer.textContent !== timer) {
+      this.timer.textContent = timer;
+      this.timer.classList.toggle('urgent', seconds <= 5);
+    }
+
+    if (this.lastWind !== state.wind) {
+      this.lastWind = state.wind;
+      const middle = this.windSegments.length / 2;
+      for (const [index, segment] of this.windSegments.entries()) {
+        const level = index < middle ? index - middle : index - middle + 1;
+        const filled = level < 0 ? state.wind <= level : state.wind >= level;
+        segment.classList.toggle('filled', filled);
+      }
+      this.windIndicator.setAttribute('aria-label', state.wind === 0 ? 'Ветер: штиль' :
+        `Ветер ${state.wind < 0 ? 'влево' : 'вправо'}, ${Math.abs(state.wind)} из ${middle}`);
+    }
 
     this.world.updateLocalTransform();
     fighters.forEach((fighter, slot) => {
