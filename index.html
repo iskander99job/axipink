@@ -176,12 +176,21 @@
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
             <div id="turn-wind" role="img" aria-label="Ветер: штиль">
-              <div class="wind-half wind-left" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span>
-              </div>
-              <div class="wind-half wind-right" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span>
-              </div>
+              <svg class="wind-arrows wind-left" viewBox="0 0 56 12" aria-hidden="true">
+                <path d="M6 2l-4 4 4 4"/>
+                <path d="M18 2l-4 4 4 4"/>
+                <path d="M30 2l-4 4 4 4"/>
+                <path d="M42 2l-4 4 4 4"/>
+                <path d="M54 2l-4 4 4 4"/>
+              </svg>
+              <span>Ветер</span>
+              <svg class="wind-arrows wind-right" viewBox="0 0 56 12" aria-hidden="true">
+                <path d="M2 2l4 4-4 4"/>
+                <path d="M14 2l4 4-4 4"/>
+                <path d="M26 2l4 4-4 4"/>
+                <path d="M38 2l4 4-4 4"/>
+                <path d="M50 2l4 4-4 4"/>
+              </svg>
             </div>
             <div class="turn-clock" role="timer" aria-label="Осталось времени">
               <svg viewBox="0 0 32 32" aria-hidden="true">

@@ -36,7 +36,7 @@ export class BattleHud {
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
-  private readonly windSegments = this.windIndicator.querySelectorAll('span');
+  private readonly windArrows = this.windIndicator.querySelectorAll('path');
   private lastWind?: number;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
@@ -149,14 +149,14 @@ export class BattleHud {
 
     if (this.lastWind !== state.wind) {
       this.lastWind = state.wind;
-      const middle = this.windSegments.length / 2;
-      for (const [index, segment] of this.windSegments.entries()) {
+      const middle = this.windArrows.length / 2;
+      for (const [index, arrow] of this.windArrows.entries()) {
         const level = index < middle ? index - middle : index - middle + 1;
-        const filled = level < 0 ? state.wind <= level : state.wind >= level;
-        segment.classList.toggle('filled', filled);
+        const active = level < 0 ? state.wind <= level : state.wind >= level;
+        arrow.classList.toggle('active', active);
       }
       this.windIndicator.setAttribute('aria-label', state.wind === 0 ? 'Ветер: штиль' :
-        `Ветер ${state.wind < 0 ? 'влево' : 'вправо'}, ${Math.abs(state.wind)} из ${middle}`);
+        `Ветер ${state.wind < 0 ? 'влево' : 'вправо'}`);
     }
 
     this.world.updateLocalTransform();

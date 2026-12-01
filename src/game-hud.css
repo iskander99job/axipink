@@ -223,26 +223,38 @@
 }
 #turn-wind {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, 124px);
-  height: clamp(8px, 1.5cqw, 13px);
-  overflow: hidden;
-  box-sizing: border-box;
-  border: 1px solid #fff;
-  border-radius: 3px;
-  background: #d7e9f570;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2px, .7cqw, 8px);
+  width: min(100%, 164px);
+  color: #fff;
 }
 
-.wind-half {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 1px;
+.wind-arrows {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.wind-right { border-left: 1px solid #fff; }
-.wind-half span { background: #54708b; }
-.wind-left .filled { background: #57d3ff; }
-.wind-right .filled { background: #ff7554; }
+.wind-arrows path { opacity: .25; }
+.wind-arrows path.active { animation: wind-pulse 1.15s ease-in-out infinite both; }
+.wind-left path:nth-last-child(2).active, .wind-right path:nth-child(2).active { animation-delay: 150ms; }
+.wind-left path:nth-last-child(3).active, .wind-right path:nth-child(3).active { animation-delay: 300ms; }
+.wind-left path:nth-last-child(4).active, .wind-right path:nth-child(4).active { animation-delay: 450ms; }
+.wind-left path:nth-last-child(5).active, .wind-right path:nth-child(5).active { animation-delay: 600ms; }
+
+@keyframes wind-pulse {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wind-arrows path.active { animation: none; opacity: 1; }
+}
 
 .turn-clock {
   display: flex;
