@@ -306,18 +306,6 @@
   content: '';
 }
 
-#main-menu .game-modes {
-  position: absolute;
-  z-index: 2;
-  inset: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2)
-    auto auto calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
-  transform: translate(-50%, -50%);
-  margin: 0;
-  max-height: var(--safe-height);
-  overflow: auto;
-  border: 0;
-  text-align: center;
-}
 #main-menu .game-mode-status { margin: 8px 0 0; font-size: clamp(12px, 2cqw, 16px); }
 #main-menu .menu-invite:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #mode-online[hidden] ~ :is(#lan-status, #lan-soon),
