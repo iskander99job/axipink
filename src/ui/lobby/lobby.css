@@ -29,7 +29,7 @@
   font: inherit;
 }
 #main-menu button:active { filter: brightness(.9); }
-#main-menu button:focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
+#main-menu :is(button, a):focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
 #main-menu button:disabled { cursor: default; opacity: .65; }
 .lobby {
   -webkit-user-select: none;

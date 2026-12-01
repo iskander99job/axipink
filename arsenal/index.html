@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dbe4f7">
+  <title>Арсенал</title>
+  <script type="module" src="/src/ui/arsenal/arsenal.ts"></script>
+</head>
+<body>
+  <main class="lobby players" aria-labelledby="players-title">
+    <div class="skyline" aria-hidden="true"></div>
+    <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
+
+    <header class="players-header">
+      <a class="players-back" draggable="false" href="../" aria-label="Вернуться в лобби">
+        <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+      </a>
+      <h1 id="players-title">Арсенал</h1>
+    </header>
+
+    <div class="coin-balance" aria-label="Баланс монет">
+      <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты">
+      <output id="coin-balance">1 000</output>
+    </div>
+
+    <section class="roster" aria-label="Список оружия" tabindex="0">
+      <div id="character-cards" class="character-grid"></div>
+    </section>
+
+    <section class="player-details" aria-label="Выбранное оружие">
+      <h2 class="player-name" id="character-name">Базука</h2>
+      <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
+      <img draggable="false" class="bear weapon-preview" id="weapon-preview" src="/src/assets/ui/Arsenal_Bazooka.svg" alt="">
+      <button class="character-arrow previous" type="button" aria-label="Предыдущее оружие">
+        <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+      </button>
+      <button class="character-arrow next" type="button" aria-label="Следующее оружие">
+        <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+      </button>
+    </section>
+
+    <aside class="character-panels" aria-label="Описание и характеристики оружия">
+      <section class="character-info">
+        <h2>Описание</h2>
+        <p id="character-info"></p>
+      </section>
+      <section class="character-stats">
+        <h2>Характеристики</h2>
+        <dl>
+          <div class="stat attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt="">Максимальный урон</dt><dd id="weapon-damage"></dd></div>
+          <div class="stat speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt="">Максимальная скорость</dt><dd id="weapon-speed"></dd></div>
+          <div class="stat critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt="">Радиус разрушения</dt><dd id="weapon-radius"></dd></div>
+        </dl>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>
