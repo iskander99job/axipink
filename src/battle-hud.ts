@@ -153,11 +153,10 @@ export class BattleHud {
       if (score.number.textContent !== scoreText) score.number.textContent = scoreText;
       score.root.classList.toggle('active', isActive);
       const actor = viewAt(slot);
-      const hidden = !actor?.visible || hp <= 0;
+      const hidden = isActive || !actor?.visible || hp <= 0;
       if (elements.root.hidden !== hidden) elements.root.hidden = hidden;
-      if (!actor?.visible || hp <= 0) return;
+      if (hidden || !actor) return;
       if (elements.number.textContent !== String(hp)) elements.number.textContent = String(hp);
-      elements.root.classList.toggle('active', isActive);
       const anchor = this.world.localTransform.apply(actor.position);
       const transform = `translate(${anchor.x + shake.x}px, ${anchor.y + shake.y - 17 * this.world.scale.y - 8}px) translate(-50%, -100%)`;
       if (elements.transform !== transform) {

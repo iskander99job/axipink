@@ -44,6 +44,7 @@ export class WeaponView {
 
   constructor(layer: Container, private readonly art: WeaponArt) {
     this.charge.visible = this.cursor.visible = false;
+    this.cursor.scale.set(1.2);
     layer.addChild(this.charge, this.cursor);
   }
 
