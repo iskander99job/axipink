@@ -1,4 +1,4 @@
-import { FillGradient, Graphics } from 'pixi.js';
+import { Graphics } from 'pixi.js';
 import type { Container } from 'pixi.js';
 import type { CharacterRenderer } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
@@ -15,21 +15,28 @@ const chargeLength = 42;
 const chargeRadius = 6;
 const chargeGap = 2;
 const cursorDistance = chargeGap + chargeLength + 8;
-const minChargeThickness = 0.35;
+const chargeSteps = 30;
+const firstRadius = 3.3;
+const centerStep = (chargeLength - firstRadius - chargeRadius) / (chargeSteps - 1);
+const chargeColors = [[240, 56, 32], [255, 134, 44], [255, 201, 81]] as const;
+
+const chargeCircles = Array.from({ length: chargeSteps }, (_, index) => {
+  const progress = index / (chargeSteps - 1);
+  const orangeAt = 0.6;
+  const from = progress < orangeAt ? 0 : 1;
+  const blend = from === 0 ? progress / orangeAt : (progress - orangeAt) / (1 - orangeAt);
+  const color = chargeColors[from].reduce((rgb, channel, component) =>
+    (rgb << 8) | Math.round(channel + (chargeColors[from + 1][component] - channel) * blend), 0);
+  return {
+    x: firstRadius + index * centerStep,
+    radius: firstRadius + (chargeRadius - firstRadius) * progress,
+    color,
+  };
+});
 
 export class WeaponView {
-  private readonly chargeGradient = new FillGradient({
-    textureSpace: 'local',
-    start: { x: 0, y: 0 },
-    end: { x: 1, y: 0 },
-    colorStops: [
-      { offset: 0, color: 0xf04a27 },
-      { offset: 0.6, color: 0xff862c },
-      { offset: 1, color: 0xffc951 },
-    ],
-  });
-  private readonly charge = new Graphics()
-    .roundRect(0, -chargeRadius, chargeLength, 2 * chargeRadius, chargeRadius).fill(this.chargeGradient);
+  private readonly charge = new Graphics();
+  private visibleCircles = 0;
   private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-6, 0).lineTo(-2, 0)
     .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
     .stroke({ color: 0xffedaa, width: 1 });
@@ -51,7 +58,7 @@ export class WeaponView {
     const active = this.heldBy;
     const visible = !!config && !!active?.canAim && active.view.visible;
     this.cursor.visible = visible;
-    this.charge.visible = visible && power > 0;
+    this.setChargeSteps(visible ? Math.floor(Math.min(1, Math.max(0, power)) * chargeSteps) : 0);
     if (!active || !config || !visible) return;
     const { muzzle, direction } = active.renderer.weaponRay(config.held, angle, active.facing);
     const x = active.view.x + muzzle.x;
@@ -60,20 +67,32 @@ export class WeaponView {
     if (this.charge.visible) {
       this.charge.position.set(x + direction.x * chargeGap, y + direction.y * chargeGap);
       this.charge.rotation = Math.atan2(direction.y, direction.x);
-      const progress = Math.min(1, power);
-      this.charge.scale.set(progress, minChargeThickness + (1 - minChargeThickness) * progress);
     }
+  }
+
+  private setChargeSteps(steps: number) {
+    if (steps === this.visibleCircles) return;
+    if (steps < this.visibleCircles) {
+      this.charge.clear();
+      this.visibleCircles = 0;
+    }
+    for (let index = this.visibleCircles; index < steps; index++) {
+      const { x, radius, color } = chargeCircles[index];
+      this.charge.circle(x, 0, radius).fill(color);
+    }
+    this.visibleCircles = steps;
+    this.charge.visible = steps > 0;
   }
 
   detach() {
     this.heldBy?.renderer.setWeapon();
     this.heldBy = undefined;
-    this.charge.visible = this.cursor.visible = false;
+    this.setChargeSteps(0);
+    this.cursor.visible = false;
   }
 
   dispose() {
     this.charge.destroy();
-    this.chargeGradient.destroy();
     this.cursor.destroy();
   }
 }
