@@ -237,11 +237,14 @@
             </div>
             <div id="battle-status" role="status"></div>
           </div>
-          <button class="hud-button" id="surrender-open" type="button" aria-label="Сдаться">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-          </button>
+          <div class="hud-side-actions" role="group" aria-label="Действия в бою">
+            <button class="hud-button" id="surrender-open" type="button" aria-label="Сдаться">
+              <img src="/src/assets/hud/surrender.png" alt="" draggable="false">
+            </button>
+            <button class="hud-button" id="inventory-open" type="button" aria-label="Инвентарь" disabled>
+              <img src="/src/assets/hud/inventory.png" alt="" draggable="false">
+            </button>
+          </div>
         </section>
         <aside id="online-notice" aria-label="Уведомление о соединении" hidden>
           <span class="online-notice-icon" aria-hidden="true">
