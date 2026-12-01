@@ -245,6 +245,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   mode.disabled = !!remote;
   restartBattle.hidden = !!remote;
 
+  const weaponControls = document.querySelector<HTMLElement>('#weapon-controls')!;
   const fps = document.querySelector<HTMLOutputElement>('#fps')!;
   let fpsStart: number | undefined;
   let fpsFrames = 0;
@@ -281,6 +282,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const target = remote
       ? remote.renderScene(now, Math.min(delta, 0.1))
       : battle?.retreating ? actor : physics?.followTarget ?? actor;
+    const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
+    weaponControls.classList.toggle('facing-left', facing === -1);
     if (target?.visible && follow.checked) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;
@@ -348,6 +351,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     orientation.bridge.setBattleActive(false);
     presentationInput.abort();
     fps.hidden = true;
+    weaponControls.classList.remove('facing-left');
     effects.dispose();
     audio.dispose();
     terrain?.dispose();

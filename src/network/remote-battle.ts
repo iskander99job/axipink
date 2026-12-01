@@ -95,6 +95,7 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   get finished() { return this.network.disconnected || !!this.network.latest?.result; }
+  get localFacing() { return this.fighters[this.network.info.slot].facing; }
   get retreating() { return this.network.latest?.phase === 'RETREAT'; }
   private get localTurn() { return this.network.latest?.activeSlot === this.network.info.slot; }
   get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }

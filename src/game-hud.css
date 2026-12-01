@@ -203,6 +203,7 @@
 .jump-icon { width: 82%; --icon: url('./assets/hud/jump-forward.svg'); }
 .target-icon { --icon: url('./assets/hud/target.png'); }
 .jump-icon-back { --icon: url('./assets/hud/backflip.svg'); }
+#weapon-controls.facing-left .jump-icon { transform: scaleX(-1); }
 
 .hud-button:disabled { opacity: .48; }
 
