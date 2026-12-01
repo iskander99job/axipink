@@ -86,7 +86,7 @@ button:focus-visible { outline: 3px solid #164679; outline-offset: 4px; }
   border-radius: calc(30 * var(--unit));
   background: #fff;
   color: #f99845;
-  font-size: calc(52.5 * var(--unit));
+  font-size: calc(42 * var(--unit));
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-weight: 700;
   box-shadow: 0 calc(6 * var(--unit)) #4057790e;
