@@ -313,3 +313,63 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+.hud-side-actions .hud-button[hidden] { display: none; }
+
+#inventory-dialog:not([hidden]) { background: #10152366; }
+
+.battle-inventory {
+  box-sizing: border-box;
+  width: min(100%, 360px);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(10px, 3cqh, 20px);
+  border: 1px solid #a6c4df80;
+  border-radius: 16px;
+  background: #172f43f5;
+  color: #fff;
+  font: 700 14px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+}
+
+.battle-inventory-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.battle-inventory-header h2 { margin: 0; font-size: clamp(16px, 3cqw, 22px); }
+
+#inventory-close {
+  width: 36px;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: #47647d;
+  color: #fff;
+  font: 700 24px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.battle-inventory-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.battle-inventory-slot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #7ccaff;
+  border-radius: 9px;
+  background: #28547b;
+}
+
+.battle-inventory-slot img { width: 52px; height: 42px; object-fit: contain; }
+.battle-inventory-ammo { position: absolute; top: 3px; right: 6px; }

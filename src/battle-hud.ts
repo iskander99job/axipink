@@ -39,6 +39,9 @@ export class BattleHud {
   private readonly windArrows = this.windIndicator.querySelectorAll('.wind-arrow');
   private lastWind?: number;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
+  private readonly inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-open')!;
+  private readonly inventoryDialog = document.querySelector<HTMLElement>('#inventory-dialog')!;
+  private readonly inventoryClose = document.querySelector<HTMLButtonElement>('#inventory-close')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
@@ -95,10 +98,34 @@ export class BattleHud {
     }
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
+    this.inventoryButton.hidden = this.inventoryButton.disabled = false;
+    this.inventoryDialog.hidden = true;
+    const closeInventory = () => {
+      this.inventoryDialog.hidden = true;
+      this.inventoryButton.focus({ preventScroll: true });
+    };
+    this.inventoryButton.onclick = () => {
+      if (!this.result.hidden || !this.surrenderDialog.hidden) return;
+      this.inventoryDialog.hidden = false;
+      onOpen();
+      this.inventoryClose.focus({ preventScroll: true });
+    };
+    this.inventoryClose.onclick = closeInventory;
+    this.inventoryDialog.onclick = (event) => {
+      if (event.target === this.inventoryDialog) closeInventory();
+    };
+    this.inventoryDialog.onkeydown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeInventory();
+      } else {
+        keepDialogFocus(event, this.inventoryDialog);
+      }
+    };
     this.surrenderButton.hidden = false;
     this.surrenderDialog.hidden = true;
     this.surrenderButton.onclick = () => {
-      if (locked()) return;
+      if (locked() || !this.inventoryDialog.hidden) return;
       this.surrenderDialog.hidden = false;
       onOpen();
       this.surrenderCancel.focus();
@@ -122,7 +149,7 @@ export class BattleHud {
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
-  get inputOpen() { return this.surrenderDialog.hidden; }
+  get inputOpen() { return this.surrenderDialog.hidden && this.inventoryDialog.hidden; }
 
   damage(damage: number, x: number, y: number) {
     const element = document.createElement('div');
@@ -196,6 +223,7 @@ export class BattleHud {
     const result = state.result;
     if ((result || state.disconnected) && this.result.hidden) {
       this.surrenderButton.hidden = this.surrenderDialog.hidden = true;
+      this.inventoryButton.hidden = this.inventoryDialog.hidden = true;
       if (state.disconnected) {
         this.resultText.textContent = 'Соединение прервано';
       } else if (!result || 'draw' in result) {
@@ -215,6 +243,9 @@ export class BattleHud {
   }
 
   dispose() {
+    this.inventoryButton.onclick = this.inventoryClose.onclick = this.inventoryDialog.onclick = null;
+    this.inventoryDialog.onkeydown = null;
+    this.inventoryDialog.hidden = true;
     this.surrenderButton.onclick = this.surrenderConfirm.onclick = this.surrenderCancel.onclick = null;
     this.surrenderDialog.onkeydown = this.result.onkeydown = null;
     this.surrenderDialog.hidden = true;

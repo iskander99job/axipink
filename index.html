@@ -241,7 +241,7 @@
             <button class="hud-button" id="surrender-open" type="button" aria-label="Сдаться">
               <img src="/src/assets/hud/surrender.png" alt="" draggable="false">
             </button>
-            <button class="hud-button" id="inventory-open" type="button" aria-label="Инвентарь" disabled>
+            <button class="hud-button" id="inventory-open" type="button" aria-label="Инвентарь" aria-haspopup="dialog" aria-controls="inventory-dialog">
               <img src="/src/assets/hud/inventory.png" alt="" draggable="false">
             </button>
           </div>
@@ -261,6 +261,21 @@
             </svg>
           </button>
         </aside>
+        <div id="inventory-dialog" class="game-popup-layer" hidden>
+          <section class="battle-inventory" role="dialog" aria-modal="true" aria-labelledby="inventory-title">
+            <header class="battle-inventory-header">
+              <h2 id="inventory-title">Инвентарь</h2>
+              <button id="inventory-close" type="button" aria-label="Закрыть инвентарь">×</button>
+            </header>
+            <ul class="battle-inventory-items">
+              <li class="battle-inventory-slot">
+                <img src="/src/assets/ui/Arsenal_Bazooka.svg" alt="" draggable="false">
+                <span>Базука</span>
+                <span class="battle-inventory-ammo" aria-label="Боезапас без ограничений">∞</span>
+              </li>
+            </ul>
+          </section>
+        </div>
         <div id="surrender-dialog" class="game-popup-layer" hidden>
           <section class="game-popup" role="dialog" aria-modal="true" aria-labelledby="surrender-title" aria-describedby="surrender-question">
             <h2 id="surrender-title">Подтверждение</h2>
