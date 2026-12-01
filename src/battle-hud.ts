@@ -47,7 +47,7 @@ export class BattleHud {
   private readonly resultText = document.querySelector<HTMLElement>('#battle-result-text')!;
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
-  private readonly labels: FighterLabel[] = [];
+  private readonly labels: Omit<FighterLabel, 'hp'>[] = [];
   private readonly scores: FighterLabel[] = [];
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
@@ -63,13 +63,10 @@ export class BattleHud {
       tag.className = 'fighter-label';
       const label = document.createElement('div');
       label.textContent = player.name;
-      const hp = document.createElement('progress');
-      hp.max = this.maxHp;
-      hp.setAttribute('aria-label', `Здоровье: ${player.name}`);
       const number = document.createElement('span');
-      tag.append(label, hp, number);
+      tag.append(label, number);
       this.overhead.append(tag);
-      this.labels.push({ root: tag, hp, number });
+      this.labels.push({ root: tag, number });
       const score = document.createElement('div');
       score.className = this.scores.length === 0 ? 'fighter' : 'fighter fighter-right';
       const avatar = document.createElement('span');
@@ -81,7 +78,9 @@ export class BattleHud {
       stats.className = 'fighter-stats';
       const health = document.createElement('div');
       health.className = 'health';
-      const bar = hp.cloneNode() as HTMLProgressElement;
+      const bar = document.createElement('progress');
+      bar.max = this.maxHp;
+      bar.setAttribute('aria-label', `Здоровье: ${player.name}`);
       const value = document.createElement('span');
       value.setAttribute('aria-hidden', 'true');
       health.append(bar, value);
@@ -157,7 +156,6 @@ export class BattleHud {
       const hidden = !actor?.visible || hp <= 0;
       if (elements.root.hidden !== hidden) elements.root.hidden = hidden;
       if (!actor?.visible || hp <= 0) return;
-      if (elements.hp.value !== hp) elements.hp.value = hp;
       if (elements.number.textContent !== String(hp)) elements.number.textContent = String(hp);
       elements.root.classList.toggle('active', isActive);
       const anchor = this.world.localTransform.apply(actor.position);

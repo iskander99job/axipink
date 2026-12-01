@@ -85,10 +85,8 @@ body[data-mode="battle"] .sandbox-only { display: none; }
   white-space: nowrap;
   text-shadow: 0 1px 3px #000, 0 0 4px #000;
 }
-.fighter-label { text-align: center; }
+.fighter-label { font-size: 15.6px; text-align: center; }
 .fighter-label.active { color: #ffdf8a; }
-.fighter-label.active div::before { content: "▼ "; }
-.fighter-label progress { width: 35px; height: 7px; margin-right: 5px; accent-color: #6af6af; }
 .battle-damage { color: #ffc081; }
 #sound-volume { width: min(85px, calc(var(--game-width) * 0.19)); vertical-align: middle; }
 
