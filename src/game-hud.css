@@ -215,7 +215,6 @@
   transform: translateX(-50%);
   display: grid;
   justify-items: center;
-  gap: 3px;
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-size: clamp(9px, 1.45cqw, 13px);
   text-align: center;
@@ -235,33 +234,36 @@
   display: block;
   width: 100%;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.wind-arrows path { opacity: .25; }
-.wind-arrows path.active { animation: wind-pulse 1.15s ease-in-out infinite both; }
-.wind-left path:nth-last-child(2).active, .wind-right path:nth-child(2).active { animation-delay: 150ms; }
-.wind-left path:nth-last-child(3).active, .wind-right path:nth-child(3).active { animation-delay: 300ms; }
-.wind-left path:nth-last-child(4).active, .wind-right path:nth-child(4).active { animation-delay: 450ms; }
-.wind-left path:nth-last-child(5).active, .wind-right path:nth-child(5).active { animation-delay: 600ms; }
+.wind-outline { stroke: #344b60; stroke-width: 3.2; }
+.wind-core { stroke: #fff; stroke-width: 2; }
+.wind-arrow:not(.active) { opacity: .25; }
+.wind-arrow.active > .wind-core { animation: wind-pulse 1.15s ease-in-out infinite both; }
+.wind-left .wind-arrow:nth-last-child(2) > .wind-core, .wind-right .wind-arrow:nth-of-type(2) > .wind-core { animation-delay: 150ms; }
+.wind-left .wind-arrow:nth-last-child(3) > .wind-core, .wind-right .wind-arrow:nth-of-type(3) > .wind-core { animation-delay: 300ms; }
+.wind-left .wind-arrow:nth-last-child(4) > .wind-core, .wind-right .wind-arrow:nth-of-type(4) > .wind-core { animation-delay: 450ms; }
+.wind-left .wind-arrow:nth-last-child(5) > .wind-core, .wind-right .wind-arrow:nth-of-type(5) > .wind-core { animation-delay: 600ms; }
 
 @keyframes wind-pulse {
-  0%, 100% { opacity: .45; }
+  0%, 100% { opacity: .7; }
   50% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wind-arrows path.active { animation: none; opacity: 1; }
+  .wind-arrow.active > .wind-core { animation: none; }
 }
 
 .turn-clock {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-top: 10px;
 }
+
+.turn-controls > #battle-status { margin-top: 8px; }
 
 .turn-clock svg { width: clamp(16px, 3cqw, 26px); height: auto; }
 #turn-timer {

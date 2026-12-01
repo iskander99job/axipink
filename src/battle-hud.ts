@@ -36,7 +36,7 @@ export class BattleHud {
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
-  private readonly windArrows = this.windIndicator.querySelectorAll('path');
+  private readonly windArrows = this.windIndicator.querySelectorAll('.wind-arrow');
   private lastWind?: number;
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
