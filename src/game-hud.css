@@ -346,8 +346,9 @@
   --inventory-width-by-height: calc((100cqh - var(--inventory-top-space) - var(--inventory-bottom-space)
     - 2 * var(--inventory-gap)) * 8 / 3 + 7 * var(--inventory-gap));
   gap: var(--inventory-gap);
-  width: min(clamp(1038px, calc(84cqw + 14px), 1166px),
+  --inventory-width: min(clamp(1038px, calc(84cqw + 14px), 1166px),
     calc(100% - 2 * var(--side-clearance)), var(--inventory-width-by-height));
+  width: calc((var(--inventory-width) - 7 * var(--inventory-gap)) * .8 + 7 * var(--inventory-gap));
 }
 
 .battle-inventory-selection {
