@@ -225,7 +225,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     local.weapon.aim.setDegrees(12);
     weaponInput.enable({
       get angle() { return local.weapon.aim.angle; },
-      get power() { return local.weapon.power; },
       get canAim() { return local.character.canAim; },
       startCharge: () => local.command({ type: 'CHARGE' }) && local.weapon.hold(local.character),
       release: () => local.weapon.release(),

@@ -1,26 +1,41 @@
-import { Graphics } from 'pixi.js';
+import { FillGradient, Graphics } from 'pixi.js';
 import type { Container } from 'pixi.js';
 import type { CharacterRenderer } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
-import type { Point, WeaponConfig } from './weapon-config';
+import type { WeaponConfig } from './weapon-config';
 
 interface WeaponActor {
   view: Container;
   renderer: CharacterRenderer;
   facing: number;
   canAim: boolean;
-  weaponRay(held: WeaponConfig['held'], angle: number, facing: number): { muzzle: Point; direction: Point };
 }
 
+const cursorDistance = 30;
+const chargeLength = 23;
+const chargeGap = 2;
+
 export class WeaponView {
+  private readonly chargeGradient = new FillGradient({
+    textureSpace: 'local',
+    start: { x: 0, y: 0 },
+    end: { x: 1, y: 0 },
+    colorStops: [
+      { offset: 0, color: 0xf04a27 },
+      { offset: 0.6, color: 0xff862c },
+      { offset: 1, color: 0xffc951 },
+    ],
+  });
+  private readonly charge = new Graphics()
+    .roundRect(0, -2.6, chargeLength, 5.2, 2.6).fill(this.chargeGradient);
   private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-6, 0).lineTo(-2, 0)
     .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
     .stroke({ color: 0xffedaa, width: 1 });
   private heldBy?: WeaponActor;
 
   constructor(layer: Container, private readonly art: WeaponArt) {
-    this.cursor.visible = false;
-    layer.addChild(this.cursor);
+    this.charge.visible = this.cursor.visible = false;
+    layer.addChild(this.charge, this.cursor);
   }
 
   mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number) {
@@ -30,20 +45,32 @@ export class WeaponView {
     active.renderer.setWeapon(config.held, angle, this.art.instantiate);
   }
 
-  render(config: WeaponConfig | undefined, angle: number) {
+  render(config: WeaponConfig | undefined, angle: number, power: number) {
     const active = this.heldBy;
-    this.cursor.visible = !!active && !!config;
-    if (!active || !config) return;
-    const { muzzle, direction } = active.weaponRay(config.held, angle, active.facing);
-    this.cursor.position.set(active.view.x + muzzle.x + direction.x * 30,
-      active.view.y + muzzle.y + direction.y * 30);
+    const visible = !!config && !!active?.canAim && active.view.visible;
+    this.cursor.visible = visible;
+    this.charge.visible = visible && power > 0;
+    if (!active || !config || !visible) return;
+    const { muzzle, direction } = active.renderer.weaponRay(config.held, angle, active.facing);
+    const x = active.view.x + muzzle.x;
+    const y = active.view.y + muzzle.y;
+    this.cursor.position.set(x + direction.x * cursorDistance, y + direction.y * cursorDistance);
+    if (this.charge.visible) {
+      this.charge.position.set(x + direction.x * chargeGap, y + direction.y * chargeGap);
+      this.charge.rotation = Math.atan2(direction.y, direction.x);
+      this.charge.scale.x = Math.min(1, power);
+    }
   }
 
   detach() {
     this.heldBy?.renderer.setWeapon();
     this.heldBy = undefined;
-    this.cursor.visible = false;
+    this.charge.visible = this.cursor.visible = false;
   }
 
-  dispose() { this.cursor.destroy(); }
+  dispose() {
+    this.charge.destroy();
+    this.chargeGradient.destroy();
+    this.cursor.destroy();
+  }
 }

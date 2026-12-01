@@ -13,7 +13,6 @@ import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
 import { weapons } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
-import { neutralBody, weaponRay } from '../weapon-pose';
 import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { LanClient } from './lan-client';
 import { snapshotIntervalMs } from './protocol';
@@ -33,10 +32,6 @@ class RemoteFighter {
     this.animator = new CharacterAnimator(this.renderer, slot);
     this.view.addChild(this.renderer.view);
     layer.addChild(this.view);
-  }
-
-  weaponRay(held: WeaponConfig['held'], angle: number, facing: number) {
-    return weaponRay(held, angle, facing, neutralBody, 0, 1, 0);
   }
 
   render(from: FighterPose, to: FighterPose, alpha: number, delta: number) {
@@ -105,7 +100,6 @@ export class RemoteBattle implements WeaponInputPort {
   get canMove() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
-  get power() { return this.canControl ? this.network.latest?.power ?? 0 : 0; }
   get angle() {
     const state = this.network.latest;
     return state && this.desiredTurn === state.turn ? this.desiredAngle : state?.angle ?? 0;
@@ -170,7 +164,9 @@ export class RemoteBattle implements WeaponInputPort {
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);
     this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));
-    this.weaponView.render(equipped, angle);
+    const power = from.turn === to.turn && from.activeSlot === to.activeSlot && to.power >= from.power
+      ? mix(from.power, to.power, alpha) : shown.power;
+    this.weaponView.render(equipped, angle, this.network.paused ? 0 : power);
 
     const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
     this.projectileView.render(shown.projectiles.map((pose) => {

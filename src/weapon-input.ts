@@ -2,7 +2,6 @@ import { minAimAngle, maxAimAngle } from './weapon-config';
 export interface WeaponInputPort {
   readonly canAim: boolean;
   readonly angle: number;
-  readonly power: number;
   startCharge(): boolean;
   release(): void;
   cancel(): void;
@@ -17,7 +16,6 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
-  const power = document.querySelector<HTMLProgressElement>('#weapon-power')!;
   const abort = new AbortController();
   const options = { signal: abort.signal };
   const aimPointers = new Map<number, AimDirection>();
@@ -154,8 +152,6 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
         const next = Math.max(minAimAngle, Math.min(maxAimAngle, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
         if (next !== degrees) physics.setAim(next);
       }
-      const value = physics?.power ?? 0;
-      if (power.value !== value) power.value = value;
     },
     cancel,
     dispose() { cancel(); abort.abort(); },
