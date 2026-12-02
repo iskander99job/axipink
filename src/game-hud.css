@@ -9,6 +9,10 @@
   pointer-events: none;
 }
 
+#game-shell[data-max-mobile="true"] #battle-hud {
+  --safe-left: 0px;
+}
+
 .hud-top,
 .hud-bottom {
   position: absolute;
