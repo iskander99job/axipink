@@ -67,6 +67,9 @@
 
 .fighter-stats { flex: 1; min-width: 0; }
 
+.fighter .health { width: 50%; }
+.fighter-right .health { margin-inline-start: auto; }
+
 .health {
   position: relative;
   display: grid;
@@ -101,25 +104,6 @@
   position: relative;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px #172c39b3;
-}
-
-.fighter.active .health::after {
-  content: "";
-  position: absolute;
-  left: calc(100% + 4px);
-  top: 50%;
-  width: 0;
-  height: 0;
-  transform: translateY(-50%);
-  border-block: 5px solid transparent;
-  border-right: 6px solid #fff;
-}
-
-.fighter-right.active .health::after {
-  left: auto;
-  right: calc(100% + 4px);
-  border-right: 0;
-  border-left: 6px solid #fff;
 }
 
 .nickname {

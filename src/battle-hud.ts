@@ -204,7 +204,6 @@ export class BattleHud {
       const isActive = fighter.ownerId === state.playerId && !state.result && !state.disconnected;
       if (score.hp.value !== hp) score.hp.value = hp;
       if (score.number.textContent !== scoreText) score.number.textContent = scoreText;
-      score.root.classList.toggle('active', isActive);
       const actor = viewAt(slot);
       const hidden = isActive || !actor?.visible || hp <= 0;
       if (elements.root.hidden !== hidden) elements.root.hidden = hidden;
