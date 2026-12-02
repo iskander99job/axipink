@@ -4,7 +4,7 @@
 .players button { min-height: 0; }
 .players-header {
   position: absolute;
-  top: calc(12 * var(--unit) + 10px);
+  top: calc(12 * var(--unit) + 5px);
   z-index: 1;
   display: flex;
   align-items: center;
