@@ -18,6 +18,11 @@
   pointer-events: auto;
 }
 
+/* The native MAX header already sits above the WebView. */
+#game-shell[data-max-mobile="true"][data-rotated="true"] #main-menu {
+  --safe-left: 0px;
+}
+
 #main-menu *, #main-menu *::before, #main-menu *::after { box-sizing: border-box; }
 :where(#main-menu) img { display: block; object-fit: contain; }
 :where(#main-menu) button {
@@ -40,6 +45,18 @@
   width: var(--safe-width);
   height: calc(1476 * var(--unit));
   isolation: isolate;
+}
+
+#lobby-home {
+  --profile-unit: var(--unit);
+  --menu-unit: var(--unit);
+  --play-unit: var(--unit);
+}
+
+#game-shell[data-mobile="true"] #lobby-home {
+  --profile-unit: calc(1.3 * var(--unit));
+  --menu-unit: calc(1.5 * var(--unit));
+  --play-unit: calc(1.2 * var(--unit));
 }
 
 .skyline {
@@ -69,8 +86,8 @@
   position: absolute;
   top: calc(19 * var(--unit));
   left: var(--page-side-inset);
-  width: calc(497 * var(--unit));
-  height: calc(171 * var(--unit));
+  width: calc(497 * var(--profile-unit));
+  height: calc(171 * var(--profile-unit));
   color: #414f64;
 }
 .portrait {
@@ -78,7 +95,7 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: calc(171 * var(--unit));
+  width: calc(171 * var(--profile-unit));
   aspect-ratio: 1;
   background: url('../../assets/ui/SliderGroup_UserInfo_Icon01_2.png') center / 87% no-repeat,
               url('../../assets/ui/SliderGroup_UserInfo_Icon01_1.png') center / contain no-repeat;
@@ -94,30 +111,30 @@
   aspect-ratio: 1;
   background: url('../../assets/ui/SliderGroup_UserInfo_Icon02.png') center / contain no-repeat;
   color: white;
-  font-size: calc(33 * var(--unit));
+  font-size: calc(33 * var(--profile-unit));
 }
 .username {
   position: absolute;
-  top: calc(90 * var(--unit));
-  left: calc(200 * var(--unit));
-  font-size: calc(29 * var(--unit));
+  top: calc(90 * var(--profile-unit));
+  left: calc(200 * var(--profile-unit));
+  font-size: calc(29 * var(--profile-unit));
   font-weight: 600;
   letter-spacing: .025em;
   white-space: nowrap;
 }
 .experience {
   position: absolute;
-  top: calc(8 * var(--unit));
+  top: calc(8 * var(--profile-unit));
   right: 0;
   display: grid;
   place-items: center;
-  width: calc(410 * var(--unit));
-  height: calc(55 * var(--unit));
-  padding-left: calc(48 * var(--unit));
-  border: calc(10 * var(--unit)) solid transparent;
+  width: calc(410 * var(--profile-unit));
+  height: calc(55 * var(--profile-unit));
+  padding-left: calc(48 * var(--profile-unit));
+  border: calc(10 * var(--profile-unit)) solid transparent;
   border-image: url('../../assets/ui/SliderGroup_UserInfo_Frame.png') 28 fill stretch;
   color: white;
-  font-size: calc(27 * var(--unit));
+  font-size: calc(27 * var(--profile-unit));
 }
 .experience span {
   position: relative;
@@ -126,12 +143,12 @@
 }
 .experience::before {
   /* Measure progress from the portion of the track visible beside the avatar. */
-  --track-start: calc(75 * var(--unit));
+  --track-start: calc(75 * var(--profile-unit));
   --fill-end: calc(var(--track-start) + (100% - var(--track-start)) * var(--experience-ratio, 1));
   position: absolute;
-  inset: 0 calc(3 * var(--unit));
+  inset: 0 calc(3 * var(--profile-unit));
   content: '';
-  border-radius: calc(10 * var(--unit));
+  border-radius: calc(10 * var(--profile-unit));
   background: linear-gradient(
     to right,
     #20d18b 0 var(--fill-end),
@@ -216,42 +233,44 @@
 
 .menu {
   position: absolute;
-  top: calc(50% - 288 * var(--unit));
+  top: 50%;
   right: var(--page-side-inset);
   display: grid;
   gap: calc(30 * var(--unit));
+  transform: translateY(-50%);
 }
-.menu :is(button, a) {
-  --button-size: calc(176 * var(--unit));
+.menu button {
+  --button-size: calc(176 * var(--menu-unit));
   position: relative;
   display: grid;
-  grid-template-rows: calc(103 * var(--unit)) auto;
+  grid-template-rows: calc(103 * var(--menu-unit)) auto;
   place-content: start center;
   justify-items: center;
-  gap: calc(10 * var(--unit));
+  gap: calc(10 * var(--menu-unit));
   width: var(--button-size);
   height: var(--button-size);
-  padding-top: calc(8 * var(--unit));
+  min-height: 0;
+  padding-top: calc(8 * var(--menu-unit));
   isolation: isolate;
   color: #414141;
   text-decoration: none;
-  font-size: calc(26 * var(--unit));
+  font-size: calc(26 * var(--menu-unit));
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-weight: 500;
   letter-spacing: .02em;
 }
-.menu :is(button, a)::before {
+.menu button::before {
   position: absolute;
   z-index: -1;
-  inset: 0 0 calc(8 * var(--unit));
+  inset: 0 0 calc(8 * var(--menu-unit));
   content: '';
-  border: calc(56 * var(--unit)) solid transparent;
+  border: calc(56 * var(--menu-unit)) solid transparent;
   border-image: url('../../assets/ui/Btn_MenuButton_Rectangle00_n.png') 38 40 fill stretch;
-  filter: drop-shadow(0 calc(7 * var(--unit)) 0 #edf2fb)
-          drop-shadow(0 calc(7 * var(--unit)) 0 #40577913);
+  filter: drop-shadow(0 calc(7 * var(--menu-unit)) 0 #edf2fb)
+          drop-shadow(0 calc(7 * var(--menu-unit)) 0 #40577913);
 }
 .menu img {
-  width: calc(107 * var(--unit));
+  width: calc(107 * var(--menu-unit));
   height: 100%;
   transform: scale(.9);
 }
@@ -263,23 +282,23 @@
 }
 .badge {
   position: absolute;
-  right: calc(-7 * var(--unit));
-  top: calc(-10 * var(--unit));
+  right: calc(-7 * var(--menu-unit));
+  top: calc(-10 * var(--menu-unit));
   display: grid;
   place-items: center;
-  width: calc(48 * var(--unit));
+  width: calc(48 * var(--menu-unit));
   aspect-ratio: 1;
   background: url('../../assets/ui/Notify_Count_s.png') center / contain no-repeat;
   color: white;
-  font-size: calc(27 * var(--unit));
+  font-size: calc(27 * var(--menu-unit));
   font-weight: 700;
 }
 
 .play {
-  border-radius: calc(40 * var(--unit));
+  border-radius: calc(40 * var(--play-unit));
   background: linear-gradient(#2ced68, #0cdd8f);
-  box-shadow: inset 0 calc(-8 * var(--unit)) #069f6d55,
-              0 calc(8 * var(--unit)) #0001;
+  box-shadow: inset 0 calc(-8 * var(--play-unit)) #069f6d55,
+              0 calc(8 * var(--play-unit)) #0001;
 }
 
 .play {
@@ -287,10 +306,10 @@
   left: 50%;
   bottom: calc(89 * var(--unit));
   transform: translateX(-50%);
-  width: calc(450 * var(--unit));
-  height: calc(138 * var(--unit));
+  width: calc(450 * var(--play-unit));
+  height: calc(138 * var(--play-unit));
   color: #007f68;
-  font-size: calc(65 * var(--unit));
+  font-size: calc(65 * var(--play-unit));
   font-weight: 800;
   line-height: 1;
   letter-spacing: .035em;
@@ -308,7 +327,7 @@
 
 #main-menu .game-mode-status { margin: 8px 0 0; font-size: clamp(12px, 2cqw, 16px); }
 #mode-online[hidden] ~ #lan-soon { display: none; }
-#menu-profile-initials { font-size: calc(54 * var(--unit)); }
+#menu-profile-initials { font-size: calc(54 * var(--profile-unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
 

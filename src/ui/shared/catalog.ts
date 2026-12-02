@@ -1,4 +1,3 @@
-import './catalog-shell.css';
 import './catalog.css';
 
 interface Card {
@@ -9,11 +8,11 @@ interface Card {
 }
 
 export function mountCatalog<T extends Card>(
-  items: readonly T[], initial: number, renderDetails: (item: T) => void,
+  screen: HTMLElement, items: readonly T[], initial: number, renderDetails: (item: T) => void,
 ) {
-  const grid = document.querySelector<HTMLElement>('#character-cards')!;
-  const previous = document.querySelector<HTMLButtonElement>('.character-arrow.previous')!;
-  const next = document.querySelector<HTMLButtonElement>('.character-arrow.next')!;
+  const grid = screen.querySelector<HTMLElement>('.character-grid')!;
+  const previous = screen.querySelector<HTMLButtonElement>('.character-arrow.previous')!;
+  const next = screen.querySelector<HTMLButtonElement>('.character-arrow.next')!;
   let selected = initial;
 
   const cards = items.map((item, index) => {

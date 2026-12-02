@@ -7,6 +7,8 @@ import '../../style.css';
 import './lobby.css';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
+import { mountPlayers } from '../players/players';
+import { mountArsenal } from '../arsenal/arsenal';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -27,6 +29,32 @@ const modes = menu.querySelector<HTMLDialogElement>('#game-modes')!;
 const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+
+for (const [selector, mount] of [
+  ['.fighters-link', mountPlayers],
+  ['.arsenal-link', mountArsenal],
+] as const) {
+  const trigger = home.querySelector<HTMLButtonElement>(selector)!;
+  const screen = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+  const back = screen.querySelector<HTMLButtonElement>('.players-back')!;
+  let mounted = false;
+
+  trigger.addEventListener('click', () => {
+    home.hidden = true;
+    screen.hidden = false;
+    if (!mounted) {
+      mount(screen);
+      mounted = true;
+    }
+    back.focus({ preventScroll: true });
+  });
+
+  back.addEventListener('click', () => {
+    screen.hidden = true;
+    home.hidden = false;
+    trigger.focus({ preventScroll: true });
+  });
+}
 
 function selectTab(tab: HTMLButtonElement) {
   for (const candidate of tabs) {
@@ -103,12 +131,10 @@ const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials'
 let avatar: HTMLImageElement | undefined;
 
 function showProfile(profile: UserProfile) {
-  const names = [profile.firstName, profile.lastName].filter((part) => part !== undefined);
-  const name = names.join(' ') || profile.username ||
+  const name = profile.firstName || profile.username ||
     (profile.source === 'guest' ? 'Гость' : 'Пользователь MAX');
   profileName.textContent = name;
-  profileInitials.textContent = (names.length ? names : [name])
-    .map((part) => Array.from(part)[0] ?? '').join('').toUpperCase();
+  profileInitials.textContent = (Array.from(name)[0] ?? '').toUpperCase();
 
   avatar?.remove();
   avatar = undefined;
