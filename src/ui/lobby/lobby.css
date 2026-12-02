@@ -47,6 +47,18 @@
   isolation: isolate;
 }
 
+#lobby-home {
+  --profile-unit: var(--unit);
+  --menu-unit: var(--unit);
+  --play-unit: var(--unit);
+}
+
+#game-shell[data-mobile="true"] #lobby-home {
+  --profile-unit: calc(1.3 * var(--unit));
+  --menu-unit: calc(1.5 * var(--unit));
+  --play-unit: calc(1.2 * var(--unit));
+}
+
 .skyline {
   position: absolute;
   top: calc(50% + 42 * var(--unit));
@@ -71,7 +83,6 @@
 }
 
 .profile {
-  --profile-unit: calc(1.3 * var(--unit));
   position: absolute;
   top: calc(19 * var(--unit));
   left: var(--page-side-inset);
@@ -221,7 +232,6 @@
 }
 
 .menu {
-  --menu-unit: calc(1.5 * var(--unit));
   position: absolute;
   top: 50%;
   right: var(--page-side-inset);
@@ -285,7 +295,6 @@
 }
 
 .play {
-  --play-unit: calc(1.2 * var(--unit));
   border-radius: calc(40 * var(--play-unit));
   background: linear-gradient(#2ced68, #0cdd8f);
   box-shadow: inset 0 calc(-8 * var(--play-unit)) #069f6d55,
