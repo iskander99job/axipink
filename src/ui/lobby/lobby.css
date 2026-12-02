@@ -215,27 +215,32 @@
 }
 
 .menu {
+  --menu-unit: calc(2 * var(--unit));
   position: absolute;
-  top: calc(50% - 288 * var(--unit));
-  right: var(--page-side-inset);
-  display: grid;
-  gap: calc(30 * var(--unit));
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  gap: calc(800 * var(--unit));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 .menu :is(button, a) {
-  --button-size: calc(176 * var(--unit));
+  --button-size: calc(176 * var(--menu-unit));
   position: relative;
+  pointer-events: auto;
   display: grid;
-  grid-template-rows: calc(103 * var(--unit)) auto;
+  grid-template-rows: calc(103 * var(--menu-unit)) auto;
   place-content: start center;
   justify-items: center;
-  gap: calc(10 * var(--unit));
+  gap: calc(10 * var(--menu-unit));
   width: var(--button-size);
   height: var(--button-size);
-  padding-top: calc(8 * var(--unit));
+  padding-top: calc(8 * var(--menu-unit));
   isolation: isolate;
   color: #414141;
   text-decoration: none;
-  font-size: calc(26 * var(--unit));
+  font-size: calc(26 * var(--menu-unit));
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-weight: 500;
   letter-spacing: .02em;
@@ -243,15 +248,15 @@
 .menu :is(button, a)::before {
   position: absolute;
   z-index: -1;
-  inset: 0 0 calc(8 * var(--unit));
+  inset: 0 0 calc(8 * var(--menu-unit));
   content: '';
-  border: calc(56 * var(--unit)) solid transparent;
+  border: calc(56 * var(--menu-unit)) solid transparent;
   border-image: url('../../assets/ui/Btn_MenuButton_Rectangle00_n.png') 38 40 fill stretch;
-  filter: drop-shadow(0 calc(7 * var(--unit)) 0 #edf2fb)
-          drop-shadow(0 calc(7 * var(--unit)) 0 #40577913);
+  filter: drop-shadow(0 calc(7 * var(--menu-unit)) 0 #edf2fb)
+          drop-shadow(0 calc(7 * var(--menu-unit)) 0 #40577913);
 }
 .menu img {
-  width: calc(107 * var(--unit));
+  width: calc(107 * var(--menu-unit));
   height: 100%;
   transform: scale(.9);
 }
@@ -263,15 +268,15 @@
 }
 .badge {
   position: absolute;
-  right: calc(-7 * var(--unit));
-  top: calc(-10 * var(--unit));
+  right: calc(-7 * var(--menu-unit));
+  top: calc(-10 * var(--menu-unit));
   display: grid;
   place-items: center;
-  width: calc(48 * var(--unit));
+  width: calc(48 * var(--menu-unit));
   aspect-ratio: 1;
   background: url('../../assets/ui/Notify_Count_s.png') center / contain no-repeat;
   color: white;
-  font-size: calc(27 * var(--unit));
+  font-size: calc(27 * var(--menu-unit));
   font-weight: 700;
 }
 
