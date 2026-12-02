@@ -10,12 +10,14 @@ const fighters = [
   { name: 'Лучник-ветеран', colors: ['#4cdef2', '#758cf3'], level: 11 },
 ] as const;
 
-const name = document.querySelector<HTMLElement>('#character-name')!;
-const info = document.querySelector<HTMLElement>('#character-info')!;
-const upgrade = document.querySelector<HTMLElement>('#upgrade-level')!;
+export function mountPlayers(screen: HTMLElement) {
+  const name = screen.querySelector<HTMLElement>('#players-character-name')!;
+  const info = screen.querySelector<HTMLElement>('#players-character-info')!;
+  const upgrade = screen.querySelector<HTMLElement>('#upgrade-level')!;
 
-mountCatalog(fighters.map((fighter) => ({ ...fighter, image })), 4, (fighter) => {
-  name.textContent = fighter.name;
-  info.textContent = `${fighter.name} в вашем списке бойцов. Выберите карточку или воспользуйтесь стрелками.`;
-  upgrade.textContent = `До ${fighter.level + 1}-го уровня`;
-});
+  mountCatalog(screen, fighters.map((fighter) => ({ ...fighter, image })), 4, (fighter) => {
+    name.textContent = fighter.name;
+    info.textContent = `${fighter.name} в вашем списке бойцов. Выберите карточку или воспользуйтесь стрелками.`;
+    upgrade.textContent = `До ${fighter.level + 1}-го уровня`;
+  });
+}

@@ -1,6 +1,7 @@
 .players {
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
 }
+.players button { min-height: 0; }
 .players-header {
   position: absolute;
   top: calc(12 * var(--unit));
@@ -110,6 +111,10 @@
   font-size: calc(29 * var(--unit));
 }
 .upgrade-button {
+  border-radius: calc(40 * var(--unit));
+  background: linear-gradient(#2ced68, #0cdd8f);
+  box-shadow: inset 0 calc(-8 * var(--unit)) #069f6d55,
+              0 calc(8 * var(--unit)) #0001;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -200,3 +205,5 @@
 .stat.speed img { background: linear-gradient(#ff9f70, #ff8151); }
 
 .character-card.weapon-card img { height: 100%; padding: 12%; object-position: center; }
+
+.weapon-preview { top: 50%; height: calc(330 * var(--unit)); transform: translate(-50%, -68%); }

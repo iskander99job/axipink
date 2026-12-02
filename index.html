@@ -48,20 +48,129 @@
             </section>
 
             <nav class="menu" aria-label="Меню лобби">
-              <a class="fighters-link" href="./players/" draggable="false">
+              <button class="fighters-link" type="button" aria-controls="players-catalog">
                 <img draggable="false" src="/src/assets/ui/Bear_Static.svg" alt="">
                 Бойцы
-              </a>
-              <a class="arsenal-link" href="./arsenal/" draggable="false">
+              </button>
+              <button class="arsenal-link" type="button" aria-controls="arsenal-catalog">
                 <img draggable="false" src="/src/assets/ui/Arsenal_Bazooka.svg" alt="">
                 Арсенал
                 <span class="badge" aria-hidden="true">1</span>
-              </a>
+              </button>
             </nav>
 
             <button class="play" type="button" aria-haspopup="dialog" aria-controls="game-modes">Играть</button>
 
           </div>
+          <section id="players-catalog" class="lobby players" aria-labelledby="players-title" hidden>
+            <div class="skyline" aria-hidden="true"></div>
+            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
+
+            <header class="players-header">
+              <button class="players-back" type="button" aria-label="Вернуться в лобби">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+              <h1 id="players-title">Бойцы</h1>
+            </header>
+
+            <div class="coin-balance" aria-label="Баланс монет">
+              <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты">
+              <output>1 000</output>
+            </div>
+
+            <section class="roster" aria-label="Список бойцов" tabindex="0">
+              <div class="character-grid"></div>
+            </section>
+
+            <section class="player-details" aria-label="Выбранный боец">
+              <h2 class="player-name"><img draggable="false" src="/src/assets/ui/IconGroup_RoleIcon_01.png" alt=""><span id="players-character-name">Лучник</span></h2>
+              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
+              <img draggable="false" class="bear" src="/src/assets/ui/Bear_Idle.svg" alt="Медведь">
+              <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+              <button class="character-arrow next" type="button" aria-label="Следующий боец">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+              <div class="power" aria-label="Сила">
+                <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
+                <output id="character-power">2890</output>
+              </div>
+              <div class="upgrade">
+                <div id="upgrade-level">До 10-го уровня</div>
+                <button class="upgrade-button" type="button" disabled aria-describedby="upgrade-level">
+                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
+                  <span>2 500</span>
+                </button>
+              </div>
+            </section>
+
+            <aside class="character-panels" aria-label="Описание и характеристики бойца">
+              <section class="character-info">
+                <h2>Описание</h2>
+                <p id="players-character-info"></p>
+              </section>
+              <section class="character-stats">
+                <h2>Характеристики</h2>
+                <dl>
+                  <div class="stat critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt="">Критический удар</dt><dd data-stat="critical">34</dd></div>
+                  <div class="stat attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt="">Урон атаки</dt><dd data-stat="attack">256</dd></div>
+                  <div class="stat defense"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Defense.png" alt="">Защита</dt><dd data-stat="defense">91</dd></div>
+                  <div class="stat health"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Life.png" alt="">Здоровье</dt><dd data-stat="health">40</dd></div>
+                  <div class="stat speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt="">Скорость</dt><dd data-stat="speed">40</dd></div>
+                </dl>
+              </section>
+            </aside>
+          </section>
+
+          <section id="arsenal-catalog" class="lobby players" aria-labelledby="arsenal-title" hidden>
+            <div class="skyline" aria-hidden="true"></div>
+            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
+
+            <header class="players-header">
+              <button class="players-back" type="button" aria-label="Вернуться в лобби">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+              <h1 id="arsenal-title">Арсенал</h1>
+            </header>
+
+            <div class="coin-balance" aria-label="Баланс монет">
+              <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты">
+              <output>1 000</output>
+            </div>
+
+            <section class="roster" aria-label="Список оружия" tabindex="0">
+              <div class="character-grid"></div>
+            </section>
+
+            <section class="player-details" aria-label="Выбранное оружие">
+              <h2 class="player-name" id="arsenal-character-name">Базука</h2>
+              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
+              <img draggable="false" class="bear weapon-preview" id="weapon-preview" src="/src/assets/ui/Arsenal_Bazooka.svg" alt="">
+              <button class="character-arrow previous" type="button" aria-label="Предыдущее оружие">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+              <button class="character-arrow next" type="button" aria-label="Следующее оружие">
+                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+              </button>
+            </section>
+
+            <aside class="character-panels" aria-label="Описание и характеристики оружия">
+              <section class="character-info">
+                <h2>Описание</h2>
+                <p id="arsenal-character-info"></p>
+              </section>
+              <section class="character-stats">
+                <h2>Характеристики</h2>
+                <dl>
+                  <div class="stat attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt="">Максимальный урон</dt><dd id="weapon-damage"></dd></div>
+                  <div class="stat speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt="">Максимальная скорость</dt><dd id="weapon-speed"></dd></div>
+                  <div class="stat critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt="">Радиус разрушения</dt><dd id="weapon-radius"></dd></div>
+                </dl>
+              </section>
+            </aside>
+          </section>
+
           <dialog id="game-modes" class="game-modes" aria-labelledby="game-modes-title" aria-modal="true">
             <h2 id="game-modes-title">Играть</h2>
             <button class="game-modes-close" type="button" aria-label="Закрыть"></button>

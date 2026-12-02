@@ -15,18 +15,21 @@ const inventory = [
     colors: ['#c3ef34', '#6cf298'],
   },
 ] as const;
-const preview = document.querySelector<HTMLImageElement>('#weapon-preview')!;
-const name = document.querySelector<HTMLElement>('#character-name')!;
-const info = document.querySelector<HTMLElement>('#character-info')!;
-const damage = document.querySelector<HTMLElement>('#weapon-damage')!;
-const speed = document.querySelector<HTMLElement>('#weapon-speed')!;
-const radius = document.querySelector<HTMLElement>('#weapon-radius')!;
 
-mountCatalog(inventory.map((item) => ({ ...item, name: item.weapon.label })), 0, (item) => {
-  preview.src = item.image;
-  name.textContent = item.name;
-  info.textContent = item.description;
-  damage.textContent = String(item.weapon.explosion.maxDamage);
-  speed.textContent = String(item.weapon.maxSpeed);
-  radius.textContent = String(item.weapon.explosion.cutRadius);
-});
+export function mountArsenal(screen: HTMLElement) {
+  const preview = screen.querySelector<HTMLImageElement>('#weapon-preview')!;
+  const name = screen.querySelector<HTMLElement>('#arsenal-character-name')!;
+  const info = screen.querySelector<HTMLElement>('#arsenal-character-info')!;
+  const damage = screen.querySelector<HTMLElement>('#weapon-damage')!;
+  const speed = screen.querySelector<HTMLElement>('#weapon-speed')!;
+  const radius = screen.querySelector<HTMLElement>('#weapon-radius')!;
+
+  mountCatalog(screen, inventory.map((item) => ({ ...item, name: item.weapon.label })), 0, (item) => {
+    preview.src = item.image;
+    name.textContent = item.name;
+    info.textContent = item.description;
+    damage.textContent = String(item.weapon.explosion.maxDamage);
+    speed.textContent = String(item.weapon.maxSpeed);
+    radius.textContent = String(item.weapon.explosion.cutRadius);
+  });
+}
