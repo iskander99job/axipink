@@ -131,12 +131,10 @@ const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials'
 let avatar: HTMLImageElement | undefined;
 
 function showProfile(profile: UserProfile) {
-  const names = [profile.firstName, profile.lastName].filter((part) => part !== undefined);
-  const name = names.join(' ') || profile.username ||
+  const name = profile.firstName || profile.username ||
     (profile.source === 'guest' ? 'Гость' : 'Пользователь MAX');
   profileName.textContent = name;
-  profileInitials.textContent = (names.length ? names : [name])
-    .map((part) => Array.from(part)[0] ?? '').join('').toUpperCase();
+  profileInitials.textContent = (Array.from(name)[0] ?? '').toUpperCase();
 
   avatar?.remove();
   avatar = undefined;
