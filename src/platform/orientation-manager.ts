@@ -159,8 +159,9 @@ export class OrientationManager {
     const availableWidth = Math.max(1, Math.floor(Math.min(physical.width, matched?.width ?? physical.width)));
     const availableHeight = Math.max(1, Math.floor(Math.min(physical.height, matched?.height ?? physical.height)));
     const platform = this.bridge.platform;
-    const mobile = platform === 'ios' || platform === 'android' || this.browserIsMobile;
-    const rotate = mobile && availableHeight > availableWidth;
+    const maxMobile = platform === 'ios' || platform === 'android';
+    const mobile = maxMobile || this.browserIsMobile;
+    const rotate = maxMobile && availableHeight > availableWidth;
     this.width = rotate ? availableHeight : availableWidth;
     this.height = rotate ? availableWidth : availableHeight;
     this.canvasWidth = availableWidth;
@@ -169,7 +170,7 @@ export class OrientationManager {
     const sizeKey = [availableWidth, availableHeight, this.angle].join('/');
     const key = [sizeKey, physical.x, physical.y].join('/');
     this.shell.dataset.mobile = String(mobile);
-    this.shell.dataset.maxMobile = String(platform === 'ios' || platform === 'android');
+    this.shell.dataset.maxMobile = String(maxMobile);
     if (key !== this.layoutKey) {
       this.layoutKey = key;
       this.shell.style.left = `${physical.x}px`;
