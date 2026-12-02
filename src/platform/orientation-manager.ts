@@ -169,6 +169,7 @@ export class OrientationManager {
     const sizeKey = [availableWidth, availableHeight, this.angle].join('/');
     const key = [sizeKey, physical.x, physical.y].join('/');
     this.shell.dataset.mobile = String(mobile);
+    this.shell.dataset.maxMobile = String(platform === 'ios' || platform === 'android');
     if (key !== this.layoutKey) {
       this.layoutKey = key;
       this.shell.style.left = `${physical.x}px`;

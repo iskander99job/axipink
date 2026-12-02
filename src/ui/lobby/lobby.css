@@ -18,6 +18,11 @@
   pointer-events: auto;
 }
 
+/* The native MAX header already sits above the WebView. */
+#game-shell[data-max-mobile="true"][data-rotated="true"] #main-menu {
+  --safe-left: 0px;
+}
+
 #main-menu *, #main-menu *::before, #main-menu *::after { box-sizing: border-box; }
 :where(#main-menu) img { display: block; object-fit: contain; }
 :where(#main-menu) button {
