@@ -160,7 +160,7 @@ export class OrientationManager {
     const availableHeight = Math.max(1, Math.floor(Math.min(physical.height, matched?.height ?? physical.height)));
     const platform = this.bridge.platform;
     const maxMobile = platform === 'ios' || platform === 'android';
-    const mobile = maxMobile || this.browserIsMobile;
+    const mobile = maxMobile || (platform !== 'desktop' && this.browserIsMobile);
     const rotate = maxMobile && availableHeight > availableWidth;
     this.width = rotate ? availableHeight : availableWidth;
     this.height = rotate ? availableWidth : availableHeight;
