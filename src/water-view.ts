@@ -8,6 +8,7 @@ const deepColor = [0, 0x6d, 0x9d, 0xff];
 export function createWaterView(width: number, height: number, waterY: number) {
   const layer = new Container({ label: 'water', eventMode: 'none' });
   layer.y = waterY;
+  const fill = layer.addChild(new Container({ eventMode: 'none' }));
 
   const depth = height - waterY;
   const gradientDepth = height * 0.175;
@@ -16,16 +17,16 @@ export function createWaterView(width: number, height: number, waterY: number) {
     new Uint8Array([...surfaceColor, ...surfaceColor, ...deepColor, ...deepColor]),
     new Uint16Array([0, 1, 2, 1, 3, 2]),
   );
-  layer.addChild(gradient.mesh);
+  fill.addChild(gradient.mesh);
 
   const deepWater = new Graphics();
   deepWater.rect(0, 0, width, 1).fill(0x006d9d);
   deepWater.y = gradientDepth;
-  layer.addChild(deepWater);
+  fill.addChild(deepWater);
 
   const surface = new Graphics();
   surface.rect(0, 0, width, 2).fill({ color: 0xc0fff5, alpha: 0xd9 / 255 });
-  layer.addChild(surface);
+  fill.addChild(surface);
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const bubbleLayer = new Container({ eventMode: 'none' });
@@ -46,7 +47,9 @@ export function createWaterView(width: number, height: number, waterY: number) {
     };
   });
 
-  function update(delta: number, visibleBottom: number) {
+  function update(delta: number, visibleLeft: number, visibleWidth: number, visibleBottom: number) {
+    fill.x = visibleLeft;
+    fill.scale.x = visibleWidth / width;
     const deepWaterHeight = visibleBottom - waterY - gradientDepth;
     deepWater.visible = deepWaterHeight > 0;
     if (deepWater.visible) deepWater.scale.y = deepWaterHeight;
@@ -62,7 +65,7 @@ export function createWaterView(width: number, height: number, waterY: number) {
     }
   }
 
-  update(0, height);
+  update(0, 0, width, height);
   return { layer, update, dispose() {
     gradient.dispose();
     bubbleArt.destroy();

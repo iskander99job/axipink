@@ -325,7 +325,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       fpsFrames = 0;
     }
     orientationRoot.shake(shake);
-    map.updateWater(delta, height - shake.y);
+    map.updateWater(delta, -shake.x, width, height - shake.y);
     renderer.render(orientationRoot);
     frameId = requestAnimationFrame(render);
   }

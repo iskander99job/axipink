@@ -45,8 +45,9 @@ export async function createMap(id: MapId) {
   return {
     world,
     backgroundLayer: background.layer,
-    updateWater(delta: number, viewportBottom: number) {
-      water?.update(delta, (viewportBottom - world.y) / world.scale.y);
+    updateWater(delta: number, viewportLeft: number, viewportWidth: number, viewportBottom: number) {
+      water?.update(delta, (viewportLeft - world.x) / world.scale.x,
+        viewportWidth / world.scale.x, (viewportBottom - world.y) / world.scale.y);
     },
     dispose() {
       water?.dispose();
