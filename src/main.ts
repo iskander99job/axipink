@@ -282,6 +282,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   function render(now: number) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
+    map.updateWater?.(delta);
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
     const locked = movementLocked();

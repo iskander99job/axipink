@@ -165,6 +165,27 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
   };
 }
 
+export function createColorMesh(positions: Float32Array, colors: Uint8Array, indices: Uint16Array) {
+  const geometry = new Geometry({
+    attributes: {
+      aPosition: {
+        buffer: new Buffer({ data: positions, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+        format: 'float32x2',
+      },
+      aColor: {
+        buffer: new Buffer({ data: colors, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+        format: 'unorm8x4',
+      },
+    },
+    indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
+  });
+  const shader = Shader.from({ gl: { vertex: colorVertex, fragment: colorFragment, name: 'svg-color' } });
+  return { mesh: new Mesh({ geometry, shader, eventMode: 'none' }), dispose() {
+    geometry.destroy(true);
+    shader.destroy();
+  } };
+}
+
 const stencilVertex = `
   ${vertexHeader}
   void main() { ${vertexPosition} }

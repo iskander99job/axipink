@@ -1,7 +1,8 @@
-import { Container, Graphics, WebGLRenderer } from 'pixi.js';
+import { Container, WebGLRenderer } from 'pixi.js';
 import { maps } from './maps';
 import type { MapConfig, MapId } from './maps';
 import { loadVectorLayer } from './map-mesh';
+import { createWaterView } from './water-view';
 
 const layers = import.meta.glob<string>('./generated/maps/*/*.bin', {
   eager: true, query: '?url', import: 'default',
@@ -38,17 +39,15 @@ export async function createMap(id: MapId) {
   }
   const world = new Container({ eventMode: 'none' });
   const { waterY, worldWidth, worldHeight } = mapConfig;
-  if (waterY !== undefined) {
-    const water = new Graphics({ label: 'water', eventMode: 'none' });
-    water.rect(0, waterY, worldWidth, worldHeight - waterY).fill(0x267fae);
-    water.moveTo(0, waterY).lineTo(worldWidth, waterY).stroke({ width: 2, color: 0x8ddcec });
-    world.addChild(water);
-  }
+  const water = waterY === undefined ? undefined : createWaterView(worldWidth, worldHeight, waterY);
   world.addChild(terrain.layer);
+  if (water) world.addChild(water.layer);
   return {
     world,
     backgroundLayer: background.layer,
+    updateWater: water?.update,
     dispose() {
+      water?.dispose();
       background.dispose();
       terrain.dispose();
     },
