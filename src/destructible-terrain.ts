@@ -5,7 +5,11 @@ import type { Ring } from './terrain-polygons';
 import { TerrainState } from './terrain-state';
 import type { Chunk, SolidSource } from './terrain-state';
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
-import solidUrl from './generated/terrain-solid.json?url';
+import type { MapId } from './maps';
+
+const sources = import.meta.glob<string>('./generated/maps/*/terrain-solid.json', {
+  eager: true, query: '?url', import: 'default',
+});
 
 type StencilMesh = ReturnType<typeof createStencilMesh>;
 
@@ -25,7 +29,9 @@ export class DestructibleTerrain extends TerrainState {
     super(polygons, source);
   }
 
-  static async load(world: Container, visual: Container, width: number, height: number) {
+  static async load(id: MapId, world: Container, visual: Container, width: number, height: number) {
+    const solidUrl = sources[`./generated/maps/${id}/terrain-solid.json`];
+    if (!solidUrl) throw Error(`Геометрия грунта карты ${id} недоступна.`);
     const clipper = import('clipper2-wasm/dist/es/clipper2z.js')
       .then(({ default: createClipper }) => createClipper({ locateFile: () => wasmUrl }));
     const [response, polygons] = await Promise.all([fetch(solidUrl), clipper]);

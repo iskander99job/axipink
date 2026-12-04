@@ -8,6 +8,7 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
+import { maps, randomMapId } from './maps';
 import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import { bindWeaponInput } from './weapon-input';
@@ -39,14 +40,17 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
-  const map = await createMap();
+  const mapId = lan ? lan.network.info.mapId : randomMapId();
+  if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
+  const mapConfig = maps[mapId];
+  const map = await createMap(mapId);
   const { world, backgroundLayer, resizeBackground, terrainLayer, mapWidth, mapHeight } = map;
   orientationRoot.mount(backgroundLayer, world);
   const disposeMap = () => {
     orientationRoot.destroy({ children: true });
     map.dispose();
   };
-  const renderer = await createRenderer(true).catch((error: unknown) => {
+  const renderer = await createRenderer(true, mapConfig).catch((error: unknown) => {
     disposeMap();
     throw error;
   });
@@ -60,12 +64,13 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     try { audio.receive(cue); } catch (error: unknown) { console.error(error); }
   };
   try {
-    terrain = await DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight);
+    lan?.signal.throwIfAborted();
+    terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
     if (import.meta.env.DEV && lan) {
       const { RemoteBattle } = await import('./network/remote-battle');
       remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
     } else {
-      physics = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight, emit);
+      physics = await PhysicsWorld.load(world, terrain, mapConfig, emit);
     }
   } catch (error) {
     terrain?.dispose();
@@ -209,7 +214,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   }
 
   mode.onchange = () => changeMode(mode.value === 'battle');
-  restartBattle.onclick = () => { if (battle?.finished && !disposed) changeMode(true); };
+  restartBattle.onclick = () => {
+    if (!battle?.finished || disposed) return;
+    dispose();
+    void startBattle(orientation, returnToMenu, difficulty).catch((error: unknown) => {
+      console.error(error);
+      returnToMenu();
+    });
+  };
 
   function bindCanvas(canvas: HTMLCanvasElement) {
     cameraInput?.dispose();

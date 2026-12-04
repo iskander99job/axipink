@@ -3,7 +3,7 @@ import type { BattleAction } from './battle/battle-manager';
 import type { BattlePort } from './battle-port';
 import { chooseDuelSpawns } from './battle/duel-spawn';
 import type { SpawnPosition } from './battle/duel-spawn';
-import mapConfig from './assets/geometry-map/map_config.json';
+import type { MapConfig } from './maps';
 import { characterConfig } from './character-config';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { TerrainState, SolidChunk, TerrainChange } from './terrain-state';
@@ -55,18 +55,24 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected differenceMs = 0;
   protected triangulationMs = 0;
   private terrainRevision = 0;
+  protected readonly width: number;
+  protected readonly height: number;
+  private readonly spawnColumns: readonly number[];
 
   get character() { return this.characters[this.activeIndex]; }
 
   constructor(
     protected readonly api: typeof Rapier,
     protected readonly terrain: TerrainState,
-    protected readonly width: number,
-    protected readonly height: number,
+    private readonly mapConfig: MapConfig,
     private readonly emit: EmitCue,
     private readonly createActor: (...args: ConstructorParameters<typeof CharacterController>) => Actor,
     recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void,
   ) {
+    const { worldWidth: width, worldHeight: height, spawnPoints } = mapConfig;
+    this.width = width;
+    this.height = height;
+    this.spawnColumns = spawnPoints.map(({ x }) => x);
     this.world = new api.World({ x: 0, y: 9.81 });
     this.world.timestep = timestep;
     this.world.maxCcdSubsteps = 2;
@@ -127,7 +133,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       return { x, y: centerY };
     };
 
-    return chooseDuelSpawns(mapConfig.spawnPoints, this.width, resolve, (left, right) =>
+    return chooseDuelSpawns(this.mapConfig.spawnPoints, this.width, resolve, (left, right) =>
       Math.hypot(right.x - left.x, Math.max(0, Math.abs(right.y - left.y) - 2 * halfSegment)) >
         2 * radius + collisionOffset, Math.random);
   }
@@ -242,7 +248,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
           if (!this.battle) return false;
           this.battle.fall(index);
           return true;
-        }, this.emit);
+        }, this.emit, this.spawnColumns);
       this.characters.push(character);
       this.actorAdded(character);
     }

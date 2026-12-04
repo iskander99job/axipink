@@ -2,7 +2,6 @@ import { weaponRay, neutralBody } from './weapon-pose';
 import type { WeaponConfig } from './weapon-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import mapConfig from './assets/geometry-map/map_config.json';
 import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 
@@ -13,7 +12,6 @@ export interface CharacterCommand {
 }
 
 // The ground ray resolves the actual foot height after terrain destruction.
-const spawnColumns = mapConfig.spawnPoints.map(({ x }) => x);
 const up = { x: 0, y: -1 };
 const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
@@ -70,6 +68,7 @@ export class CharacterController {
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
     private readonly onFall: () => boolean,
     private readonly emit: EmitCue,
+    private readonly spawnColumns: readonly number[],
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -245,6 +244,7 @@ export class CharacterController {
   }
 
   private respawn() {
+    const { spawnColumns } = this;
     const start = this.index % spawnColumns.length;
     const preferred = [...spawnColumns.slice(start), ...spawnColumns.slice(0, start)];
     let spawn = this.findSpawn(preferred);

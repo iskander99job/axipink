@@ -23,10 +23,10 @@ export function fillPolygon(contours, matrix, rule) {
   return boolean(paths, ClipType.ctUnion, rule === 'evenodd' ? PolyFillType.pftEvenOdd : nonzero);
 }
 
-export function strokePolygon(contours, matrix, width, tolerance, cap = 'round') {
+export function strokePolygon(contours, matrix, width, tolerance, cap = 'round', join = 'round') {
   const offset = new ClipperOffset(2, tolerance * precision);
   for (const { points, closed } of contours) {
-    offset.AddPath(points.map(toInt), JoinType.jtRound, closed ? EndType.etClosedLine : cap === 'butt' ? EndType.etOpenButt : EndType.etOpenRound);
+    offset.AddPath(points.map(toInt), join === 'round' ? JoinType.jtRound : JoinType.jtMiter, closed ? EndType.etClosedLine : cap === 'butt' ? EndType.etOpenButt : EndType.etOpenRound);
   }
   const paths = [];
   offset.Execute(paths, width * precision / 2);
@@ -55,6 +55,13 @@ export function triangulate(tree, emit) {
 
 export function polygonPaths(polygon) {
   return Clipper.PolyTreeToPaths(polygon);
+}
+
+export function transformPaths(paths, scale, offsetX, offsetY) {
+  return paths.map((path) => path.map((point) => {
+    const [x, y] = toPoint(point);
+    return toInt([x * scale + offsetX, y * scale + offsetY]);
+  }));
 }
 
 export function unionPaths(paths) {

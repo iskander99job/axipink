@@ -2,26 +2,26 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { ServerMetrics } from './load/server-metrics';
 import type { MetricCommand, MetricReply } from './load/server-metrics';
-import { readFile } from 'node:fs/promises';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../src/terrain-polygons';
-import type { SolidSource } from '../src/terrain-state';
 import { duelRoom, lanPort, privateDuelRoom } from '../src/network/protocol';
 import { DuelRoom } from './duel-room';
 import { CheckpointStore } from './db/checkpoints';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
-import map from '../src/assets/geometry-map/map_config.json';
+import { maps } from '../src/maps';
+import { loadMapSources } from './map-sources';
 
-const [json, clipper] = await Promise.all([
-  readFile(new URL('../src/generated/terrain-solid.json', import.meta.url), 'utf8'),
+const [sources, clipper] = await Promise.all([
+  loadMapSources(),
   createClipper(),
   rapier.init(),
 ]);
-const source: SolidSource = JSON.parse(json);
-const mapVersion = createHash('sha256').update(JSON.stringify([map, source])).digest('hex');
+const arenas = new Map(Array.from(sources, ([id, source]) => [id, {
+  source, version: createHash('sha256').update(JSON.stringify([maps[id], source])).digest('hex'),
+}]));
 const pool = createPool();
 try {
   await assertSchema(pool);
@@ -37,7 +37,7 @@ const server = new Server({
 });
 server.onBeforeShutdown(() => { checkpoints.stopAccepting(); });
 server.onShutdown(() => checkpoints.shutdown());
-const roomOptions = { source, polygons: new TerrainPolygons(clipper), metrics, checkpoints, mapVersion };
+const roomOptions = { arenas, polygons: new TerrainPolygons(clipper), metrics, checkpoints };
 server.define(duelRoom, DuelRoom, roomOptions);
 server.define(privateDuelRoom, DuelRoom, roomOptions);
 try {

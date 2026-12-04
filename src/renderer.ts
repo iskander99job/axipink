@@ -1,10 +1,13 @@
 import { Container, WebGLRenderer } from 'pixi.js';
-import backgroundUrl from './generated/background.bin?url';
-import terrainUrl from './generated/terrain.bin?url';
-import mapConfig from './assets/geometry-map/map_config.json';
+import { maps } from './maps';
+import type { MapConfig, MapId } from './maps';
 import { loadVectorLayer } from './map-mesh';
 
-export async function createRenderer(antialias: boolean) {
+const layers = import.meta.glob<string>('./generated/maps/*/*.bin', {
+  eager: true, query: '?url', import: 'default',
+});
+
+export async function createRenderer(antialias: boolean, mapConfig: MapConfig) {
   const renderer = new WebGLRenderer();
   await renderer.init({
     background: mapConfig.background.fallbackColor,
@@ -18,12 +21,19 @@ export async function createRenderer(antialias: boolean) {
   return renderer;
 }
 
-export async function createMap() {
+export async function createMap(id: MapId) {
+  const mapConfig = maps[id];
+  const backgroundUrl = layers[`./generated/maps/${id}/background.bin`];
+  const terrainUrl = layers[`./generated/maps/${id}/terrain.bin`];
+  if (!backgroundUrl || !terrainUrl) throw Error(`Векторные слои карты ${id} недоступны.`);
   const [background, terrain] = await Promise.all([
     loadVectorLayer(backgroundUrl, 'background'),
     loadVectorLayer(terrainUrl, 'terrain'),
   ]);
-  if (background.width !== terrain.width || background.height !== terrain.height) {
+  if (background.width !== mapConfig.svgWidth || background.height !== mapConfig.svgHeight ||
+      terrain.width !== mapConfig.worldWidth || terrain.height !== mapConfig.worldHeight) {
+    background.dispose();
+    terrain.dispose();
     throw new Error('Размеры векторных слоёв карты различаются.');
   }
   const world = new Container({ eventMode: 'none' });

@@ -1,0 +1,67 @@
+{
+  "worldWidth": 3600,
+  "worldHeight": 1800,
+  "waterY": 1580,
+  "svgWidth": 1400,
+  "svgHeight": 700,
+  "viewBox": "0 0 1400 700",
+  "terrainTransform": {
+    "scale": 1,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "camera": {
+    "initialZoom": 1
+  },
+  "spawnCoordinateSpace": "world",
+  "spawnAnchor": "feet",
+  "spawnPoints": [
+    {
+      "id": "S1",
+      "x": 616,
+      "y": 309
+    },
+    {
+      "id": "S2",
+      "x": 1088,
+      "y": 617
+    },
+    {
+      "id": "S3",
+      "x": 1160,
+      "y": 986
+    },
+    {
+      "id": "S4",
+      "x": 1516,
+      "y": 854
+    },
+    {
+      "id": "S5",
+      "x": 3058,
+      "y": 146
+    },
+    {
+      "id": "S6",
+      "x": 2608,
+      "y": 502
+    },
+    {
+      "id": "S7",
+      "x": 1990,
+      "y": 1121
+    },
+    {
+      "id": "S8",
+      "x": 2544,
+      "y": 1279
+    }
+  ],
+  "background": {
+    "mode": "viewport-cover",
+    "position": "center",
+    "fallbackColor": "#83bad8",
+    "parallax": 0
+  },
+  "qaStatus": "pending-game-tests"
+}
