@@ -233,6 +233,7 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
   const { worldWidth, worldHeight, svgWidth, svgHeight } = map;
   const { scale, offsetX, offsetY } = map.terrainTransform;
   if (![worldWidth, worldHeight, svgWidth, svgHeight].every((n) => Number.isSafeInteger(n) && n > 0) ||
+      worldWidth * svgHeight !== worldHeight * svgWidth ||
       !Number.isFinite(scale) || scale <= 0 || !Number.isFinite(offsetX) || !Number.isFinite(offsetY)) {
     throw Error(`Invalid dimensions or terrain transform for map ${id}`);
   }
@@ -246,7 +247,7 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
       !map.spawnPoints.some(({ x }) => x > worldWidth / 2)) {
     throw Error(`Expected world-space foot spawn points on both sides of map ${id}`);
   }
-  const worldScale = Math.min(worldWidth / svgWidth, worldHeight / svgHeight);
+  const worldScale = worldWidth / svgWidth;
   const transform = { scale: scale * worldScale, offsetX: offsetX * worldScale, offsetY: offsetY * worldScale };
   await mkdir(targetDir, { recursive: true });
   for (const name of ['background', 'terrain']) {
