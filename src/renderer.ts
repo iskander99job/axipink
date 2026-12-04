@@ -1,4 +1,4 @@
-import { Container, WebGLRenderer } from 'pixi.js';
+import { Container, Graphics, WebGLRenderer } from 'pixi.js';
 import { maps } from './maps';
 import type { MapConfig, MapId } from './maps';
 import { loadVectorLayer } from './map-mesh';
@@ -22,7 +22,7 @@ export async function createRenderer(antialias: boolean, mapConfig: MapConfig) {
 }
 
 export async function createMap(id: MapId) {
-  const mapConfig = maps[id];
+  const mapConfig: MapConfig = maps[id];
   const backgroundUrl = layers[`./generated/maps/${id}/background.bin`];
   const terrainUrl = layers[`./generated/maps/${id}/terrain.bin`];
   if (!backgroundUrl || !terrainUrl) throw Error(`Векторные слои карты ${id} недоступны.`);
@@ -37,6 +37,13 @@ export async function createMap(id: MapId) {
     throw new Error('Размеры векторных слоёв карты различаются.');
   }
   const world = new Container({ eventMode: 'none' });
+  const { waterY, worldWidth, worldHeight } = mapConfig;
+  if (waterY !== undefined) {
+    const water = new Graphics({ label: 'water', eventMode: 'none' });
+    water.rect(0, waterY, worldWidth, worldHeight - waterY).fill(0x267fae);
+    water.moveTo(0, waterY).lineTo(worldWidth, waterY).stroke({ width: 2, color: 0x8ddcec });
+    world.addChild(water);
+  }
   world.addChild(terrain.layer);
   return {
     world,

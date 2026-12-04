@@ -4,6 +4,7 @@ import amusementPark from './assets/maps/amusement-park/map_config.json';
 export interface MapConfig {
   worldWidth: number;
   worldHeight: number;
+  waterY?: number;
   svgWidth: number;
   svgHeight: number;
   spawnPoints: readonly { x: number; y: number }[];

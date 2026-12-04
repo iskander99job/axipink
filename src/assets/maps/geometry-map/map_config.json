@@ -1,6 +1,7 @@
 {
   "worldWidth": 1400,
   "worldHeight": 700,
+  "waterY": 600,
   "svgWidth": 1400,
   "svgHeight": 700,
   "viewBox": "0 0 1400 700",

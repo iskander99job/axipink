@@ -237,6 +237,9 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
       !Number.isFinite(scale) || scale <= 0 || !Number.isFinite(offsetX) || !Number.isFinite(offsetY)) {
     throw Error(`Invalid dimensions or terrain transform for map ${id}`);
   }
+  if (map.waterY !== undefined && (!Number.isFinite(map.waterY) || map.waterY < 0 || map.waterY >= worldHeight)) {
+    throw Error(`Invalid water level for map ${id}`);
+  }
   if (map.spawnCoordinateSpace !== 'world' || map.spawnAnchor !== 'feet' ||
       !map.spawnPoints.every(({ x, y }) => Number.isFinite(x) && x > 0 && x < worldWidth &&
         Number.isFinite(y) && y > 0 && y < worldHeight) ||
