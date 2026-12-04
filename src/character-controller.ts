@@ -69,6 +69,7 @@ export class CharacterController {
     private readonly onFall: () => boolean,
     private readonly emit: EmitCue,
     private readonly spawnColumns: readonly number[],
+    private readonly waterY?: number,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -194,7 +195,8 @@ export class CharacterController {
     const pos = this.body.translation();
     const x = pos.x * scale, y = pos.y * scale;
     const margin = config.respawnMargin;
-    if (this.pendingSpawn || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
+    const touchesWater = this.waterY !== undefined && y + height >= this.waterY;
+    if (this.pendingSpawn || touchesWater || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
       if (this.pendingSpawn || !this.onFall()) this.respawn();
       return;
     }
@@ -279,7 +281,9 @@ export class CharacterController {
       const hit = this.world.castRayAndGetNormal(ray, (this.mapHeight + config.respawnMargin) / scale, true,
         this.api.QueryFilterFlags.ONLY_FIXED, undefined, this.collider);
       if (!hit || -hit.normal.y < minGroundNormal) continue;
-      const y = hit.timeOfImpact * scale - config.respawnMargin - height - config.spawnClearance;
+      const groundY = hit.timeOfImpact * scale - config.respawnMargin;
+      if (this.waterY !== undefined && groundY >= this.waterY) continue;
+      const y = groundY - height - config.spawnClearance;
       if (!this.overlapsSolid(x, y, height) && !this.occupiedSpawn(x, y)) return { x, y };
     }
   }

@@ -113,6 +113,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   private planDuelSpawns() {
     const { radius, halfSegment, spawnClearance, collisionOffset, groundReach, maxSlopeDegrees } = characterConfig;
     const height = halfSegment + radius;
+    const { waterY } = this.mapConfig;
     const shape = new this.api.Capsule(halfSegment / unitsPerMeter, radius / unitsPerMeter);
     const minGroundNormal = Math.cos(maxSlopeDegrees * Math.PI / 180);
     const resolve = ({ x, y }: SpawnPosition) => {
@@ -128,7 +129,9 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       if (!hit || -hit.normal1.y < minGroundNormal) return;
       const center = { x: start.x, y: start.y + hit.time_of_impact };
       const centerY = center.y * unitsPerMeter;
-      if (centerY + height > this.height || this.overlapsSolid(x, centerY, 0) ||
+      const feetY = centerY + height;
+      if (feetY > this.height || (waterY !== undefined && feetY + collisionOffset >= waterY) ||
+        this.overlapsSolid(x, centerY, 0) ||
         this.world.intersectionWithShape(center, 0, shape, flags)) return;
       return { x, y: centerY };
     };
@@ -248,7 +251,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
           if (!this.battle) return false;
           this.battle.fall(index);
           return true;
-        }, this.emit, this.spawnColumns);
+        }, this.emit, this.spawnColumns, this.mapConfig.waterY);
       this.characters.push(character);
       this.actorAdded(character);
     }

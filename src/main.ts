@@ -72,6 +72,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     } else {
       physics = await PhysicsWorld.load(world, terrain, mapConfig, emit);
     }
+    map.bringWaterToFront();
   } catch (error) {
     terrain?.dispose();
     effects.dispose();
