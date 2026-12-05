@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createEndpoint, createRouter } from '@colyseus/core';
 import type { Pool } from 'pg';
-import { readMaxProfile } from '../src/platform/user-profile';
+import { readMaxProfile } from '../../src/platform/user-profile';
 
 const maxAgeSeconds = 3600;
 const maxInitDataLength = 16_384;

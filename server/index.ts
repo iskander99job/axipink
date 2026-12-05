@@ -13,7 +13,7 @@ import { CheckpointStore } from './db/checkpoints';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
 import { maps } from '../src/maps';
 import { loadMapSources } from './map-sources';
-import { maxAuthRouter } from './max-auth';
+import { maxAuthRouter } from './api/max-auth';
 
 const [sources, clipper] = await Promise.all([
   loadMapSources(),
