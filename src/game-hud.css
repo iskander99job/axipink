@@ -58,11 +58,11 @@
 }
 
 .avatar-player {
-  background: #182f406b url('./assets/bear/bear.svg') center / 100% no-repeat;
+  background: #182f406b url('./assets/characters/bear/battle/bear.svg') center / 100% no-repeat;
 }
 
 .avatar-opponent {
-  background: #182f406b url('./assets/ui/Bear_Portrait.svg') center / 100% no-repeat;
+  background: #182f406b url('./assets/characters/bear/showcase/portrait.svg') center / 100% no-repeat;
 }
 
 .fighter-stats { flex: 1; min-width: 0; }

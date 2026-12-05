@@ -1,6 +1,6 @@
 import { mountCatalog } from '../shared/catalog';
 
-const image = new URL('../../assets/ui/Bear_Static.svg', import.meta.url).href;
+const image = new URL('../../assets/characters/bear/showcase/static.svg', import.meta.url).href;
 const fighters = [
   { name: 'Рыцарь', colors: ['#c178ff', '#f094ea'], level: 1 },
   { name: 'Страж', colors: ['#ffe338', '#ffd77d'], level: 4 },

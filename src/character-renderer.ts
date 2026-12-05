@@ -7,9 +7,9 @@ import type { WeaponArt } from './weapon-art';
 import motion from './assets/weapons/weapon-motion.config.json';
 import type { Point, WeaponConfig } from './weapon-config';
 import { decodeVectorLayer } from './map-mesh';
-import rig from './assets/bear/rig.json';
-import walk from './assets/bear/walk.config.json';
-import backflip from './assets/bear/backflip.config.json';
+import rig from './assets/characters/bear/battle/rig.json';
+import walk from './assets/characters/bear/battle/animations/walk.config.json';
+import backflip from './assets/characters/bear/battle/animations/backflip.config.json';
 import bearUrl from './generated/bear.bin?url';
 
 type Part = keyof typeof rig.parts;
