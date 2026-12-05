@@ -1,12 +1,12 @@
 import { decodeVectorLayer } from './map-mesh';
 import { weapons } from './weapon-config';
 
-const urls = import.meta.glob<string>('./generated/weapon-*.bin', { eager: true, query: '?url', import: 'default' });
+const urls = import.meta.glob<string>('./generated/weapons/bazooka/level1/*.bin', { eager: true, query: '?url', import: 'default' });
 
 export async function loadWeaponArt() {
   const names = new Set(Object.values(weapons).flatMap((weapon) => [weapon.held.art, weapon.projectile.art]));
   const assets = new Map(await Promise.all([...names].map(async (name) => {
-    const url = urls[`./generated/weapon-${name}.bin`];
+    const url = urls[`./generated/weapons/bazooka/level1/${name}.bin`];
     if (!url) throw Error(`Отсутствует векторный ресурс ${name}`);
     const response = await fetch(url);
     if (!response.ok) throw Error(`Ресурс ${name} недоступен: HTTP ${response.status}`);

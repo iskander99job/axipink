@@ -8,12 +8,6 @@ const inventory = [
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
     colors: ['#4cdef2', '#758cf3'],
   },
-  {
-    weapon: weapons.grenade,
-    image: new URL('../../assets/weapons/grenade.svg', import.meta.url).href,
-    description: 'Граната отскакивает от грунта и взрывается по таймеру.',
-    colors: ['#c3ef34', '#6cf298'],
-  },
 ] as const;
 
 export function mountArsenal(screen: HTMLElement) {

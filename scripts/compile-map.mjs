@@ -283,8 +283,10 @@ meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
 await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshes]));
 console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);
 
-const weaponsDir = new URL('../src/assets/weapons/', import.meta.url);
-for (const file of (await readdir(weaponsDir)).filter((name) => name.endsWith('.svg')).sort()) {
-  const [layer] = compile(await readFile(new URL(file, weaponsDir), 'utf8'), false, undefined, 0.055);
-  await writeFile(new URL(`weapon-${file.slice(0, -4)}.bin`, outputDir), encode(layer));
+const bazookaDir = new URL('../src/assets/weapons/bazooka/level1/', import.meta.url);
+const bazookaOutputDir = new URL('weapons/bazooka/level1/', outputDir);
+await mkdir(bazookaOutputDir, { recursive: true });
+for (const file of ['bazooka.svg', 'rocket.svg']) {
+  const [layer] = compile(await readFile(new URL(file, bazookaDir), 'utf8'), false, undefined, 0.055);
+  await writeFile(new URL(`${file.slice(0, -4)}.bin`, bazookaOutputDir), encode(layer));
 }

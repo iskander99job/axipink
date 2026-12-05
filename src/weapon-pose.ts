@@ -1,6 +1,6 @@
 import { maxAimAngle, minAimAngle } from './weapon-config';
 import type { Point, WeaponConfig } from './weapon-config';
-import motion from './assets/weapons/weapon-motion.config.json';
+import motion from './assets/weapons/bazooka/level1/weapon-motion.config.json';
 import { characterConfig } from './character-config';
 import rig from './assets/bear/rig.json';
 import walk from './assets/bear/walk.config.json';
