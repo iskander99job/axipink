@@ -125,6 +125,22 @@
   font-size: calc(50 * var(--unit));
 }
 .upgrade-button img { width: calc(75 * var(--unit)); }
+.upgrade-button-yellow {
+  background: linear-gradient(#ffe88c, #ffc857);
+  box-shadow: inset 0 calc(-8 * var(--unit)) #ab630036,
+              0 calc(8 * var(--unit)) #0001;
+  color: #633600;
+  font-size: calc(43 * var(--unit));
+  white-space: nowrap;
+}
+.upgrade-button-price {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--unit));
+  padding-inline-start: calc(16 * var(--unit));
+  border-inline-start: 1px solid #63360040;
+}
+.upgrade-button-price img { width: calc(58 * var(--unit)); }
 .upgrade-button:disabled { filter: grayscale(1); cursor: default; }
 .character-panels {
   position: absolute;
