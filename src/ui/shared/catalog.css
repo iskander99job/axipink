@@ -102,6 +102,7 @@
   justify-items: center;
   gap: calc(16 * var(--unit));
 }
+.arsenal-upgrade-examples { grid-auto-flow: column; }
 #upgrade-level {
   border-radius: 99px;
   padding: calc(6 * var(--unit)) calc(33 * var(--unit));
