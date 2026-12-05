@@ -1,0 +1,54 @@
+{
+  "weaponId": "teleport_grenade",
+  "level": 3,
+  "displayName": "Телепорт-граната",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 36
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 369
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 36
+    }
+  },
+  "arsenalUi": {
+    "y": -72
+  },
+  "visualHold": "one-handed",
+  "arm": "arm_near",
+  "nativeFacing": "left",
+  "mirrorWithCharacter": true,
+  "characterViewBox": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "assetViewBox": [
+    0,
+    0,
+    700,
+    700
+  ],
+  "renderOrder": "before:arm_near",
+  "scale": 0.19,
+  "offset": {
+    "x": 0,
+    "y": 0
+  },
+  "armPoseOffset": {
+    "x": 0,
+    "y": 0,
+    "angle": -8
+  },
+  "nearArmMotionWeight": 0.35,
+  "grip_near": {
+    "x": 585,
+    "y": 280
+  }
+}

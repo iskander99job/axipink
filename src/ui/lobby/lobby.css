@@ -204,6 +204,25 @@
   width: calc(736 * var(--unit));
   transform: translateX(-50%);
 }
+.preview-shadow {
+  position: absolute;
+  top: calc(50% + 214 * var(--unit));
+  left: calc(50% + 5 * var(--unit));
+  width: calc(310 * var(--unit));
+  height: calc(36 * var(--unit));
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse, #3c537b70 0%, #3c537b38 45%, transparent 72%);
+}
+.bear-preview-shadow {
+  --paw-shadow: radial-gradient(ellipse, #3c537b70 0%, #3c537b38 45%, transparent 72%);
+  top: calc(50% + 234 * var(--unit));
+  left: calc(50% - 24 * var(--unit));
+  width: calc(310 * var(--unit));
+  height: calc(28 * var(--unit));
+  background:
+    var(--paw-shadow) left center / calc(125 * var(--unit)) calc(22 * var(--unit)) no-repeat,
+    var(--paw-shadow) right center / calc(150 * var(--unit)) 100% no-repeat;
+}
 .bear {
   position: absolute;
   top: calc(50% - 243.6 * var(--unit));

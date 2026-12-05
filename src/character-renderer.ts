@@ -4,7 +4,7 @@ import type { PartPose, Pose } from './weapon-pose';
 export { bearScale, nativeDirection, pivots } from './weapon-pose';
 export type { PartPose, Pose } from './weapon-pose';
 import type { WeaponArt } from './weapon-art';
-import motion from './assets/weapons/weapon-motion.config.json';
+import motion from './assets/weapons/bazooka/level1/weapon-motion.config.json';
 import type { Point, WeaponConfig } from './weapon-config';
 import { decodeVectorLayer } from './map-mesh';
 import rig from './assets/characters/bear/battle/rig.json';

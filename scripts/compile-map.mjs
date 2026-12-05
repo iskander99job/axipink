@@ -284,7 +284,32 @@ await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshe
 console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);
 
 const weaponsDir = new URL('../src/assets/weapons/', import.meta.url);
-for (const file of (await readdir(weaponsDir)).filter((name) => name.endsWith('.svg')).sort()) {
-  const [layer] = compile(await readFile(new URL(file, weaponsDir), 'utf8'), false, undefined, 0.055);
-  await writeFile(new URL(`weapon-${file.slice(0, -4)}.bin`, outputDir), encode(layer));
+for (const family of await readdir(weaponsDir, { withFileTypes: true })) {
+  if (!family.isDirectory()) continue;
+  const familyDir = new URL(`${family.name}/`, weaponsDir);
+  for (const entry of await readdir(familyDir, { withFileTypes: true })) {
+    const match = /^level([1-9]\d*)$/.exec(entry.name);
+    if (!entry.isDirectory() || !match) continue;
+    const levelDir = new URL(`${entry.name}/`, familyDir);
+    const targetDir = new URL(`weapons/${family.name}/${entry.name}/`, outputDir);
+    const configPath = `${family.name}/${entry.name}/weapon.config.json`;
+    const config = JSON.parse(await readFile(new URL('weapon.config.json', levelDir), 'utf8'));
+    if (config.weaponId !== family.name || config.level !== Number(match[1])) {
+      throw Error(`Invalid weapon ID or level in ${configPath}`);
+    }
+    if (typeof config.displayName !== 'string' || !config.displayName.trim()) {
+      throw Error(`Expected a non-empty displayName in ${configPath}`);
+    }
+    await mkdir(targetDir, { recursive: true });
+    const files = [['weapon.svg', config.weaponId]];
+    if (family.name === 'bazooka') files.push(['rocket.svg', 'rocket']);
+    for (const [file, art] of files) {
+      try {
+        const [layer] = compile(await readFile(new URL(file, levelDir), 'utf8'), false, undefined, 0.055);
+        await writeFile(new URL(`${art}.bin`, targetDir), encode(layer));
+      } catch (cause) {
+        throw Error(`Failed to compile ${family.name}/${entry.name}/${file}`, { cause });
+      }
+    }
+  }
 }

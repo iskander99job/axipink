@@ -30,7 +30,7 @@ jobs:
   deploy:
     if: >-
       github.ref == 'refs/heads/main' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/characters')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/weapons')
     needs: build
     runs-on: ubuntu-latest
     permissions:

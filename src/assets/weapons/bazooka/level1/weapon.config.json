@@ -1,0 +1,47 @@
+{
+  "weaponId": "bazooka",
+  "level": 1,
+  "displayName": "Базука",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 50
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 540
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 46
+    }
+  },
+  "arsenalUi": {
+    "y": 0
+  },
+  "nativeFacing": "right",
+  "scale": 1.26,
+  "pivot": {
+    "x": 165,
+    "y": 232
+  },
+  "offset": {
+    "x": 270,
+    "y": 353
+  },
+  "grip_near": {
+    "x": 165,
+    "y": 232
+  },
+  "grip_far": {
+    "x": 360,
+    "y": 163
+  },
+  "muzzle": {
+    "x": 445.5,
+    "y": 127.5
+  },
+  "minAimAngle": -90,
+  "maxAimAngle": 90,
+  "renderOrder": "before:arm_far"
+}

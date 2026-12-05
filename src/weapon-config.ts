@@ -1,4 +1,4 @@
-import bazooka from './assets/weapons/bazooka.config.json';
+import bazooka from './assets/weapons/bazooka/level1/weapon.config.json';
 
 export const minAimAngle = bazooka.minAimAngle;
 export const maxAimAngle = bazooka.maxAimAngle;
@@ -27,22 +27,13 @@ export interface WeaponConfig {
 
 export const weapons: Readonly<Record<string, WeaponConfig>> = {
   bazooka: {
-    label: 'Базука',
+    label: bazooka.displayName,
     held: { art: bazooka.weaponId, scale: bazooka.scale, pivot: bazooka.pivot, mount: bazooka.offset,
       nativeDirection: bazooka.nativeFacing === 'right' ? 1 : -1,
       nearGrip: bazooka.grip_near, farGrip: bazooka.grip_far, muzzle: bazooka.muzzle },
-    projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
+    projectile: { art: 'rocket', width: 11, pivot: { x: 300, y: 200 }, radius: 3.1, gravityScale: 0.7,
       restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
     minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
     explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260, maxDamage: 50, damageRadius: 85 },
-  },
-  grenade: {
-    label: 'Граната',
-    held: { art: 'grenade', scale: 4.2, pivot: { x: 9, y: 13 }, mount: { x: 252, y: 343 },
-      nearGrip: { x: 9, y: 14 }, muzzle: { x: 17, y: 11 } },
-    projectile: { art: 'grenade', width: 9, pivot: { x: 9, y: 11 }, radius: 4.5, gravityScale: 1.25,
-      restitution: 0.64, mode: 'timer', lifetime: 2.5, orientToVelocity: false },
-    minSpeed: 110, maxSpeed: 370, chargeSeconds: 1.05,
-    explosion: { cutRadius: 38, forceRadius: 78, impulseSpeed: 225, maxDamage: 60, damageRadius: 78 },
   },
 };

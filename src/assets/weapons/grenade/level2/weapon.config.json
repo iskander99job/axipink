@@ -1,0 +1,53 @@
+{
+  "weaponId": "grenade",
+  "level": 2,
+  "displayName": "Граната",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 53
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 347
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 41
+    }
+  },
+  "arsenalUi": {
+    "y": -63
+  },
+  "visualHold": "one-handed",
+  "arm": "arm_near",
+  "nativeFacing": "left",
+  "characterViewBox": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "assetViewBox": [
+    0,
+    0,
+    320,
+    341
+  ],
+  "renderOrder": "before:arm_near",
+  "scale": 0.38,
+  "offset": {
+    "x": 0,
+    "y": 0
+  },
+  "armPoseOffset": {
+    "x": 0,
+    "y": 0,
+    "angle": -8
+  },
+  "nearArmMotionWeight": 0.35,
+  "grip_near": {
+    "x": 245,
+    "y": 180
+  }
+}
