@@ -76,14 +76,10 @@
   top: calc(115 * var(--unit));
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: calc(8 * var(--unit) + 10px);
   margin: 0;
   white-space: nowrap;
   font-size: calc(82 * var(--unit));
 }
-.player-name img { width: calc(50 * var(--unit)); }
 .character-arrow {
   position: absolute;
   top: calc(50% - 44 * var(--unit));
