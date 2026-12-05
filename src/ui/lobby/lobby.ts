@@ -173,7 +173,10 @@ async function playMission(difficulty: BotDifficulty) {
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    await startMission(orientation, difficulty, () => showLobby());
+    await startMission(orientation, difficulty, () => showLobby(), () => {
+      showLobby();
+      void playMission(difficulty);
+    });
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');

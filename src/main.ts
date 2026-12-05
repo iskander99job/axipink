@@ -20,8 +20,9 @@ import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
-export function startMission(orientation: OrientationManager, difficulty: BotDifficulty, returnToMenu: () => void) {
-  return startBattle(orientation, returnToMenu, difficulty);
+export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
+  returnToMenu: () => void, restartMission: () => void) {
+  return startBattle(orientation, returnToMenu, difficulty, undefined, restartMission);
 }
 
 export function startLanBattle(orientation: OrientationManager, network: LanClient, signal: AbortSignal, returnToMenu: () => void) {
@@ -29,7 +30,7 @@ export function startLanBattle(orientation: OrientationManager, network: LanClie
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: () => void, difficulty?: BotDifficulty,
-  lan?: { network: LanClient; signal: AbortSignal }) {
+  lan?: { network: LanClient; signal: AbortSignal }, restartMission?: () => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
@@ -216,12 +217,9 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
 
   mode.onchange = () => changeMode(mode.value === 'battle');
   restartBattle.onclick = () => {
-    if (!battle?.finished || disposed) return;
+    if (!battle?.finished || disposed || !restartMission) return;
     dispose();
-    void startBattle(orientation, returnToMenu, difficulty).catch((error: unknown) => {
-      console.error(error);
-      returnToMenu();
-    });
+    restartMission();
   };
 
   function bindCanvas(canvas: HTMLCanvasElement) {
