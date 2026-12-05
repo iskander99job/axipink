@@ -215,7 +215,7 @@
 }
 .bear-preview-shadow {
   --paw-shadow: radial-gradient(ellipse, #3c537b70 0%, #3c537b38 45%, transparent 72%);
-  top: calc(50% + 250 * var(--unit));
+  top: calc(50% + 234 * var(--unit));
   left: calc(50% - 24 * var(--unit));
   width: calc(310 * var(--unit));
   height: calc(28 * var(--unit));
