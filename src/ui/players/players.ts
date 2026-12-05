@@ -3,7 +3,7 @@ import { mountCatalog } from '../shared/catalog';
 
 const image = new URL('../../assets/characters/bear/showcase/static.svg', import.meta.url).href;
 const fighters = [
-  { name: bear.name, colors: ['#4cdef2', '#758cf3'], level: 9, image },
+  { ...bear, colors: ['#4cdef2', '#758cf3'], level: 9, image },
 ] as const;
 
 export function mountPlayers(screen: HTMLElement) {
@@ -13,7 +13,12 @@ export function mountPlayers(screen: HTMLElement) {
 
   mountCatalog(screen, fighters, 0, (fighter) => {
     name.textContent = fighter.name;
-    info.textContent = `${fighter.name} в вашем списке бойцов.`;
+    info.textContent = fighter.description;
+    for (const [key, prop] of Object.entries(fighter.props)) {
+      const row = screen.querySelector<HTMLElement>(`[data-stat="${key}"]`)!;
+      row.querySelector('dt span')!.textContent = prop.name;
+      row.querySelector('dd')!.textContent = String(prop.value);
+    }
     upgrade.textContent = `До ${fighter.level + 1}-го уровня`;
   });
 }
