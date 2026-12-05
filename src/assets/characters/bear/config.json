@@ -1,5 +1,6 @@
 {
   "name": "Лучник",
+  "minLevel": 9,
   "description": "Лучник в вашем списке бойцов.",
   "props": {
     "critical": {
