@@ -2,6 +2,20 @@
   "weaponId": "grenade",
   "level": 2,
   "displayName": "Граната",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 53
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 347
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 41
+    }
+  },
   "arsenalUi": {
     "y": -63
   },

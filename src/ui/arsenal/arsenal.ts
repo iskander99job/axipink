@@ -7,15 +7,12 @@ const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/i
   eager: true, query: '?url', import: 'default',
 });
 
-const levelConfigs = import.meta.glob<{ arsenalUi?: { y: number } }>(
+const statKeys = ['damage', 'speed', 'radius'] as const;
+type WeaponProps = Record<(typeof statKeys)[number], { name: string; value: number }>;
+
+const levelConfigs = import.meta.glob<{ arsenalUi?: { y: number }; props?: WeaponProps }>(
   '../../assets/weapons/*/level[123]/weapon.config.json', { eager: true, import: 'default' },
 );
-
-const bazookaLevels = [
-  { damage: weapons.bazooka.explosion.maxDamage, speed: weapons.bazooka.maxSpeed, radius: weapons.bazooka.explosion.cutRadius },
-  { damage: 60, speed: weapons.bazooka.maxSpeed, radius: 50 },
-  { damage: 70, speed: weapons.bazooka.maxSpeed, radius: 54 },
-];
 
 const inventory: readonly {
   id: string;
@@ -23,7 +20,7 @@ const inventory: readonly {
   image: string;
   colors: readonly [string, string];
   description: string;
-  levels?: readonly (typeof bazookaLevels)[number][];
+  canUpgrade?: boolean;
 }[] = [
   {
     id: 'bazooka',
@@ -31,7 +28,7 @@ const inventory: readonly {
     image: levelIcons['../../assets/weapons/bazooka/level1/icon.png'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
-    levels: bazookaLevels,
+    canUpgrade: true,
   },
   {
     id: 'grenade',
@@ -54,9 +51,11 @@ export function mountArsenal(screen: HTMLElement) {
   const name = screen.querySelector<HTMLElement>('#arsenal-character-name')!;
   const info = screen.querySelector<HTMLElement>('#arsenal-character-info')!;
   const stats = screen.querySelector<HTMLElement>('.character-stats')!;
-  const damage = screen.querySelector<HTMLElement>('#weapon-damage')!;
-  const speed = screen.querySelector<HTMLElement>('#weapon-speed')!;
-  const radius = screen.querySelector<HTMLElement>('#weapon-radius')!;
+  const statRows = statKeys.map((key) => {
+    const value = screen.querySelector<HTMLElement>(`#weapon-${key}`)!;
+    const label = value.parentElement!.querySelector<HTMLElement>('dt span')!;
+    return { key, label, value };
+  });
 
   const levelButtons = screen.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
   const upgrade = screen.querySelector<HTMLElement>('#arsenal-upgrade')!;
@@ -90,8 +89,7 @@ export function mountArsenal(screen: HTMLElement) {
     preview.src = levelIcons[`${levelPath}/icon.png`] ?? selectedWeapon.image;
     const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
     preview.style.setProperty('--arsenal-preview-y', String(offsetY));
-    const levels = selectedWeapon.levels;
-    const currentLevel = levels ? ownedLevel : 1;
+    const currentLevel = selectedWeapon.canUpgrade ? ownedLevel : 1;
     levelButtons.forEach((button, index) => {
       button.setAttribute('aria-pressed', String(index + 1 === level));
       if (index + 1 === currentLevel) {
@@ -101,17 +99,18 @@ export function mountArsenal(screen: HTMLElement) {
         button.removeAttribute('aria-current');
       }
     });
-    stats.hidden = !levels;
-    upgrade.hidden = !levels || level <= currentLevel;
+    const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${currentLevel}/weapon.config.json`]?.props;
+    const selected = levelConfigs[`${levelPath}/weapon.config.json`]?.props;
+    stats.hidden = !current || !selected;
+    upgrade.hidden = !selectedWeapon.canUpgrade || level <= currentLevel;
     requirement.hidden = level <= currentLevel + 1;
     requirement.textContent = requirement.hidden ? '' : `Требуется Ур. ${level - 1}`;
     upgradeButton.hidden = level !== currentLevel + 1;
-    if (levels) {
-      const current = levels[currentLevel - 1];
-      const selected = levels[level - 1];
-      renderStat(damage, current.damage, selected.damage);
-      renderStat(speed, current.speed, selected.speed);
-      renderStat(radius, current.radius, selected.radius);
+    if (current && selected) {
+      for (const { key, label, value } of statRows) {
+        label.textContent = selected[key].name;
+        renderStat(value, current[key].value, selected[key].value);
+      }
     }
   }
 
@@ -119,7 +118,7 @@ export function mountArsenal(screen: HTMLElement) {
     button.addEventListener('click', () => selectLevel(index + 1));
   });
   upgradeButton.addEventListener('click', () => {
-    if (!selectedWeapon.levels || selectedLevel !== ownedLevel + 1) return;
+    if (!selectedWeapon.canUpgrade || selectedLevel !== ownedLevel + 1) return;
     ownedLevel = selectedLevel;
     try {
       localStorage.setItem(storageKey, String(ownedLevel));
@@ -132,7 +131,7 @@ export function mountArsenal(screen: HTMLElement) {
 
   mountCatalog(screen, inventory, 0, (item) => {
     selectedWeapon = item;
-    selectLevel(item.levels ? ownedLevel : 1);
+    selectLevel(item.canUpgrade ? ownedLevel : 1);
     name.textContent = item.name;
     info.textContent = item.description;
   });

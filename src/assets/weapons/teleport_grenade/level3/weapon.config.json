@@ -2,6 +2,20 @@
   "weaponId": "teleport_grenade",
   "level": 3,
   "displayName": "Телепорт-граната",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 36
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 369
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 36
+    }
+  },
   "arsenalUi": {
     "y": -72
   },

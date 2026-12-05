@@ -2,6 +2,20 @@
   "weaponId": "bazooka",
   "level": 2,
   "displayName": "Базука",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 60
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 540
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 50
+    }
+  },
   "arsenalUi": {
     "y": -5
   },
