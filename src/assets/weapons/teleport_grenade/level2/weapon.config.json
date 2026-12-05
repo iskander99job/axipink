@@ -1,7 +1,7 @@
 {
   "weaponId": "teleport_grenade",
   "level": 2,
-  "displayName": "Телепортационная граната",
+  "displayName": "Телепорт-граната",
   "visualHold": "one-handed",
   "arm": "arm_near",
   "nativeFacing": "left",
