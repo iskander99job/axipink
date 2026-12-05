@@ -224,15 +224,6 @@
   height: calc(396 * var(--unit));
   transform: translate(-50%, -50%);
 }
-.weapon-preview-shadow {
-  position: absolute;
-  top: calc(50% + 214 * var(--unit));
-  left: calc(50% + 5 * var(--unit));
-  width: calc(310 * var(--unit));
-  height: calc(36 * var(--unit));
-  transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse, #3c537b70 0%, #3c537b38 45%, transparent 72%);
-}
 
 .arsenal-levels {
   position: absolute;

@@ -204,6 +204,20 @@
   width: calc(736 * var(--unit));
   transform: translateX(-50%);
 }
+.preview-shadow {
+  position: absolute;
+  top: calc(50% + 214 * var(--unit));
+  left: calc(50% + 5 * var(--unit));
+  width: calc(310 * var(--unit));
+  height: calc(36 * var(--unit));
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse, #3c537b70 0%, #3c537b38 45%, transparent 72%);
+}
+.bear-preview-shadow {
+  top: calc(50% + 247 * var(--unit));
+  width: calc(435 * var(--unit));
+  height: calc(52 * var(--unit));
+}
 .bear {
   position: absolute;
   top: calc(50% - 243.6 * var(--unit));
