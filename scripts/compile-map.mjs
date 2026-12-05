@@ -274,7 +274,7 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
   }
 }
 
-const bearDir = new URL('../src/assets/bear/', import.meta.url);
+const bearDir = new URL('../src/assets/characters/bear/battle/', import.meta.url);
 const rig = JSON.parse(await readFile(new URL('rig.json', bearDir), 'utf8'));
 const parts = compile(await readFile(new URL('bear.svg', bearDir), 'utf8'), false, rig.draw_order, 0.18);
 const meshes = parts.map(encode);

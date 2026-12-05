@@ -40,16 +40,16 @@
 
             <section class="showcase" aria-label="Сила бойца">
               <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
-              <img draggable="false" class="bear" src="/src/assets/ui/Bear_Idle.svg" alt="Медведь">
-              <div class="power" aria-label="Сила 2890">
+              <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
+              <div class="power" aria-label="Сила 100">
                 <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
-                <span>2890</span>
+                <span>100</span>
               </div>
             </section>
 
             <nav class="menu" aria-label="Меню лобби">
               <button class="fighters-link" type="button" aria-controls="players-catalog">
-                <img draggable="false" src="/src/assets/ui/Bear_Static.svg" alt="">
+                <img draggable="false" src="/src/assets/characters/bear/showcase/static.svg" alt="">
                 Бойцы
               </button>
               <button class="arsenal-link" type="button" aria-controls="arsenal-catalog">
@@ -85,7 +85,7 @@
             <section class="player-details" aria-label="Выбранный боец">
               <h2 class="player-name"><img draggable="false" src="/src/assets/ui/IconGroup_RoleIcon_01.png" alt=""><span id="players-character-name">Лучник</span></h2>
               <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
-              <img draggable="false" class="bear" src="/src/assets/ui/Bear_Idle.svg" alt="Медведь">
+              <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
                 <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
@@ -94,11 +94,11 @@
               </button>
               <div class="power" aria-label="Сила">
                 <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
-                <output id="character-power">2890</output>
+                <output id="character-power">100</output>
               </div>
-              <div class="upgrade">
-                <div id="upgrade-level">До 10-го уровня</div>
-                <button class="upgrade-button" type="button" disabled aria-describedby="upgrade-level">
+              <div class="upgrade" hidden>
+                <div id="upgrade-level" hidden>До 10-го уровня</div>
+                <button class="upgrade-button" type="button" disabled>
                   <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
                   <span>2 500</span>
                 </button>
@@ -113,11 +113,11 @@
               <section class="character-stats">
                 <h2>Характеристики</h2>
                 <dl>
-                  <div class="stat critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt="">Критический удар</dt><dd data-stat="critical">34</dd></div>
-                  <div class="stat attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt="">Урон атаки</dt><dd data-stat="attack">256</dd></div>
-                  <div class="stat defense"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Defense.png" alt="">Защита</dt><dd data-stat="defense">91</dd></div>
-                  <div class="stat health"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Life.png" alt="">Здоровье</dt><dd data-stat="health">40</dd></div>
-                  <div class="stat speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt="">Скорость</dt><dd data-stat="speed">40</dd></div>
+                  <div class="stat critical" data-stat="critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat attack" data-stat="attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat defense" data-stat="defense"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Defense.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat health" data-stat="health"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Life.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat speed" data-stat="speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt=""><span></span></dt><dd></dd></div>
                 </dl>
               </section>
             </aside>

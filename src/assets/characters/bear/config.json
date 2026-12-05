@@ -1,0 +1,27 @@
+{
+  "name": "Лучник",
+  "minLevel": 1,
+  "description": "Лучник в вашем списке бойцов.",
+  "props": {
+    "critical": {
+      "name": "Критический удар",
+      "value": 34
+    },
+    "attack": {
+      "name": "Урон атаки",
+      "value": 256
+    },
+    "defense": {
+      "name": "Защита",
+      "value": 91
+    },
+    "health": {
+      "name": "Здоровье",
+      "value": 40
+    },
+    "speed": {
+      "name": "Скорость",
+      "value": 40
+    }
+  }
+}
