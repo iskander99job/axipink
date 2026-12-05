@@ -1,0 +1,48 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
+import type { Pool } from 'pg';
+import { registerMaxAuth } from './max-auth';
+
+const issuer = 'wormix-api';
+
+export async function createApi(pool: Pool) {
+  const api = Fastify({ logger: false, bodyLimit: 16_384 });
+  const jwtSecret = process.env.WORMIX_JWT_SECRET;
+  const botToken = process.env.MAX_BOT_TOKEN;
+  if (jwtSecret && (Buffer.byteLength(jwtSecret) < 32 || jwtSecret === botToken)) {
+    throw Error('WORMIX_JWT_SECRET должен быть отдельным секретом длиной не менее 32 байт.');
+  }
+
+  await api.register(cors, {
+    origin: '*',
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning'],
+  });
+  if (jwtSecret) {
+    await api.register(jwt, {
+      secret: jwtSecret,
+      sign: { algorithm: 'HS256', iss: issuer, expiresIn: '30m' },
+      verify: { algorithms: ['HS256'], allowedIss: issuer, requiredClaims: ['sub', 'exp'] },
+    });
+  }
+
+  registerMaxAuth(api, pool, botToken);
+  api.get('/api/player', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!api.jwt) return reply.code(503).send({ error: 'unavailable' });
+    const claims = await request.jwtVerify<{ sub: string }>();
+    const { rows } = await pool.query(
+      `SELECT id, nickname, avatar_url AS "avatarUrl", level, xp, coins, banned
+       FROM players WHERE id = $1`,
+      [claims.sub],
+    );
+    const player = rows[0];
+    if (!player) return reply.code(401).send({ error: 'unknown_player' });
+    const { banned, ...profile } = player;
+    if (banned) return reply.code(403).send({ error: 'banned' });
+    return profile;
+  });
+  await api.ready();
+  return api;
+}

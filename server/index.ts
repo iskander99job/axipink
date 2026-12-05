@@ -1,8 +1,8 @@
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { createHash } from 'node:crypto';
 import { ServerMetrics } from './load/server-metrics';
 import type { MetricCommand, MetricReply } from './load/server-metrics';
-import { matchMaker, Server } from '@colyseus/core';
+import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
@@ -13,7 +13,7 @@ import { CheckpointStore } from './db/checkpoints';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
 import { maps } from '../src/maps';
 import { loadMapSources } from './map-sources';
-import { maxAuthRouter } from './api/max-auth';
+import { createApi } from './api/index';
 
 const [sources, clipper] = await Promise.all([
   loadMapSources(),
@@ -30,37 +30,54 @@ try {
   await pool.end();
   throw Error(`PostgreSQL недоступен или схема не актуальна. ${schemaErrorDescription(error)} Проверьте подключение и выполните npm run db:migrate.`);
 }
+const api = await createApi(pool).catch(async (error: unknown) => {
+  await pool.end();
+  throw error;
+});
 const checkpoints = new CheckpointStore(pool);
 const http = createServer();
 const metrics = process.env.WORMIX_LOAD_METRICS === '1' && process.send ? new ServerMetrics(http) : undefined;
-const corsHeaders = matchMaker.controller.DEFAULT_CORS_HEADERS;
-corsHeaders['Access-Control-Allow-Headers'] += ', ngrok-skip-browser-warning';
 const server = new Server({
   transport: new WebSocketTransport({ server: http, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2 }),
 });
-server.router = maxAuthRouter(pool, process.env.MAX_BOT_TOKEN);
 server.onBeforeShutdown(() => { checkpoints.stopAccepting(); });
-server.onShutdown(() => checkpoints.shutdown());
+server.onShutdown(async () => {
+  await api.close();
+  await checkpoints.shutdown();
+});
 const roomOptions = { arenas, polygons: new TerrainPolygons(clipper), metrics, checkpoints };
 server.define(duelRoom, DuelRoom, roomOptions);
 server.define(privateDuelRoom, DuelRoom, roomOptions);
 try {
   await server.listen(metrics ? 0 : lanPort, metrics ? '127.0.0.1' : '0.0.0.0');
-  // Run before the Colyseus router, which expects a single URL scheme.
-  http.prependListener('request', (request) => {
-    const forwarded = request.headers['x-forwarded-proto'];
-    if (forwarded === undefined) return;
-    const value = Array.isArray(forwarded) ? forwarded[0] ?? '' : forwarded;
-    const protocol = value.split(',', 1)[0].trim().toLowerCase();
-    if (protocol === 'https' || protocol === 'http') {
-      request.headers['x-forwarded-proto'] = protocol;
-    } else {
-      delete request.headers['x-forwarded-proto'];
+  // Dispatch each HTTP request once. WebSocket upgrades stay with Colyseus.
+  const gameHandlers = http.listeners('request');
+  http.removeAllListeners('request');
+  http.on('request', (request, response) => {
+    if (request.url?.startsWith('/api/')) {
+      api.routing(request, response);
+      return;
     }
+    // The Colyseus router expects a single URL scheme.
+    normalizeForwardedProtocol(request);
+    for (const handler of gameHandlers) handler.call(http, request, response);
   });
 } catch (error) {
+  await api.close();
   await checkpoints.shutdown();
   throw error;
+}
+
+function normalizeForwardedProtocol(request: IncomingMessage) {
+  const forwarded = request.headers['x-forwarded-proto'];
+  if (forwarded === undefined) return;
+  const value = Array.isArray(forwarded) ? forwarded[0] ?? '' : forwarded;
+  const protocol = value.split(',', 1)[0].trim().toLowerCase();
+  if (protocol === 'https' || protocol === 'http') {
+    request.headers['x-forwarded-proto'] = protocol;
+  } else {
+    delete request.headers['x-forwarded-proto'];
+  }
 }
 
 if (metrics) {

@@ -161,6 +161,7 @@ function showProfile(profile: UserProfile) {
 }
 
 let requestedInitData: string | undefined;
+let accessToken: string | undefined;
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
@@ -174,20 +175,36 @@ async function loadPlayer(initData: string | undefined) {
   const apiUrl = import.meta.env.VITE_API_URL?.trim();
   if (!apiUrl || !initData || requestedInitData === initData) return;
   requestedInitData = initData;
+  accessToken = undefined;
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
     const headers = new Headers({ 'Content-Type': 'text/plain' });
     if (endpoint.hostname.endsWith('.ngrok-free.dev') || endpoint.hostname.endsWith('.ngrok-free.app')) {
       headers.set('ngrok-skip-browser-warning', 'true');
     }
-    const response = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
+    const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
       signal: AbortSignal.timeout(8000) });
     if (requestedInitData !== initData) return;
-    if (response.status === 403) {
+    if (login.status === 403) {
       showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
       return;
     }
-    if (!response.ok) throw Error(`MAX auth: ${response.status}`);
+    if (!login.ok) throw Error(`MAX auth: ${login.status}`);
+    const session = await login.json() as { accessToken?: string };
+    if (requestedInitData !== initData) return;
+    if (!session.accessToken) throw Error('MAX auth: missing access token');
+    accessToken = session.accessToken;
+    headers.delete('Content-Type');
+    headers.set('Authorization', `Bearer ${accessToken}`);
+    const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
+      signal: AbortSignal.timeout(8000) });
+    if (requestedInitData !== initData) return;
+    if (response.status === 403) {
+      accessToken = undefined;
+      showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
+      return;
+    }
+    if (!response.ok) throw Error(`Player profile: ${response.status}`);
     const player = await response.json() as { nickname: string; avatarUrl: string | null;
       level: number; xp: number; coins: number };
     if (requestedInitData !== initData) return;
@@ -202,7 +219,10 @@ async function loadPlayer(initData: string | undefined) {
     experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
     menu.querySelector('#coin-balance')!.textContent = player.coins.toLocaleString('ru-RU');
   } catch {
-    if (requestedInitData === initData) profileName.title = 'Не удалось загрузить игровой профиль';
+    if (requestedInitData === initData) {
+      accessToken = undefined;
+      profileName.title = 'Не удалось загрузить игровой профиль';
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { createEndpoint, createRouter } from '@colyseus/core';
+import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { readMaxProfile } from '../../src/platform/user-profile';
 
@@ -34,29 +34,28 @@ function verifiedProfile(initData: string, botToken: string) {
   }
 }
 
-export function maxAuthRouter(pool: Pool, botToken: string | undefined) {
-  return createRouter({
-    maxAuth: createEndpoint('/api/auth/max', { method: 'POST' }, async ({ body }) => {
-      const headers = { 'Cache-Control': 'no-store' };
-      if (!botToken) return Response.json({ error: 'unavailable' }, { status: 503, headers });
-      if (typeof body !== 'string' || body.length > maxInitDataLength) {
-        return Response.json({ error: 'invalid_request' }, { status: 400, headers });
-      }
-      const profile = verifiedProfile(body, botToken);
-      if (!profile) return Response.json({ error: 'invalid_init_data' }, { status: 401, headers });
+export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: string | undefined) {
+  api.post<{ Body: string }>('/api/auth/max', {
+    bodyLimit: maxInitDataLength,
+    schema: { body: { type: 'string', minLength: 1 } },
+  }, async ({ body }, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!botToken || !api.jwt) return reply.code(503).send({ error: 'unavailable' });
+    if (typeof body !== 'string') return reply.code(400).send({ error: 'invalid_request' });
+    const profile = verifiedProfile(body, botToken);
+    if (!profile) return reply.code(401).send({ error: 'invalid_init_data' });
 
-      const nickname = [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
-        profile.username || 'Пользователь MAX';
-      const { rows } = await pool.query(
-        `INSERT INTO players AS player (provider, provider_user_id, nickname, avatar_url)
-         VALUES ('max', $1, $2, $3)
-         ON CONFLICT (provider, provider_user_id)
-         DO UPDATE SET avatar_url = EXCLUDED.avatar_url WHERE NOT player.banned
-         RETURNING id, nickname, avatar_url AS "avatarUrl", level, xp, coins`,
-        [String(profile.id), nickname, profile.photoUrl ?? null],
-      );
-      if (!rows.length) return Response.json({ error: 'banned' }, { status: 403, headers });
-      return Response.json(rows[0], { headers });
-    }),
+    const nickname = [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+      profile.username || 'Пользователь MAX';
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO players AS player (provider, provider_user_id, nickname, avatar_url)
+       VALUES ('max', $1, $2, $3)
+       ON CONFLICT (provider, provider_user_id)
+       DO UPDATE SET avatar_url = EXCLUDED.avatar_url WHERE NOT player.banned
+       RETURNING id`,
+      [String(profile.id), nickname, profile.photoUrl ?? null],
+    );
+    if (!rows.length) return reply.code(403).send({ error: 'banned' });
+    return { accessToken: await reply.jwtSign({ sub: rows[0].id }) };
   });
 }
