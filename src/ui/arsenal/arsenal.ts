@@ -3,7 +3,7 @@ import grenade from '../../assets/weapons/grenade/level1/weapon.config.json';
 import teleportGrenade from '../../assets/weapons/teleport_grenade/level1/weapon.config.json';
 import { mountCatalog } from '../shared/catalog';
 
-const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/icon.png', {
+const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/icon.webp', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -25,7 +25,7 @@ const inventory: readonly {
   {
     id: 'bazooka',
     name: weapons.bazooka.label,
-    image: levelIcons['../../assets/weapons/bazooka/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/bazooka/level1/icon.webp'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
     canUpgrade: true,
@@ -33,14 +33,14 @@ const inventory: readonly {
   {
     id: 'grenade',
     name: grenade.displayName,
-    image: levelIcons['../../assets/weapons/grenade/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/grenade/level1/icon.webp'],
     colors: ['#c3ef34', '#6cf298'],
     description: 'Граната пока доступна только в арсенале.',
   },
   {
     id: 'teleport_grenade',
     name: teleportGrenade.displayName,
-    image: levelIcons['../../assets/weapons/teleport_grenade/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/teleport_grenade/level1/icon.webp'],
     colors: ['#b2a1ff', '#7968df'],
     description: 'Телепортационная граната пока доступна только в арсенале.',
   },
@@ -86,7 +86,7 @@ export function mountArsenal(screen: HTMLElement) {
   function selectLevel(level: number) {
     selectedLevel = level;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
-    preview.src = levelIcons[`${levelPath}/icon.png`] ?? selectedWeapon.image;
+    preview.src = levelIcons[`${levelPath}/icon.webp`] ?? selectedWeapon.image;
     const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
     preview.style.setProperty('--arsenal-preview-y', String(offsetY));
     const currentLevel = selectedWeapon.canUpgrade ? ownedLevel : 1;
