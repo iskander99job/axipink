@@ -160,10 +160,51 @@ function showProfile(profile: UserProfile) {
   photo.src = profile.photoUrl;
 }
 
+let requestedInitData: string | undefined;
+
 const orientation = new OrientationManager(
-  shell, viewport, overlay, null, () => {}, (bridge) => showProfile(bridge.profile),
+  shell, viewport, overlay, null, () => {}, (bridge) => {
+    showProfile(bridge.profile);
+    void loadPlayer(bridge.initData);
+  },
 );
 orientation.bridge.ready();
+
+async function loadPlayer(initData: string | undefined) {
+  const apiUrl = import.meta.env.VITE_API_URL?.trim();
+  if (!apiUrl || !initData || requestedInitData === initData) return;
+  requestedInitData = initData;
+  try {
+    const endpoint = new URL('/api/auth/max', apiUrl);
+    const headers = new Headers({ 'Content-Type': 'text/plain' });
+    if (endpoint.hostname.endsWith('.ngrok-free.dev') || endpoint.hostname.endsWith('.ngrok-free.app')) {
+      headers.set('ngrok-skip-browser-warning', 'true');
+    }
+    const response = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
+      signal: AbortSignal.timeout(8000) });
+    if (requestedInitData !== initData) return;
+    if (response.status === 403) {
+      showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
+      return;
+    }
+    if (!response.ok) throw Error(`MAX auth: ${response.status}`);
+    const player = await response.json() as { nickname: string; avatarUrl: string | null;
+      level: number; xp: number; coins: number };
+    if (requestedInitData !== initData) return;
+    showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
+    const level = menu.querySelector<HTMLElement>('.profile .level')!;
+    level.textContent = String(player.level);
+    level.setAttribute('aria-label', `Уровень ${player.level}`);
+    const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
+    const goal = Number(experience.getAttribute('aria-valuemax'));
+    experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
+    experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
+    experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
+    menu.querySelector('#coin-balance')!.textContent = player.coins.toLocaleString('ru-RU');
+  } catch {
+    if (requestedInitData === initData) profileName.title = 'Не удалось загрузить игровой профиль';
+  }
+}
 
 const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 

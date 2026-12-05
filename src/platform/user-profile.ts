@@ -1,6 +1,6 @@
 export interface UserProfile {
   // MAX initDataUnsafe is display data. Authorization requires server-side validation of initData.
-  readonly source: 'guest' | 'max-unverified';
+  readonly source: 'guest' | 'max-unverified' | 'max-verified';
   readonly id?: number;
   readonly firstName?: string;
   readonly lastName?: string;
