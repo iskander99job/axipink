@@ -230,3 +230,68 @@
 .character-card.weapon-card img { height: 100%; padding: 12%; object-position: center; }
 
 .weapon-preview { top: 50%; height: calc(330 * var(--unit)); transform: translate(-50%, -68%); }
+
+.arsenal-levels {
+  position: absolute;
+  z-index: 1;
+  top: calc(235 * var(--unit));
+  left: 50%;
+  width: calc(885 * var(--unit));
+  transform: translateX(-50%);
+  text-align: center;
+}
+.arsenal-levels h3 {
+  display: flex;
+  align-items: center;
+  gap: calc(48 * var(--unit));
+  margin: 0 8% calc(26 * var(--unit));
+  color: #53658e;
+  font-size: calc(36 * var(--unit));
+  text-transform: uppercase;
+}
+.arsenal-levels h3::before, .arsenal-levels h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #53658e40;
+}
+.arsenal-level-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(20 * var(--unit));
+}
+.arsenal-level-options button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(5 * var(--unit));
+  min-height: calc(145 * var(--unit));
+  border: calc(4 * var(--unit)) solid #fff;
+  border-radius: calc(38 * var(--unit));
+  background: #f3f5ff;
+  box-shadow: 0 calc(8 * var(--unit)) calc(12 * var(--unit)) #293f7426;
+  color: #23375c;
+  font-size: calc(46 * var(--unit));
+  font-weight: 700;
+  cursor: pointer;
+}
+.arsenal-level-options button[aria-pressed="true"] {
+  border-color: #ffb600;
+  background: linear-gradient(#fff9ee, #ffebc1);
+  color: #974209;
+}
+.arsenal-level-options small {
+  font-size: calc(28 * var(--unit));
+  font-weight: 500;
+}
+.arsenal-level-check {
+  display: inline-grid;
+  place-items: center;
+  width: calc(42 * var(--unit));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #24b950;
+  color: #fff;
+  font-size: calc(31 * var(--unit));
+  vertical-align: middle;
+}

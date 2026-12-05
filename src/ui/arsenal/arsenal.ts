@@ -41,7 +41,18 @@ export function mountArsenal(screen: HTMLElement) {
   const speed = screen.querySelector<HTMLElement>('#weapon-speed')!;
   const radius = screen.querySelector<HTMLElement>('#weapon-radius')!;
 
+  const levelButtons = screen.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
+  const selectLevel = (selected: HTMLButtonElement) => {
+    for (const button of levelButtons) {
+      button.setAttribute('aria-pressed', String(button === selected));
+    }
+  };
+  for (const button of levelButtons) {
+    button.addEventListener('click', () => selectLevel(button));
+  }
+
   mountCatalog(screen, inventory, 0, (item) => {
+    selectLevel(levelButtons[0]);
     preview.src = item.image;
     name.textContent = item.name;
     info.textContent = item.description;
