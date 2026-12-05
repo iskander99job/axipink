@@ -150,8 +150,7 @@
                 <h3 id="arsenal-levels-title">Улучшения</h3>
                 <div class="arsenal-level-options" role="group" aria-labelledby="arsenal-levels-title">
                   <button type="button" aria-pressed="true" aria-current="step">
-                    <span>Ур. 1 <span class="arsenal-level-check" aria-hidden="true">✓</span></span>
-                    <small>Текущий</small>
+                    Ур. 1
                   </button>
                   <button type="button" aria-pressed="false">Ур. 2</button>
                   <button type="button" aria-pressed="false">Ур. 3</button>
@@ -164,35 +163,9 @@
               <button class="character-arrow next" type="button" aria-label="Следующее оружие">
                 <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
-              <div class="upgrade arsenal-upgrade-examples">
-                <button class="upgrade-button" data-color="green" type="button" aria-label="Зелёная кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="blue" type="button" aria-label="Синяя кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="purple" type="button" aria-label="Фиолетовая кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="red" type="button" aria-label="Красная кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="orange" type="button" aria-label="Оранжевая кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="yellow" type="button" aria-label="Жёлтая кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
-                <button class="upgrade-button" data-color="gray" type="button" aria-label="Серая кнопка, 2 500 монет">
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
-                </button>
+              <div class="upgrade" id="arsenal-upgrade" hidden>
+                <p id="arsenal-upgrade-requirement" role="status" hidden></p>
+                <button class="upgrade-button" id="arsenal-upgrade-button" type="button" hidden>Улучшить</button>
               </div>
             </section>
 

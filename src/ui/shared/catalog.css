@@ -102,29 +102,6 @@
   justify-items: center;
   gap: calc(16 * var(--unit));
 }
-.arsenal-upgrade-examples {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.arsenal-upgrade-examples .upgrade-button {
-  width: calc(225 * var(--unit));
-  height: calc(80 * var(--unit));
-  border-radius: calc(24 * var(--unit));
-  gap: calc(8 * var(--unit));
-  font-size: calc(34 * var(--unit));
-  white-space: nowrap;
-}
-.arsenal-upgrade-examples .upgrade-button img { width: calc(44 * var(--unit)); }
-.arsenal-upgrade-examples [data-color]:not([data-color="green"]) {
-  background: linear-gradient(var(--button-top), var(--button-bottom));
-  box-shadow: inset 0 calc(-5 * var(--unit)) #0002, 0 calc(5 * var(--unit)) #0001;
-  color: #242a3b;
-}
-.arsenal-upgrade-examples [data-color="blue"] { --button-top: #71d7ff; --button-bottom: #509af5; }
-.arsenal-upgrade-examples [data-color="purple"] { --button-top: #c3adff; --button-bottom: #9c87f2; }
-.arsenal-upgrade-examples [data-color="red"] { --button-top: #ff8283; --button-bottom: #ff5f68; }
-.arsenal-upgrade-examples [data-color="orange"] { --button-top: #ffad79; --button-bottom: #ff8151; }
-.arsenal-upgrade-examples [data-color="yellow"] { --button-top: #ffe88c; --button-bottom: #ffc857; }
-.arsenal-upgrade-examples [data-color="gray"] { --button-top: #eff1f7; --button-bottom: #bbc3d2; }
 #upgrade-level {
   border-radius: 99px;
   padding: calc(6 * var(--unit)) calc(33 * var(--unit));
@@ -294,4 +271,22 @@
   color: #fff;
   font-size: calc(31 * var(--unit));
   vertical-align: middle;
+}
+
+#arsenal-upgrade [hidden] { display: none; }
+#arsenal-upgrade-requirement {
+  margin: 0;
+  color: #23375c;
+  font-size: calc(46 * var(--unit));
+  font-weight: 700;
+  white-space: nowrap;
+}
+.arsenal-stat-delta {
+  display: inline-block;
+  margin-inline-start: calc(14 * var(--unit));
+  padding: 0 calc(12 * var(--unit));
+  border-radius: 99px;
+  background: #c8f5de;
+  color: #006a36;
+  font-size: calc(27 * var(--unit));
 }
