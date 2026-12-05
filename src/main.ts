@@ -280,7 +280,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
-  function render(now: number) {
+  function render(now: number, scheduleNext = true) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
@@ -328,7 +328,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     orientationRoot.shake(shake);
     map.updateWater(delta, -shake.x, width, height - shake.y);
     renderer.render(orientationRoot);
-    frameId = requestAnimationFrame(render);
+    if (scheduleNext) frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
@@ -396,6 +396,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     } else {
       changeMode(true);
     }
+    // Draw the scene before returning to the lobby, which then dismisses the loading dialog.
+    render(performance.now(), false);
   } catch (error) {
     dispose();
     throw error;
