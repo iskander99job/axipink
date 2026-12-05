@@ -1,5 +1,7 @@
 {
   "weaponId": "bazooka",
+  "level": 1,
+  "displayName": "Базука",
   "scale": 8,
   "nativeFacing": "right",
   "pivot": {

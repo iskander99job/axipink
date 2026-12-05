@@ -1,3 +1,4 @@
+import { weapons } from './weapon-config';
 import { keepDialogFocus } from './ui/dialogs/focus';
 import type { Container } from 'pixi.js';
 import type { Player, Fighter } from './battle/player-manager';
@@ -98,6 +99,9 @@ export class BattleHud {
     }
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
+    const weaponName = weapons.bazooka.label;
+    this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!.textContent = weaponName;
+    this.inventorySlot.setAttribute('aria-label', `${weaponName}, неограниченный боезапас`);
     this.inventoryButton.hidden = false;
     this.inventoryButton.disabled = true;
     this.hideInventory();

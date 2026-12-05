@@ -285,8 +285,15 @@ console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => 
 
 const bazookaDir = new URL('../src/assets/weapons/bazooka/level1/', import.meta.url);
 const bazookaOutputDir = new URL('weapons/bazooka/level1/', outputDir);
+const bazookaConfig = JSON.parse(await readFile(new URL('weapon.config.json', bazookaDir), 'utf8'));
+if (bazookaConfig.weaponId !== 'bazooka' || bazookaConfig.level !== 1) {
+  throw Error('Expected weaponId "bazooka" and level 1 in bazooka/level1/weapon.config.json');
+}
+if (typeof bazookaConfig.displayName !== 'string' || !bazookaConfig.displayName.trim()) {
+  throw Error('Expected a non-empty displayName in bazooka/level1/weapon.config.json');
+}
 await mkdir(bazookaOutputDir, { recursive: true });
-for (const file of ['bazooka.svg', 'rocket.svg']) {
+for (const [file, art] of [['weapon.svg', bazookaConfig.weaponId], ['rocket.svg', 'rocket']]) {
   const [layer] = compile(await readFile(new URL(file, bazookaDir), 'utf8'), false, undefined, 0.055);
-  await writeFile(new URL(`${file.slice(0, -4)}.bin`, bazookaOutputDir), encode(layer));
+  await writeFile(new URL(`${art}.bin`, bazookaOutputDir), encode(layer));
 }

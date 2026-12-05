@@ -1,4 +1,4 @@
-import bazooka from './assets/weapons/bazooka/level1/bazooka.config.json';
+import bazooka from './assets/weapons/bazooka/level1/weapon.config.json';
 
 export const minAimAngle = bazooka.minAimAngle;
 export const maxAimAngle = bazooka.maxAimAngle;
@@ -27,7 +27,7 @@ export interface WeaponConfig {
 
 export const weapons: Readonly<Record<string, WeaponConfig>> = {
   bazooka: {
-    label: 'Базука',
+    label: bazooka.displayName,
     held: { art: bazooka.weaponId, scale: bazooka.scale, pivot: bazooka.pivot, mount: bazooka.offset,
       nativeDirection: bazooka.nativeFacing === 'right' ? 1 : -1,
       nearGrip: bazooka.grip_near, farGrip: bazooka.grip_far, muzzle: bazooka.muzzle },
