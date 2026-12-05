@@ -283,17 +283,22 @@ meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
 await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshes]));
 console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);
 
-const bazookaDir = new URL('../src/assets/weapons/bazooka/level1/', import.meta.url);
-const bazookaOutputDir = new URL('weapons/bazooka/level1/', outputDir);
-const bazookaConfig = JSON.parse(await readFile(new URL('weapon.config.json', bazookaDir), 'utf8'));
-if (bazookaConfig.weaponId !== 'bazooka' || bazookaConfig.level !== 1) {
-  throw Error('Expected weaponId "bazooka" and level 1 in bazooka/level1/weapon.config.json');
-}
-if (typeof bazookaConfig.displayName !== 'string' || !bazookaConfig.displayName.trim()) {
-  throw Error('Expected a non-empty displayName in bazooka/level1/weapon.config.json');
-}
-await mkdir(bazookaOutputDir, { recursive: true });
-for (const [file, art] of [['weapon.svg', bazookaConfig.weaponId], ['rocket.svg', 'rocket']]) {
-  const [layer] = compile(await readFile(new URL(file, bazookaDir), 'utf8'), false, undefined, 0.055);
-  await writeFile(new URL(`${art}.bin`, bazookaOutputDir), encode(layer));
+const bazookaDir = new URL('../src/assets/weapons/bazooka/', import.meta.url);
+for (const entry of await readdir(bazookaDir, { withFileTypes: true })) {
+  const match = /^level([1-9]\d*)$/.exec(entry.name);
+  if (!entry.isDirectory() || !match) continue;
+  const levelDir = new URL(`${entry.name}/`, bazookaDir);
+  const targetDir = new URL(`weapons/bazooka/${entry.name}/`, outputDir);
+  const config = JSON.parse(await readFile(new URL('weapon.config.json', levelDir), 'utf8'));
+  if (config.weaponId !== 'bazooka' || config.level !== Number(match[1])) {
+    throw Error(`Invalid weapon ID or level in bazooka/${entry.name}/weapon.config.json`);
+  }
+  if (typeof config.displayName !== 'string' || !config.displayName.trim()) {
+    throw Error(`Expected a non-empty displayName in bazooka/${entry.name}/weapon.config.json`);
+  }
+  await mkdir(targetDir, { recursive: true });
+  for (const [file, art] of [['weapon.svg', config.weaponId], ['rocket.svg', 'rocket']]) {
+    const [layer] = compile(await readFile(new URL(file, levelDir), 'utf8'), false, undefined, 0.055);
+    await writeFile(new URL(`${art}.bin`, targetDir), encode(layer));
+  }
 }

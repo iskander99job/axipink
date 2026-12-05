@@ -2,27 +2,27 @@
   "weaponId": "bazooka",
   "level": 1,
   "displayName": "Базука",
-  "scale": 8,
   "nativeFacing": "right",
+  "scale": 0.63,
   "pivot": {
-    "x": 20,
-    "y": 10
+    "x": 165,
+    "y": 232
   },
   "offset": {
-    "x": 245,
-    "y": 315
+    "x": 270,
+    "y": 353
   },
   "grip_near": {
-    "x": 21,
-    "y": 7
+    "x": 165,
+    "y": 232
   },
   "grip_far": {
-    "x": 38,
-    "y": 7
+    "x": 360,
+    "y": 163
   },
   "muzzle": {
-    "x": 51,
-    "y": 0
+    "x": 445.5,
+    "y": 127.5
   },
   "minAimAngle": -90,
   "maxAimAngle": 90,

@@ -31,7 +31,7 @@ export const weapons: Readonly<Record<string, WeaponConfig>> = {
     held: { art: bazooka.weaponId, scale: bazooka.scale, pivot: bazooka.pivot, mount: bazooka.offset,
       nativeDirection: bazooka.nativeFacing === 'right' ? 1 : -1,
       nearGrip: bazooka.grip_near, farGrip: bazooka.grip_far, muzzle: bazooka.muzzle },
-    projectile: { art: 'rocket', width: 11, pivot: { x: 9, y: 5 }, radius: 3.1, gravityScale: 0.7,
+    projectile: { art: 'rocket', width: 11, pivot: { x: 300, y: 200 }, radius: 3.1, gravityScale: 0.7,
       restitution: 0, mode: 'impact', lifetime: 7, orientToVelocity: true },
     minSpeed: 170, maxSpeed: 540, chargeSeconds: 1.1,
     explosion: { cutRadius: 46, forceRadius: 85, impulseSpeed: 260, maxDamage: 50, damageRadius: 85 },
