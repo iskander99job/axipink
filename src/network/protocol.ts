@@ -4,6 +4,7 @@ import type { TurnPhase } from '../battle/turn-manager';
 import type { CharacterCommand, CharacterController } from '../character-controller';
 import type { ProjectilePose } from '../projectile-manager';
 import type { PresentationCue } from '../presentation-cue';
+import type { MapId } from '../maps';
 
 export const duelRoom = 'lan-duel';
 export const privateDuelRoom = 'lan-private-duel';
@@ -34,6 +35,7 @@ export interface TerrainUpdate {
 }
 
 export interface MatchInfo {
+  mapId: MapId;
   slot: number;
   players: readonly Player[];
   fighters: readonly Fighter[];

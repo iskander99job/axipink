@@ -1,14 +1,14 @@
 import { fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../../src/terrain-polygons';
-import type { SolidSource } from '../../src/terrain-state';
+import { loadMapSources } from '../map-sources';
 import { snapshotIntervalMs } from '../../src/network/protocol';
 import { ProcessMetrics } from './process-metrics';
 import type { MetricCommand, MetricReply, ServerReport } from './server-metrics';
@@ -49,7 +49,7 @@ function message(child: ChildProcess, matches: (reply: MetricReply) => boolean, 
   });
 }
 
-const source: SolidSource = JSON.parse(await readFile(new URL('../../src/generated/terrain-solid.json', import.meta.url), 'utf8'));
+const sources = await loadMapSources();
 const polygons = new TerrainPolygons(await createClipper());
 const stats: WorkloadStats = { errors: 0, errorKinds: {}, terrainDesyncs: 0, terrainRecoveries: 0,
   snapshotDesyncs: 0, snapshotPairsCompared: 0, snapshotUnpaired: 0, snapshotDifferences: [],
@@ -87,7 +87,7 @@ let endpoint = '';
 let measuring = false;
 
 function create(slot: number) {
-  const duel = new VirtualDuel(endpoint, source, polygons, stats);
+  const duel = new VirtualDuel(endpoint, sources, polygons, stats);
   const task = (async () => {
     try {
       await duel.connect(controller.signal);

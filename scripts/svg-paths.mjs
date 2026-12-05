@@ -145,6 +145,13 @@ export function shapeContours(element, tolerance) {
   const num = (name) => Number(element.getAttribute(name) || 0);
   switch (element.localName) {
     case 'path': return pathContours(element.getAttribute('d'), tolerance);
+    case 'polygon': {
+      const coordinates = numbers(element.getAttribute('points'));
+      if (coordinates.length < 6 || coordinates.length % 2) throw Error('Invalid polygon points');
+      const points = [];
+      for (let i = 0; i < coordinates.length; i += 2) points.push(coordinates.slice(i, i + 2));
+      return [{ points, closed: true }];
+    }
     case 'rect': {
       const x = num('x');
       const y = num('y');

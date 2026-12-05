@@ -4,7 +4,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import * as rapier from '@dimforge/rapier2d-compat';
-import map from '../src/assets/geometry-map/map_config.json';
+import { maps, randomMapId } from '../src/maps';
+import type { MapId } from '../src/maps';
 import { BattlePhysics, timestep } from '../src/battle-physics';
 import { duelConfig } from '../src/battle/battle-config';
 import { CharacterController } from '../src/character-controller';
@@ -22,11 +23,10 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
 interface RoomOptions {
-  source: SolidSource;
+  arenas: ReadonlyMap<MapId, { source: SolidSource; version: string }>;
   polygons: TerrainPolygons;
   metrics?: ServerMetrics;
   checkpoints: CheckpointStore;
-  mapVersion: string;
 }
 interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
@@ -57,19 +57,24 @@ export class DuelRoom extends Room {
   private readonly createdAt = new Date();
   private checkpointRevision = 0;
   private checkpoints!: CheckpointStore;
+  private mapId!: MapId;
   private mapVersion!: string;
 
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ source, polygons, metrics, checkpoints, mapVersion }: RoomOptions) {
+  async onCreate({ arenas, polygons, metrics, checkpoints }: RoomOptions) {
     if (this.roomName === privateDuelRoom) {
       this.roomId = `invite-${randomBytes(16).toString('hex')}`;
       await this.setPrivate();
     }
     this.metrics = metrics;
     this.checkpoints = checkpoints;
-    this.mapVersion = mapVersion;
+    this.mapId = randomMapId();
+    const arena = arenas.get(this.mapId);
+    if (!arena) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
+    const { source, version } = arena;
+    this.mapVersion = version;
     if (metrics) {
       this.onUncaughtException = (error, method) => {
         metrics.error(method);
@@ -79,7 +84,7 @@ export class DuelRoom extends Room {
     this.terrain = metrics ? new TimedTerrain(polygons, source, metrics) : new TerrainState(polygons, source);
     metrics?.created(this.roomId);
     this.hash = terrainHash(this.terrain);
-    this.physics = new BattlePhysics(rapier, this.terrain, map.worldWidth, map.worldHeight,
+    this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
       (cue) => {
         if (cue.type === 'explosion') metrics?.explosion(this.roomId);
         if (cue.type === 'rocket-shot') metrics?.shot();
@@ -177,7 +182,7 @@ export class DuelRoom extends Room {
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
     const { players, fighters } = this.rules.core.participants;
-    client.send('info', { slot: seat.slot, players, fighters, maxHp: duelConfig.maxHp } satisfies MatchInfo);
+    client.send('info', { mapId: this.mapId, slot: seat.slot, players, fighters, maxHp: duelConfig.maxHp } satisfies MatchInfo);
   }
 
   private sendTerrain(client: Client) {
@@ -342,7 +347,7 @@ export class DuelRoom extends Room {
           chunks: Array.from(this.terrain.solidChunks(), ({ column, row, remaining }) => ({ column, row, remaining })),
         },
         state: {
-          map: { id: 'geometry-map', version: this.mapVersion, width: map.worldWidth, height: map.worldHeight },
+          map: { id: this.mapId, version: this.mapVersion, width: this.physics.arenaWidth, height: this.physics.arenaHeight },
           status: finishReason ? 'finished' : 'active',
           result: finishReason ? { winnerId, reason: finishReason } : null,
           turn: { ...core.turn.checkpointState(), number: this.turnNumber, slot: activeSlot === -1 ? null : activeSlot },

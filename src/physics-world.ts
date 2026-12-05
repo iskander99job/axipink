@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { EmitCue } from './presentation-cue';
+import type { MapConfig } from './maps';
 import type { DestructibleTerrain } from './destructible-terrain';
 import type { TerrainChange } from './terrain-state';
 import type { BattlePort } from './battle-port';
@@ -78,14 +79,14 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
 
   get followTarget() { return this.projectileView.followTarget; }
 
-  static async load(scene: Container, terrain: DestructibleTerrain, width: number, height: number, emit: EmitCue) {
+  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue) {
     const api = await import('@dimforge/rapier2d-compat');
     await api.init();
     const art = await loadCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
       weaponArt = await loadWeaponArt();
-      return new PhysicsWorld(api, scene, terrain, width, height, art, weaponArt, emit);
+      return new PhysicsWorld(api, scene, terrain, map, art, weaponArt, emit);
     } catch (error) {
       weaponArt?.dispose();
       art.dispose();
@@ -93,9 +94,9 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     }
   }
 
-  private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, width: number,
-    height: number, private readonly art: CharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue) {
-    super(api, terrain, width, height, (cue) => {
+  private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, map: MapConfig,
+    private readonly art: CharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue) {
+    super(api, terrain, map, (cue) => {
       if (cue.type !== 'rocket-trail') emit(cue);
     }, (...args) => new CharacterView(art, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });

@@ -8,6 +8,8 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
+import { mapIds, maps, randomMapId } from './maps';
+import type { MapId } from './maps';
 import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import { bindWeaponInput } from './weapon-input';
@@ -19,16 +21,17 @@ import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
-export function startMission(orientation: OrientationManager, difficulty: BotDifficulty, returnToMenu: () => void) {
-  return startBattle(orientation, returnToMenu, difficulty);
+export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
+  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
+  return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission);
 }
 
 export function startLanBattle(orientation: OrientationManager, network: LanClient, signal: AbortSignal, returnToMenu: () => void) {
-  return startBattle(orientation, returnToMenu, undefined, { network, signal });
+  return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal });
 }
 
-async function startBattle(orientation: OrientationManager, returnToMenu: () => void, difficulty?: BotDifficulty,
-  lan?: { network: LanClient; signal: AbortSignal }) {
+async function startBattle(orientation: OrientationManager, returnToMenu: () => void, mapId: MapId,
+  difficulty?: BotDifficulty, lan?: { network: LanClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
@@ -39,14 +42,16 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
-  const map = await createMap();
+  if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
+  const mapConfig = maps[mapId];
+  const map = await createMap(mapId);
   const { world, backgroundLayer, resizeBackground, terrainLayer, mapWidth, mapHeight } = map;
   orientationRoot.mount(backgroundLayer, world);
   const disposeMap = () => {
     orientationRoot.destroy({ children: true });
     map.dispose();
   };
-  const renderer = await createRenderer(true).catch((error: unknown) => {
+  const renderer = await createRenderer(true, mapConfig).catch((error: unknown) => {
     disposeMap();
     throw error;
   });
@@ -60,13 +65,15 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     try { audio.receive(cue); } catch (error: unknown) { console.error(error); }
   };
   try {
-    terrain = await DestructibleTerrain.load(world, terrainLayer, mapWidth, mapHeight);
+    lan?.signal.throwIfAborted();
+    terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
     if (import.meta.env.DEV && lan) {
       const { RemoteBattle } = await import('./network/remote-battle');
       remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
     } else {
-      physics = await PhysicsWorld.load(world, terrain, mapWidth, mapHeight, emit);
+      physics = await PhysicsWorld.load(world, terrain, mapConfig, emit);
     }
+    map.bringWaterToFront();
   } catch (error) {
     terrain?.dispose();
     effects.dispose();
@@ -209,7 +216,12 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   }
 
   mode.onchange = () => changeMode(mode.value === 'battle');
-  restartBattle.onclick = () => { if (battle?.finished && !disposed) changeMode(true); };
+  restartBattle.onclick = () => {
+    if (!battle?.finished || disposed || !restartMission) return;
+    dispose();
+    const nextMapIndex = (mapIds.indexOf(mapId) + 1) % mapIds.length;
+    restartMission(mapIds[nextMapIndex]);
+  };
 
   function bindCanvas(canvas: HTMLCanvasElement) {
     cameraInput?.dispose();
@@ -267,7 +279,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
-  function render(now: number) {
+  function render(now: number, scheduleNext = true) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
@@ -313,8 +325,9 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       fpsFrames = 0;
     }
     orientationRoot.shake(shake);
+    map.updateWater(delta, -shake.x, width, height - shake.y);
     renderer.render(orientationRoot);
-    frameId = requestAnimationFrame(render);
+    if (scheduleNext) frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
     cancelAnimationFrame(frameId);
@@ -382,6 +395,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     } else {
       changeMode(true);
     }
+    // Draw the scene before returning to the lobby, which then dismisses the loading dialog.
+    render(performance.now(), false);
   } catch (error) {
     dispose();
     throw error;

@@ -44,7 +44,7 @@ export function paint(value, alpha, definitions, matrix, contours, viewport) {
     if (stop.nodeType !== 1) continue;
     if (stop.localName !== 'stop') throw Error(`Unsupported gradient child: ${stop.localName}`);
     const offset = Math.min(1, Math.max(stops.at(-1)?.offset ?? 0, fraction(stop.getAttribute('offset'))));
-    if (stops.length && offset === stops.at(-1).offset) throw Error('Repeated gradient stop offset unsupported');
+    if (radial && offset === stops.at(-1)?.offset) throw Error('Repeated radial gradient stop offset unsupported');
     stops.push({ offset, color: rgba(stop.getAttribute('stop-color'), alpha * Number(stop.getAttribute('stop-opacity') || 1)) });
   }
   if (!stops.length) return undefined;
@@ -118,11 +118,13 @@ export function addTriangles(layer, style, points, indices) {
     // Joining shared edges also removes duplicate vertices introduced by gradient splits.
     x = Math.fround(x);
     y = Math.fround(y);
-    const key = `${x},${y}`;
+    const factor = first.offset === second.offset ? 0
+      : Math.max(0, Math.min(1, (t-first.offset)/(second.offset-first.offset)));
+    const color = first.color.map((value, i) => lerp(value, second.color[i], factor));
+    // The two sides of a hard stop can share a position but need different colors.
+    const key = `${x},${y},${color.map((channel) => Math.round(channel * 255)).join(',')}`;
     const previous = vertices.get(key);
     if (previous !== undefined) return previous;
-    const factor = first === second ? 0 : Math.max(0, Math.min(1, (t-first.offset)/(second.offset-first.offset)));
-    const color = first.color.map((value, i) => lerp(value, second.color[i], factor));
     const index = batch.vertices.length / 8;
     vertices.set(key, index);
     batch.vertices.push(x, y, 0, 0, ...color);

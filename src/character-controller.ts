@@ -2,7 +2,6 @@ import { weaponRay, neutralBody } from './weapon-pose';
 import type { WeaponConfig } from './weapon-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import mapConfig from './assets/geometry-map/map_config.json';
 import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 
@@ -13,7 +12,6 @@ export interface CharacterCommand {
 }
 
 // The ground ray resolves the actual foot height after terrain destruction.
-const spawnColumns = mapConfig.spawnPoints.map(({ x }) => x);
 const up = { x: 0, y: -1 };
 const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
@@ -70,6 +68,8 @@ export class CharacterController {
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
     private readonly onFall: () => boolean,
     private readonly emit: EmitCue,
+    private readonly spawnColumns: readonly number[],
+    private readonly waterY?: number,
   ) {
     this.body = world.createRigidBody(api.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(width / scale / 2, -config.respawnMargin / scale).lockRotations());
@@ -195,7 +195,8 @@ export class CharacterController {
     const pos = this.body.translation();
     const x = pos.x * scale, y = pos.y * scale;
     const margin = config.respawnMargin;
-    if (this.pendingSpawn || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
+    const touchesWater = this.waterY !== undefined && y + height >= this.waterY;
+    if (this.pendingSpawn || touchesWater || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
       if (this.pendingSpawn || !this.onFall()) this.respawn();
       return;
     }
@@ -245,6 +246,7 @@ export class CharacterController {
   }
 
   private respawn() {
+    const { spawnColumns } = this;
     const start = this.index % spawnColumns.length;
     const preferred = [...spawnColumns.slice(start), ...spawnColumns.slice(0, start)];
     let spawn = this.findSpawn(preferred);
@@ -279,7 +281,9 @@ export class CharacterController {
       const hit = this.world.castRayAndGetNormal(ray, (this.mapHeight + config.respawnMargin) / scale, true,
         this.api.QueryFilterFlags.ONLY_FIXED, undefined, this.collider);
       if (!hit || -hit.normal.y < minGroundNormal) continue;
-      const y = hit.timeOfImpact * scale - config.respawnMargin - height - config.spawnClearance;
+      const groundY = hit.timeOfImpact * scale - config.respawnMargin;
+      if (this.waterY !== undefined && groundY >= this.waterY) continue;
+      const y = groundY - height - config.spawnClearance;
       if (!this.overlapsSolid(x, y, height) && !this.occupiedSpawn(x, y)) return { x, y };
     }
   }

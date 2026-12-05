@@ -6,6 +6,7 @@ import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } 
 import { applyTerrainUpdate, terrainHash } from '../../src/network/terrain-sync';
 import { TerrainState } from '../../src/terrain-state';
 import type { SolidSource } from '../../src/terrain-state';
+import type { MapId } from '../../src/maps';
 import type { TerrainPolygons } from '../../src/terrain-polygons';
 
 export interface WorkloadStats {
@@ -63,9 +64,10 @@ export function reportError(stats: WorkloadStats, kind: string) {
 class VirtualPlayer {
   private info?: MatchInfo;
   private state?: BattleSnapshot;
-  private readonly terrain;
+  private terrain?: TerrainState;
   private revision = 0;
-  private hash: string;
+  private hash = '';
+  private readyRequested = false;
   private desynced = false;
   private nextSync = 0;
   private turn = -1;
@@ -78,11 +80,9 @@ class VirtualPlayer {
   private observedAt = performance.now();
   closed = false;
 
-  constructor(private readonly room: Room, source: SolidSource, polygons: TerrainPolygons,
+  constructor(private readonly room: Room, sources: ReadonlyMap<MapId, SolidSource>, polygons: TerrainPolygons,
     private readonly stats: WorkloadStats, onSnapshot: (snapshot: BattleSnapshot, seat: number) => void) {
     room.reconnection.enabled = false;
-    this.terrain = new TerrainState(polygons, source);
-    this.hash = terrainHash(this.terrain);
     room.onMessage('snapshot', (snapshot: BattleSnapshot) => {
       this.state = snapshot;
       this.observedAt = performance.now();
@@ -91,7 +91,7 @@ class VirtualPlayer {
     });
     room.onMessage('terrain', (update: TerrainUpdate) => {
       try {
-        if (update.revision < this.revision) return;
+        if (!this.terrain || update.revision < this.revision) return;
         if (!update.full && update.revision !== this.revision + 1) { this.mismatch(); return; }
         this.hash = applyTerrainUpdate(this.terrain, update);
         if (this.hash !== update.hash) { this.mismatch(); return; }
@@ -110,13 +110,28 @@ class VirtualPlayer {
       if (!this.closing) reportError(this.stats, 'room.left');
       this.closed = true;
     });
-    room.onMessage('info', (info: MatchInfo) => { this.info = info; });
+    room.onMessage('info', (info: MatchInfo) => {
+      const source = sources.get(info.mapId);
+      if (!source) {
+        reportError(this.stats, 'map.unknown');
+        return;
+      }
+      this.terrain = new TerrainState(polygons, source);
+      this.hash = terrainHash(this.terrain);
+      this.info = info;
+      if (this.readyRequested) this.ready();
+    });
     room.send('info');
   }
 
   get result() { return this.state?.result; }
   get stalled() { return !this.result && performance.now() - this.observedAt > 5000; }
-  ready() { this.observedAt = performance.now(); this.room.send('ready'); }
+  ready() {
+    this.readyRequested = true;
+    if (!this.info) return;
+    this.observedAt = performance.now();
+    this.room.send('ready');
+  }
 
   private mismatch() {
     if (!this.desynced) this.stats.terrainDesyncs++;
@@ -217,7 +232,7 @@ export class VirtualDuel {
   private readonly latestSequences = [-1, -1];
   burstAt?: number;
 
-  constructor(private readonly endpoint: string, private readonly source: SolidSource,
+  constructor(private readonly endpoint: string, private readonly sources: ReadonlyMap<MapId, SolidSource>,
     private readonly polygons: TerrainPolygons, private readonly stats: WorkloadStats) {}
 
   async connect(signal: AbortSignal) {
@@ -233,7 +248,7 @@ export class VirtualDuel {
   }
 
   private player(room: Room) {
-    return new VirtualPlayer(room, this.source, this.polygons, this.stats, (snapshot, seat) => {
+    return new VirtualPlayer(room, this.sources, this.polygons, this.stats, (snapshot, seat) => {
       const { sequence } = snapshot;
       this.latestSequences[seat] = sequence;
       const previous = this.comparison.get(sequence);

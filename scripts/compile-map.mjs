@@ -1,11 +1,11 @@
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { DOMParser } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
-import { fillPolygon, intersect, polygonPaths, strokePolygon, triangulate } from './svg-polygons.mjs';
+import { fillPolygon, intersect, polygonPaths, strokePolygon, transformPaths, triangulate, unionPaths } from './svg-polygons.mjs';
 import { addTriangles, paint, reference } from './svg-paint.mjs';
 import { compileSolidChunks } from './solid-chunks.mjs';
 
-const assetDir = new URL('../src/assets/geometry-map/', import.meta.url);
+const mapsDir = new URL('../src/assets/maps/', import.meta.url);
 const outputDir = new URL('../src/generated/', import.meta.url);
 const mapTolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
 const appearance = ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap'];
@@ -14,6 +14,7 @@ const attributes = {
   svg: ['width', 'height', 'viewBox', 'preserveAspectRatio', 'version', 'overflow', ...shared],
   g: [...shared, 'data-part', 'data-pivot-x', 'data-pivot-y', 'data-grip-x', 'data-grip-y'],
   path: [...shared, 'd', 'clip-rule'],
+  polygon: [...shared, 'points'],
   rect: [...shared, 'x', 'y', 'width', 'height', 'rx', 'ry'],
   ellipse: [...shared, 'cx', 'cy', 'rx', 'ry'],
   circle: [...shared, 'cx', 'cy', 'r'],
@@ -96,7 +97,24 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
     }
 
     if (name === 'g' || name === 'svg') {
-      if (opacity !== 1) throw Error('Group opacity requires compositing');
+      if (opacity !== 1) {
+        const fill = style.fill ?? '#000';
+        if (!fill.startsWith('#') || (style.stroke ?? 'none') !== 'none') {
+          throw Error('Group opacity requires one shared solid fill');
+        }
+        // Union the silhouettes so overlaps receive the group opacity only once.
+        const paths = children(element).flatMap((child) => {
+          if (!['path', 'polygon', 'rect', 'circle', 'ellipse'].includes(child.localName) ||
+              ['fill', 'stroke', 'opacity', 'clip-path', 'fill-rule'].some((key) => child.hasAttribute(key))) {
+            throw Error('Group opacity requires shapes with a shared fill and fill rule');
+          }
+          const childMatrix = multiply(matrix, readTransform(child.getAttribute('transform') || ''));
+          const contours = shapeContours(child, shapeTolerance(childMatrix));
+          return polygonPaths(fillPolygon(contours, childMatrix, style['fill-rule'] ?? 'nonzero'));
+        });
+        emit(clipped(unionPaths(paths), clip), paint(fill, opacity, definitions, matrix, [], [width, height]));
+        return;
+      }
       for (const child of children(element)) draw(child, matrix, style, clip);
       return;
     }
@@ -117,10 +135,11 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
     }
     if (stroke !== 'none') {
       const cap = style['stroke-linecap'] ?? 'butt';
-      if (!['round', 'butt'].includes(cap) || style['stroke-linejoin'] !== 'round') {
-        throw Error('Expected round stroke joins and round or butt caps');
+      const join = style['stroke-linejoin'] ?? 'miter';
+      if (!['round', 'butt'].includes(cap) || !['round', 'miter'].includes(join)) {
+        throw Error('Expected round or miter stroke joins and round or butt caps');
       }
-      const polygon = clipped(strokePolygon(contours, matrix, Number(style['stroke-width'] ?? 1), error, cap), clip);
+      const polygon = clipped(strokePolygon(contours, matrix, Number(style['stroke-width'] ?? 1), error, cap, join), clip);
       const brush = paint(stroke, opacity, definitions, matrix, contours, [width, height]);
       if (brush) emit(polygon, brush);
     }
@@ -176,7 +195,7 @@ function* chunks16(batch) {
 
 // Little-endian. Each batch stores counts, optional gradient uniforms, XY,
 // paint attributes and 16-bit indices padded to a word boundary.
-function encode({ width, height, batches }) {
+function encode({ width, height, batches }, { scale = 1, offsetX = 0, offsetY = 0 } = {}) {
   const packed = batches.flatMap((batch) => [...chunks16(batch)]);
   const header = Buffer.alloc(12);
   [width, height, packed.length].forEach((value, i) => header.writeUInt32LE(value, i*4));
@@ -190,8 +209,8 @@ function encode({ width, height, batches }) {
     [count, indices.length, Number(Boolean(radial))].forEach((value, i) => data.writeUInt32LE(value, i*4));
     radial?.forEach((value, i) => data.writeFloatLE(value, 12+i*4));
     for (let i = 0; i < count; i++) {
-      data.writeFloatLE(vertices[i*8], vertexOffset+i*8);
-      data.writeFloatLE(vertices[i*8+1], vertexOffset+i*8+4);
+      data.writeFloatLE(vertices[i*8] * scale + offsetX, vertexOffset+i*8);
+      data.writeFloatLE(vertices[i*8+1] * scale + offsetY, vertexOffset+i*8+4);
       if (radial) {
         data.writeFloatLE(vertices[i*8+2], paintOffset+i*8);
         data.writeFloatLE(vertices[i*8+3], paintOffset+i*8+4);
@@ -205,31 +224,53 @@ function encode({ width, height, batches }) {
   return Buffer.concat(chunks);
 }
 
-const map = JSON.parse(await readFile(new URL('map_config.json', assetDir), 'utf8'));
-const { scale, offsetX, offsetY } = map.terrainTransform;
-if (map.worldWidth !== map.svgWidth || map.worldHeight !== map.svgHeight ||
-    scale !== 1 || offsetX !== 0 || offsetY !== 0) {
-  throw Error('Geometry Map requires identical SVG and world coordinates');
-}
-
-await mkdir(outputDir, { recursive: true });
-for (const name of ['background', 'terrain']) {
-  try {
-    const source = await readFile(new URL(`${name}.svg`, assetDir), 'utf8');
-    const [layer] = compile(source, name === 'terrain');
-    if (layer.width !== map.svgWidth || layer.height !== map.svgHeight || layer.viewBox !== map.viewBox) {
-      throw Error('SVG canvas differs from map_config.json');
+for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((entry) => entry.isDirectory())) {
+  const id = entry.name;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw Error(`Invalid map ID: ${id}`);
+  const assetDir = new URL(`${id}/`, mapsDir);
+  const targetDir = new URL(`maps/${id}/`, outputDir);
+  const map = JSON.parse(await readFile(new URL('map_config.json', assetDir), 'utf8'));
+  const { worldWidth, worldHeight, svgWidth, svgHeight } = map;
+  const { scale, offsetX, offsetY } = map.terrainTransform;
+  if (![worldWidth, worldHeight, svgWidth, svgHeight].every((n) => Number.isSafeInteger(n) && n > 0) ||
+      !Number.isFinite(scale) || scale <= 0 || !Number.isFinite(offsetX) || !Number.isFinite(offsetY)) {
+    throw Error(`Invalid dimensions or terrain transform for map ${id}`);
+  }
+  if (map.waterY !== undefined && (!Number.isFinite(map.waterY) || map.waterY < 0 || map.waterY >= worldHeight)) {
+    throw Error(`Invalid water level for map ${id}`);
+  }
+  if (map.spawnCoordinateSpace !== 'world' || map.spawnAnchor !== 'feet' ||
+      !map.spawnPoints.every(({ x, y }) => Number.isFinite(x) && x > 0 && x < worldWidth &&
+        Number.isFinite(y) && y > 0 && y < worldHeight) ||
+      !map.spawnPoints.some(({ x }) => x < worldWidth / 2) ||
+      !map.spawnPoints.some(({ x }) => x > worldWidth / 2)) {
+    throw Error(`Expected world-space foot spawn points on both sides of map ${id}`);
+  }
+  const worldScale = Math.min(worldWidth / svgWidth, worldHeight / svgHeight);
+  const transform = { scale: scale * worldScale, offsetX: offsetX * worldScale, offsetY: offsetY * worldScale };
+  await mkdir(targetDir, { recursive: true });
+  for (const name of ['background', 'terrain']) {
+    try {
+      const isTerrain = name === 'terrain';
+      const source = await readFile(new URL(`${name}.svg`, assetDir), 'utf8');
+      const [layer] = compile(source, isTerrain, undefined, mapTolerance / (isTerrain ? transform.scale : 1));
+      if (layer.width !== svgWidth || layer.height !== svgHeight || layer.viewBox !== map.viewBox) {
+        throw Error('SVG canvas differs from map_config.json');
+      }
+      if (isTerrain) {
+        const paths = transformPaths(layer.solidPaths, transform.scale, transform.offsetX, transform.offsetY);
+        const solid = compileSolidChunks(paths, worldWidth, worldHeight);
+        await writeFile(new URL('terrain-solid.json', targetDir), JSON.stringify(solid));
+        layer.width = worldWidth;
+        layer.height = worldHeight;
+        console.log(`${id} terrain: ${solid.chunks.length} solid chunks`);
+      }
+      const bytes = encode(layer, isTerrain ? transform : undefined);
+      await writeFile(new URL(`${name}.bin`, targetDir), bytes);
+      console.log(`${id} ${name}: ${bytes.readUInt32LE(8)} mesh batches, ${bytes.length} bytes`);
+    } catch (cause) {
+      throw Error(`Failed to compile ${id}/${name}.svg`, { cause });
     }
-    if (name === 'terrain') {
-      const solid = compileSolidChunks(layer.solidPaths, layer.width, layer.height);
-      await writeFile(new URL('terrain-solid.json', outputDir), JSON.stringify(solid));
-      console.log(`Geometry Map terrain: ${solid.chunks.length} solid chunks`);
-    }
-    const bytes = encode(layer);
-    await writeFile(new URL(`${name}.bin`, outputDir), bytes);
-    console.log(`Geometry Map ${name}: ${bytes.readUInt32LE(8)} mesh batches, ${bytes.length} bytes`);
-  } catch (cause) {
-    throw Error(`Failed to compile Geometry Map ${name}.svg`, { cause });
   }
 }
 
