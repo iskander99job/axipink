@@ -42,6 +42,18 @@ server.define(duelRoom, DuelRoom, roomOptions);
 server.define(privateDuelRoom, DuelRoom, roomOptions);
 try {
   await server.listen(metrics ? 0 : lanPort, metrics ? '127.0.0.1' : '0.0.0.0');
+  // Run before the Colyseus router, which expects a single URL scheme.
+  http.prependListener('request', (request) => {
+    const forwarded = request.headers['x-forwarded-proto'];
+    if (forwarded === undefined) return;
+    const value = Array.isArray(forwarded) ? forwarded[0] ?? '' : forwarded;
+    const protocol = value.split(',', 1)[0].trim().toLowerCase();
+    if (protocol === 'https' || protocol === 'http') {
+      request.headers['x-forwarded-proto'] = protocol;
+    } else {
+      delete request.headers['x-forwarded-proto'];
+    }
+  });
 } catch (error) {
   await checkpoints.shutdown();
   throw error;
