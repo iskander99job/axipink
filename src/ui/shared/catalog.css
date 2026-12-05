@@ -93,7 +93,7 @@
 }
 .character-arrow.next { left: auto; right: calc(50% - 390 * var(--unit)); transform: scaleX(-1); }
 .character-arrow img { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px #57658d); }
-.upgrade {
+.upgrade:not([hidden]) {
   position: absolute;
   bottom: calc(70 * var(--unit));
   left: 50%;
