@@ -1,8 +1,9 @@
+import bear from '../../assets/characters/bear/config.json';
 import { mountCatalog } from '../shared/catalog';
 
 const image = new URL('../../assets/characters/bear/showcase/static.svg', import.meta.url).href;
 const fighters = [
-  { name: 'Лучник', colors: ['#4cdef2', '#758cf3'], level: 9, image },
+  { name: bear.name, colors: ['#4cdef2', '#758cf3'], level: 9, image },
 ] as const;
 
 export function mountPlayers(screen: HTMLElement) {
