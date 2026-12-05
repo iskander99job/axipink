@@ -70,7 +70,7 @@
 #game-shell[data-mobile="true"] .fighter .health { width: calc(100% / 1.5); }
 .fighter-right .health { margin-inline-start: auto; }
 
-.health {
+.fighter .health {
   position: relative;
   display: grid;
   align-items: center;
@@ -85,7 +85,7 @@
   white-space: nowrap;
 }
 
-.health progress {
+.fighter .health progress {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -97,10 +97,10 @@
 }
 
 .fighter-right progress { direction: rtl; }
-.health progress::-webkit-progress-bar { background: transparent; }
-.health progress::-webkit-progress-value { background: color-mix(in srgb, var(--fighter-accent) 62%, transparent); }
-.health progress::-moz-progress-bar { background: color-mix(in srgb, var(--fighter-accent) 62%, transparent); }
-.health span {
+.fighter .health progress::-webkit-progress-bar { background: transparent; }
+.fighter .health progress::-webkit-progress-value { background: color-mix(in srgb, var(--fighter-accent) 62%, transparent); }
+.fighter .health progress::-moz-progress-bar { background: color-mix(in srgb, var(--fighter-accent) 62%, transparent); }
+.fighter .health span {
   position: relative;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px #172c39b3;
