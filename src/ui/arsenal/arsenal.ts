@@ -3,7 +3,7 @@ import grenade from '../../assets/weapons/grenade/level1/weapon.config.json';
 import teleportGrenade from '../../assets/weapons/teleport_grenade/level1/weapon.config.json';
 import { mountCatalog } from '../shared/catalog';
 
-const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/icon.png', {
+const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/icon.webp', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -25,7 +25,7 @@ const inventory: readonly {
   {
     id: 'bazooka',
     name: weapons.bazooka.label,
-    image: levelIcons['../../assets/weapons/bazooka/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/bazooka/level1/icon.webp'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
     canUpgrade: true,
@@ -33,21 +33,23 @@ const inventory: readonly {
   {
     id: 'grenade',
     name: grenade.displayName,
-    image: levelIcons['../../assets/weapons/grenade/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/grenade/level1/icon.webp'],
     colors: ['#c3ef34', '#6cf298'],
     description: 'Граната пока доступна только в арсенале.',
   },
   {
     id: 'teleport_grenade',
     name: teleportGrenade.displayName,
-    image: levelIcons['../../assets/weapons/teleport_grenade/level1/icon.png'],
+    image: levelIcons['../../assets/weapons/teleport_grenade/level1/icon.webp'],
     colors: ['#b2a1ff', '#7968df'],
     description: 'Телепортационная граната пока доступна только в арсенале.',
   },
 ];
 
 export function mountArsenal(screen: HTMLElement) {
-  const preview = screen.querySelector<HTMLImageElement>('#weapon-preview')!;
+  let preview = screen.querySelector<HTMLImageElement>('#weapon-preview')!;
+  const previews = new Map<string, Promise<HTMLImageElement | undefined>>();
+  let previewRequest = 0;
   const name = screen.querySelector<HTMLElement>('#arsenal-character-name')!;
   const info = screen.querySelector<HTMLElement>('#arsenal-character-info')!;
   const stats = screen.querySelector<HTMLElement>('.character-stats')!;
@@ -83,12 +85,37 @@ export function mountArsenal(screen: HTMLElement) {
     element.append(` → ${selected}`, delta);
   }
 
+  function preparePreview(url: string) {
+    const cached = previews.get(url);
+    if (cached) return cached;
+
+    const image = new Image();
+    image.id = preview.id;
+    image.className = preview.className;
+    image.alt = preview.alt;
+    image.draggable = preview.draggable;
+    image.src = url;
+    const pending = image.decode().then(() => image).catch(() => {
+      previews.delete(url);
+      return undefined;
+    });
+    previews.set(url, pending);
+    return pending;
+  }
+
   function selectLevel(level: number) {
     selectedLevel = level;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
-    preview.src = levelIcons[`${levelPath}/icon.png`] ?? selectedWeapon.image;
+    const previewUrl = levelIcons[`${levelPath}/icon.webp`] ?? selectedWeapon.image;
     const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
-    preview.style.setProperty('--arsenal-preview-y', String(offsetY));
+    const request = ++previewRequest;
+    void preparePreview(previewUrl).then((image) => {
+      if (!image || request !== previewRequest) return;
+      image.style.setProperty('--arsenal-preview-y', String(offsetY));
+      if (preview === image) return;
+      preview.replaceWith(image);
+      preview = image;
+    });
     const currentLevel = selectedWeapon.canUpgrade ? ownedLevel : 1;
     levelButtons.forEach((button, index) => {
       button.setAttribute('aria-pressed', String(index + 1 === level));
@@ -132,6 +159,11 @@ export function mountArsenal(screen: HTMLElement) {
   mountCatalog(screen, inventory, 0, (item) => {
     selectedWeapon = item;
     selectLevel(item.canUpgrade ? ownedLevel : 1);
+    for (let level = 1; level <= levelButtons.length; level++) {
+      if (level === selectedLevel) continue;
+      const url = levelIcons[`../../assets/weapons/${item.id}/level${level}/icon.webp`];
+      if (url) void preparePreview(url);
+    }
     name.textContent = item.name;
     info.textContent = item.description;
   });
