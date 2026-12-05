@@ -45,13 +45,13 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
     const profile = verifiedProfile(body, botToken);
     if (!profile) return reply.code(401).send({ error: 'invalid_init_data' });
 
-    const nickname = [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
-      profile.username || 'Пользователь MAX';
+    const nickname = profile.firstName || 'Пользователь MAX';
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO players AS player (provider, provider_user_id, nickname, avatar_url)
        VALUES ('max', $1, $2, $3)
        ON CONFLICT (provider, provider_user_id)
-       DO UPDATE SET avatar_url = EXCLUDED.avatar_url WHERE NOT player.banned
+       DO UPDATE SET nickname = EXCLUDED.nickname, avatar_url = EXCLUDED.avatar_url
+       WHERE NOT player.banned
        RETURNING id`,
       [String(profile.id), nickname, profile.photoUrl ?? null],
     );
