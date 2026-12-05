@@ -2,6 +2,9 @@
   "weaponId": "teleport_grenade",
   "level": 1,
   "displayName": "Телепорт-граната",
+  "arsenalUi": {
+    "y": -51
+  },
   "visualHold": "one-handed",
   "arm": "arm_near",
   "nativeFacing": "left",

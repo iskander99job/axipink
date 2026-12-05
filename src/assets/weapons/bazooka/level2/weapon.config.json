@@ -2,6 +2,9 @@
   "weaponId": "bazooka",
   "level": 2,
   "displayName": "Базука",
+  "arsenalUi": {
+    "y": -5
+  },
   "nativeFacing": "right",
   "scale": 1.26,
   "pivot": {

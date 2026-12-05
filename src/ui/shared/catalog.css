@@ -207,7 +207,7 @@
 .character-card.weapon-card img { height: 100%; padding: 12%; object-position: center; }
 
 .weapon-preview {
-  top: calc(50% + 90 * var(--unit));
+  top: calc(50% + (90 + var(--arsenal-preview-y, 0)) * var(--unit));
   width: calc(600 * var(--unit));
   height: calc(396 * var(--unit));
   transform: translate(-50%, -50%);

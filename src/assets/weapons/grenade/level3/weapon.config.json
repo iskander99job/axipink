@@ -2,6 +2,9 @@
   "weaponId": "grenade",
   "level": 3,
   "displayName": "Граната",
+  "arsenalUi": {
+    "y": -73
+  },
   "visualHold": "one-handed",
   "arm": "arm_near",
   "nativeFacing": "left",

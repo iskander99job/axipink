@@ -7,6 +7,10 @@ const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/i
   eager: true, query: '?url', import: 'default',
 });
 
+const levelConfigs = import.meta.glob<{ arsenalUi?: { y: number } }>(
+  '../../assets/weapons/*/level[123]/weapon.config.json', { eager: true, import: 'default' },
+);
+
 const bazookaLevels = [
   { damage: weapons.bazooka.explosion.maxDamage, speed: weapons.bazooka.maxSpeed, radius: weapons.bazooka.explosion.cutRadius },
   { damage: 60, speed: weapons.bazooka.maxSpeed, radius: 50 },
@@ -82,8 +86,10 @@ export function mountArsenal(screen: HTMLElement) {
 
   function selectLevel(level: number) {
     selectedLevel = level;
-    const iconPath = `../../assets/weapons/${selectedWeapon.id}/level${level}/icon.png`;
-    preview.src = levelIcons[iconPath] ?? selectedWeapon.image;
+    const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
+    preview.src = levelIcons[`${levelPath}/icon.png`] ?? selectedWeapon.image;
+    const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
+    preview.style.setProperty('--arsenal-preview-y', String(offsetY));
     const levels = selectedWeapon.levels;
     const currentLevel = levels ? ownedLevel : 1;
     levelButtons.forEach((button, index) => {
