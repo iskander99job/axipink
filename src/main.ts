@@ -8,7 +8,8 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
-import { maps, randomMapId } from './maps';
+import { mapIds, maps, randomMapId } from './maps';
+import type { MapId } from './maps';
 import { characterCounts, PhysicsWorld } from './physics-world';
 import { terrainControls } from './terrain-input';
 import { bindWeaponInput } from './weapon-input';
@@ -21,16 +22,16 @@ import './style.css';
 import './game-hud.css';
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
-  returnToMenu: () => void, restartMission: () => void) {
-  return startBattle(orientation, returnToMenu, difficulty, undefined, restartMission);
+  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
+  return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission);
 }
 
 export function startLanBattle(orientation: OrientationManager, network: LanClient, signal: AbortSignal, returnToMenu: () => void) {
-  return startBattle(orientation, returnToMenu, undefined, { network, signal });
+  return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal });
 }
 
-async function startBattle(orientation: OrientationManager, returnToMenu: () => void, difficulty?: BotDifficulty,
-  lan?: { network: LanClient; signal: AbortSignal }, restartMission?: () => void) {
+async function startBattle(orientation: OrientationManager, returnToMenu: () => void, mapId: MapId,
+  difficulty?: BotDifficulty, lan?: { network: LanClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
@@ -41,7 +42,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
   const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
   const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
-  const mapId = lan ? lan.network.info.mapId : randomMapId();
   if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
   const mapConfig = maps[mapId];
   const map = await createMap(mapId);
@@ -219,7 +219,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   restartBattle.onclick = () => {
     if (!battle?.finished || disposed || !restartMission) return;
     dispose();
-    restartMission();
+    const nextMapIndex = (mapIds.indexOf(mapId) + 1) % mapIds.length;
+    restartMission(mapIds[nextMapIndex]);
   };
 
   function bindCanvas(canvas: HTMLCanvasElement) {

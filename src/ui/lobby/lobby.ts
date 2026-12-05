@@ -1,6 +1,7 @@
 import { InviteError, inviteLifetimeMs, lanResumeKey } from '../../network/protocol';
 import type { LanMatch } from '../../network/lan-client';
 import type { BotDifficulty } from '../../battle/bot-config';
+import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
 import type { UserProfile } from '../../platform/user-profile';
 import '../../style.css';
@@ -166,17 +167,17 @@ orientation.bridge.ready();
 
 const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 
-async function playMission(difficulty: BotDifficulty) {
+async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   if (pending) return;
   close.disabled = true;
   for (const button of modes.querySelectorAll<HTMLButtonElement>('.game-mode-start')) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    await startMission(orientation, difficulty, () => showLobby(), () => {
+    await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
-      void playMission(difficulty);
-    });
+      void playMission(difficulty, nextMapId);
+    }, mapId);
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');
