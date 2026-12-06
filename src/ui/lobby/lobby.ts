@@ -185,6 +185,7 @@ async function loadPlayer(initData: string | undefined) {
   const apiUrl = import.meta.env.VITE_API_URL?.trim();
   if (!apiUrl || !initData || requestedInitData === initData) return;
   requestedInitData = initData;
+  coinBalance.value = coinBalance.defaultValue;
   accessToken = undefined;
   requestArsenal = undefined;
   refreshArsenal?.();
