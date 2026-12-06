@@ -44,7 +44,13 @@ const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
-const coinBalance = menu.querySelector<HTMLOutputElement>('#coin-balance')!;
+const coinBalances = menu.querySelectorAll<HTMLOutputElement>('#coin-balance, #fighters-coin-balance');
+
+function showCoinBalance(coins?: number) {
+  const value = coins?.toLocaleString('ru-RU');
+  for (const balance of coinBalances) balance.value = value ?? balance.defaultValue;
+}
+
 const fightersTrigger = home.querySelector<HTMLButtonElement>('.fighters-link')!;
 const fightersScreen = document.getElementById(fightersTrigger.getAttribute('aria-controls')!)!;
 const fightersBack = fightersScreen.querySelector<HTMLButtonElement>('.players-back')!;
@@ -86,9 +92,7 @@ function closeArsenal() {
 }
 
 async function openArsenal() {
-  const view = arsenal ??= mountArsenal(arsenalScreen, (coins) => {
-    coinBalance.value = coins.toLocaleString('ru-RU');
-  });
+  const view = arsenal ??= mountArsenal(arsenalScreen, showCoinBalance);
   arsenalLoad?.abort();
   view.prepare();
   home.hidden = true;
@@ -267,7 +271,7 @@ const orientation = new OrientationManager(
 orientation.bridge.ready();
 
 async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
-  coinBalance.value = coinBalance.defaultValue;
+  showCoinBalance();
   let failure = 'Не удалось войти через MAX';
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
@@ -323,7 +327,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
     experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
     experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
     experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
-    coinBalance.value = player.coins.toLocaleString('ru-RU');
+    showCoinBalance(player.coins);
     return (purchase, signal) => {
       const requestHeaders = new Headers(headers);
       if (purchase) requestHeaders.set('Content-Type', 'application/json');
