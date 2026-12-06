@@ -1,3 +1,4 @@
+import type { ArsenalState, WeaponLevel } from '../../network/arsenal-api';
 import { weapons } from '../../weapon-config';
 import grenade from '../../assets/weapons/grenade/level1/weapon.config.json';
 import teleportGrenade from '../../assets/weapons/teleport_grenade/level1/weapon.config.json';
@@ -20,7 +21,6 @@ const inventory: readonly {
   image: string;
   colors: readonly [string, string];
   description: string;
-  canUpgrade?: boolean;
 }[] = [
   {
     id: 'bazooka',
@@ -28,7 +28,6 @@ const inventory: readonly {
     image: levelIcons['../../assets/weapons/bazooka/level1/icon.webp'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
-    canUpgrade: true,
   },
   {
     id: 'grenade',
@@ -46,7 +45,15 @@ const inventory: readonly {
   },
 ];
 
-export function mountArsenal(screen: HTMLElement) {
+export type RequestArsenal = (purchase?: WeaponLevel) => Promise<Response>;
+
+const purchaseErrors: Record<string, string> = {
+  insufficient_coins: 'Недостаточно монет.',
+  invalid_level: 'Уровень уже куплен или требуется предыдущий.',
+  unknown_weapon_level: 'Этот уровень недоступен.',
+};
+
+export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) => void) {
   let preview = screen.querySelector<HTMLImageElement>('#weapon-preview')!;
   const previews = new Map<string, Promise<HTMLImageElement | undefined>>();
   let previewRequest = 0;
@@ -65,14 +72,13 @@ export function mountArsenal(screen: HTMLElement) {
   const upgradeButton = screen.querySelector<HTMLButtonElement>('#arsenal-upgrade-button')!;
   const currentLabel = document.createElement('small');
   currentLabel.textContent = 'Текущий';
-  const storageKey = 'wormix.arsenal.bazooka.level';
-  let ownedLevel = 1;
-  try {
-    const stored = Number(localStorage.getItem(storageKey));
-    if (stored === 2 || stored === 3) ownedLevel = stored;
-  } catch {
-    // The preview still works when storage is unavailable.
-  }
+  const balance = screen.querySelector<HTMLOutputElement>('#arsenal-coin-balance')!;
+  const action = screen.querySelector<HTMLElement>('#arsenal-purchase-action')!;
+  const price = screen.querySelector<HTMLElement>('#arsenal-purchase-price')!;
+  let requestArsenal: RequestArsenal | undefined;
+  let arsenal: ArsenalState | undefined;
+  let busy = false;
+  let message = '';
   let selectedWeapon = inventory[0];
   let selectedLevel = 1;
 
@@ -103,6 +109,10 @@ export function mountArsenal(screen: HTMLElement) {
     return pending;
   }
 
+  function ownedLevel() {
+    return arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id)?.level ?? 0;
+  }
+
   function selectLevel(level: number) {
     selectedLevel = level;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
@@ -116,7 +126,8 @@ export function mountArsenal(screen: HTMLElement) {
       preview.replaceWith(image);
       preview = image;
     });
-    const currentLevel = selectedWeapon.canUpgrade ? ownedLevel : 1;
+    const currentLevel = ownedLevel();
+    currentLabel.remove();
     levelButtons.forEach((button, index) => {
       button.setAttribute('aria-pressed', String(index + 1 === level));
       if (index + 1 === currentLevel) {
@@ -128,15 +139,63 @@ export function mountArsenal(screen: HTMLElement) {
     });
     const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${currentLevel}/weapon.config.json`]?.props;
     const selected = levelConfigs[`${levelPath}/weapon.config.json`]?.props;
-    stats.hidden = !current || !selected;
-    upgrade.hidden = !selectedWeapon.canUpgrade || level <= currentLevel;
-    requirement.hidden = level <= currentLevel + 1;
-    requirement.textContent = requirement.hidden ? '' : `Требуется Ур. ${level - 1}`;
-    upgradeButton.hidden = level !== currentLevel + 1;
-    if (current && selected) {
+    stats.hidden = !selected;
+    const offer = arsenal?.weapons.find(({ weapon_key, level: target }) =>
+      weapon_key === selectedWeapon.id && target === level);
+    const next = !!offer && level === currentLevel + 1;
+    const cost = offer?.price_coins.toLocaleString('ru-RU');
+    const prerequisite = offer && level > currentLevel + 1 ? `Требуется Ур. ${level - 1} · ${cost} монет` : '';
+    const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
+    requirement.textContent = message || prerequisite || (cannotAfford ? 'Недостаточно монет.' : '');
+    requirement.hidden = !requirement.textContent;
+    upgrade.hidden = !next && requirement.hidden;
+    upgradeButton.hidden = !next;
+    upgradeButton.disabled = busy || !next || cannotAfford;
+    action.textContent = currentLevel ? 'Улучшить' : 'Купить';
+    price.textContent = cost ?? '';
+    upgradeButton.setAttribute('aria-label', `${action.textContent} за ${cost ?? ''} монет`);
+    if (selected) {
       for (const { key, label, value } of statRows) {
         label.textContent = selected[key].name;
-        renderStat(value, current[key].value, selected[key].value);
+        renderStat(value, current?.[key].value ?? selected[key].value, selected[key].value);
+      }
+    }
+  }
+
+  function updateArsenal(state: ArsenalState) {
+    arsenal = state;
+    balance.value = state.coins.toLocaleString('ru-RU');
+    showBalance(state.coins);
+  }
+
+  async function refresh(request: RequestArsenal | undefined) {
+    if (request === requestArsenal && busy) return;
+    if (request !== requestArsenal) {
+      requestArsenal = request;
+      arsenal = undefined;
+      balance.value = '—';
+    }
+    busy = !!request;
+    message = request ? 'Загрузка арсенала…' : 'Для покупок войдите через MAX.';
+    selectLevel(selectedLevel);
+    if (!request) return;
+    try {
+      const response = await request();
+      if (!response.ok) throw Error();
+      const state = await response.json() as ArsenalState;
+      if (request !== requestArsenal) return;
+      updateArsenal(state);
+      message = '';
+    } catch {
+      if (request === requestArsenal) {
+        arsenal = undefined;
+        balance.value = '—';
+        message = 'Не удалось загрузить арсенал.';
+      }
+    } finally {
+      if (request === requestArsenal) {
+        busy = false;
+        selectLevel(selectedLevel);
       }
     }
   }
@@ -144,21 +203,44 @@ export function mountArsenal(screen: HTMLElement) {
   levelButtons.forEach((button, index) => {
     button.addEventListener('click', () => selectLevel(index + 1));
   });
-  upgradeButton.addEventListener('click', () => {
-    if (!selectedWeapon.canUpgrade || selectedLevel !== ownedLevel + 1) return;
-    ownedLevel = selectedLevel;
+  upgradeButton.addEventListener('click', async () => {
+    const request = requestArsenal;
+    if (!request || busy || upgradeButton.disabled || upgradeButton.hidden) return;
+    const purchase = { weapon_key: selectedWeapon.id, level: selectedLevel };
+    busy = true;
+    message = '';
+    selectLevel(selectedLevel);
+    let failure = 'Не удалось подтвердить покупку.';
     try {
-      localStorage.setItem(storageKey, String(ownedLevel));
+      const response = await request(purchase);
+      if (!response.ok) {
+        const { error } = await response.json() as { error: string };
+        failure = purchaseErrors[error] ?? 'Не удалось купить уровень.';
+        throw Error();
+      }
+      const state = await response.json() as ArsenalState;
+      if (request !== requestArsenal) return;
+      updateArsenal(state);
+      if (selectedWeapon.id === purchase.weapon_key && selectedLevel === purchase.level && !screen.hidden) {
+        levelButtons[purchase.level - 1].focus();
+      }
     } catch {
-      // Keep the new level for the rest of the session.
+      if (request !== requestArsenal) return;
+      // A retry can follow a committed purchase whose response never arrived.
+      busy = false;
+      await refresh(request);
+      if (request === requestArsenal) message = failure;
+    } finally {
+      if (request === requestArsenal) {
+        busy = false;
+        selectLevel(selectedLevel);
+      }
     }
-    selectLevel(ownedLevel);
-    levelButtons[ownedLevel - 1].focus();
   });
 
   mountCatalog(screen, inventory, 0, (item) => {
     selectedWeapon = item;
-    selectLevel(item.canUpgrade ? ownedLevel : 1);
+    selectLevel(ownedLevel() || 1);
     for (let level = 1; level <= levelButtons.length; level++) {
       if (level === selectedLevel) continue;
       const url = levelIcons[`../../assets/weapons/${item.id}/level${level}/icon.webp`];
@@ -167,4 +249,5 @@ export function mountArsenal(screen: HTMLElement) {
     name.textContent = item.name;
     info.textContent = item.description;
   });
+  return refresh;
 }

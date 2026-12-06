@@ -9,7 +9,7 @@ import './lobby.css';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
 import { mountPlayers } from '../players/players';
-import { mountArsenal } from '../arsenal/arsenal';
+import { mountArsenal, type RequestArsenal } from '../arsenal/arsenal';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -31,9 +31,18 @@ const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
+const coinBalance = menu.querySelector<HTMLOutputElement>('#coin-balance')!;
+let requestArsenal: RequestArsenal | undefined;
+let refreshArsenal: (() => void) | undefined;
+
 for (const [selector, mount] of [
   ['.fighters-link', mountPlayers],
-  ['.arsenal-link', mountArsenal],
+  ['.arsenal-link', (screen: HTMLElement) => {
+    const refresh = mountArsenal(screen, (coins) => {
+      coinBalance.value = coins.toLocaleString('ru-RU');
+    });
+    refreshArsenal = () => void refresh(requestArsenal);
+  }],
 ] as const) {
   const trigger = home.querySelector<HTMLButtonElement>(selector)!;
   const screen = document.getElementById(trigger.getAttribute('aria-controls')!)!;
@@ -47,6 +56,7 @@ for (const [selector, mount] of [
       mount(screen);
       mounted = true;
     }
+    if (selector === '.arsenal-link') refreshArsenal?.();
     back.focus({ preventScroll: true });
   });
 
@@ -176,6 +186,8 @@ async function loadPlayer(initData: string | undefined) {
   if (!apiUrl || !initData || requestedInitData === initData) return;
   requestedInitData = initData;
   accessToken = undefined;
+  requestArsenal = undefined;
+  refreshArsenal?.();
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
     const headers = new Headers({ 'Content-Type': 'text/plain' });
@@ -217,7 +229,19 @@ async function loadPlayer(initData: string | undefined) {
     experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
     experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
     experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
-    menu.querySelector('#coin-balance')!.textContent = player.coins.toLocaleString('ru-RU');
+    coinBalance.value = player.coins.toLocaleString('ru-RU');
+    requestArsenal = (purchase) => {
+      const requestHeaders = new Headers(headers);
+      if (purchase) requestHeaders.set('Content-Type', 'application/json');
+      return fetch(new URL(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', apiUrl), {
+        method: purchase ? 'POST' : 'GET',
+        headers: requestHeaders,
+        body: purchase ? JSON.stringify(purchase) : undefined,
+        credentials: 'omit',
+        signal: AbortSignal.timeout(8000),
+      });
+    };
+    refreshArsenal?.();
   } catch {
     if (requestedInitData === initData) {
       accessToken = undefined;

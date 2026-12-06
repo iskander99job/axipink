@@ -47,12 +47,19 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
 
     const nickname = profile.firstName?.split(/\s+/, 1)[0] || 'Пользователь MAX';
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO players AS player (provider, provider_user_id, nickname, avatar_url)
-       VALUES ('max', $1, $2, $3)
-       ON CONFLICT (provider, provider_user_id)
-       DO UPDATE SET nickname = EXCLUDED.nickname, avatar_url = EXCLUDED.avatar_url
-       WHERE NOT player.banned
-       RETURNING id`,
+      `WITH player AS (
+         INSERT INTO players AS existing (provider, provider_user_id, nickname, avatar_url)
+         VALUES ('max', $1, $2, $3)
+         ON CONFLICT (provider, provider_user_id)
+         DO UPDATE SET nickname = EXCLUDED.nickname, avatar_url = EXCLUDED.avatar_url
+         WHERE NOT existing.banned
+         RETURNING id
+       ), starter AS (
+         INSERT INTO player_weapons (player_id, weapon_key, level)
+         SELECT id, 'bazooka', 1 FROM player
+         ON CONFLICT (player_id, weapon_key) DO NOTHING
+       )
+       SELECT id FROM player`,
       [String(profile.id), nickname, profile.photoUrl ?? null],
     );
     if (!rows.length) return reply.code(403).send({ error: 'banned' });

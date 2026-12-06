@@ -138,7 +138,7 @@
 
             <div class="coin-balance" aria-label="Баланс монет">
               <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты">
-              <output>1 000</output>
+              <output id="arsenal-coin-balance">—</output>
             </div>
 
             <section class="roster" aria-label="Список оружия" tabindex="0">
@@ -168,9 +168,9 @@
               </button>
               <div class="upgrade" id="arsenal-upgrade" hidden>
                 <p id="arsenal-upgrade-requirement" role="status" hidden></p>
-                <button class="upgrade-button upgrade-button-yellow" id="arsenal-upgrade-button" type="button" aria-label="Улучшить за 250 монет" hidden>
-                  <span>Улучшить</span>
-                  <span class="upgrade-button-price"><img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">250</span>
+                <button class="upgrade-button upgrade-button-yellow" id="arsenal-upgrade-button" type="button" hidden>
+                  <span id="arsenal-purchase-action">Купить</span>
+                  <span class="upgrade-button-price"><img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt=""><span id="arsenal-purchase-price"></span></span>
                 </button>
               </div>
             </section>
