@@ -396,17 +396,27 @@
 #startup-error-title { font-size: clamp(12px, 4cqh, 27px); }
 
 #startup-reload {
-  min-width: 168px;
-  min-height: 52px;
-  padding: 10px 24px 14px;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
   border: 0;
-  border-radius: 15px;
-  background: linear-gradient(#6c7bab, #505d8b);
-  box-shadow: inset 0 -4px #47537f, 0 3px #1f294a18;
+  background: transparent;
   color: #fff;
   font: inherit;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+}
+
+#startup-reload span {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(#6c7bab, #505d8b);
+  box-shadow: inset 0 -2px #47537f, 0 2px #1f294a18;
 }
 
 #startup-reload:focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
