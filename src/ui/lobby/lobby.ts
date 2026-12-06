@@ -16,14 +16,15 @@ const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
 const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const startup = document.querySelector<HTMLElement>('#startup')!;
-const startupDurationMs = 2_000;
-const lobbyReady = new Promise<void>((resolve) => {
-  window.setTimeout(() => {
-    startup.hidden = true;
-    menu.inert = false;
-    resolve();
-  }, startupDurationMs);
-});
+let resolveLobbyReady!: () => void;
+const lobbyReady = new Promise<void>((resolve) => { resolveLobbyReady = resolve; });
+
+function finishStartup() {
+  startup.hidden = true;
+  menu.inert = false;
+  resolveLobbyReady();
+}
+
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
 const play = home.querySelector<HTMLButtonElement>('.play')!;
 const modes = menu.querySelector<HTMLDialogElement>('#game-modes')!;
@@ -180,6 +181,13 @@ modes.addEventListener('keydown', (event) => {
 });
 
 const profileName = menu.querySelector<HTMLElement>('#menu-profile-name')!;
+const profileStatus = menu.querySelector<HTMLElement>('#menu-profile-status')!;
+
+function showProfileStatus(message = '') {
+  profileStatus.textContent = message;
+  profileStatus.hidden = !message;
+}
+
 const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials')!;
 let avatar: HTMLImageElement | undefined;
 
@@ -216,12 +224,31 @@ let requestedInitData: string | undefined;
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
-    showProfile(bridge.profile);
+    if (bridge.status === 'loading') return;
+    if (bridge.status !== 'connected') {
+      if (startup.hidden || arsenalSession) return;
+      if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
+      finishStartup();
+      return;
+    }
+
     const initData = bridge.initData;
+    if (initData && requestedInitData === initData) return;
+    const profile = bridge.profile;
+    showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
     const apiUrl = import.meta.env.VITE_API_URL?.trim();
-    if (!apiUrl || !initData || requestedInitData === initData) return;
+    if (!initData || !apiUrl) {
+      showProfileStatus(!initData ? 'MAX не передал данные для входа' : 'Сервис входа через MAX недоступен');
+      finishStartup();
+      return;
+    }
+
     requestedInitData = initData;
-    arsenalSession = loadPlayer(initData, apiUrl);
+    showProfileStatus();
+    const session = arsenalSession = loadPlayer(initData, apiUrl);
+    void session.then(() => {
+      if (arsenalSession === session) finishStartup();
+    });
     if (!arsenalScreen.hidden) void openArsenal();
   },
 );
@@ -229,6 +256,7 @@ orientation.bridge.ready();
 
 async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
   coinBalance.value = coinBalance.defaultValue;
+  let failure = 'Не удалось войти через MAX';
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
     const headers = new Headers({ 'Content-Type': 'text/plain' });
@@ -239,23 +267,30 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       signal: AbortSignal.timeout(8000) });
     if (requestedInitData !== initData) return;
     if (login.status === 403) {
-      showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
+      showProfileStatus('Аккаунт заблокирован');
       return;
     }
-    if (!login.ok) throw Error(`MAX auth: ${login.status}`);
+    if (!login.ok) {
+      showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : `${failure} (HTTP ${login.status})`);
+      return;
+    }
     const session = await login.json() as { accessToken?: string };
     if (requestedInitData !== initData) return;
-    if (!session.accessToken) throw Error('MAX auth: missing access token');
+    if (!session.accessToken) throw Error();
+    failure = 'Не удалось загрузить игровой профиль';
     headers.delete('Content-Type');
     headers.set('Authorization', `Bearer ${session.accessToken}`);
     const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
       signal: AbortSignal.timeout(8000) });
     if (requestedInitData !== initData) return;
     if (response.status === 403) {
-      showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
+      showProfileStatus('Аккаунт заблокирован');
       return;
     }
-    if (!response.ok) throw Error(`Player profile: ${response.status}`);
+    if (!response.ok) {
+      showProfileStatus(`${failure} (HTTP ${response.status})`);
+      return;
+    }
     const player = await response.json() as { nickname: string; avatarUrl: string | null;
       level: number; xp: number; coins: number };
     if (requestedInitData !== initData) return;
@@ -281,9 +316,10 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
     };
-  } catch {
+  } catch (error) {
     if (requestedInitData === initData) {
-      profileName.title = 'Не удалось загрузить игровой профиль';
+      const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+      showProfileStatus(timedOut ? `${failure}. Время ожидания истекло` : failure);
     }
   }
 }

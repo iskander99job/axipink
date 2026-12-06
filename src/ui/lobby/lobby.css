@@ -349,6 +349,17 @@
 #menu-profile-initials { font-size: calc(54 * var(--profile-unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
+#menu-profile-status {
+  position: absolute;
+  top: calc(132 * var(--profile-unit));
+  left: calc(200 * var(--profile-unit));
+  width: min(60cqw, calc(850 * var(--profile-unit)));
+  margin: 0;
+  color: #842d2d;
+  font-size: clamp(12px, calc(26 * var(--profile-unit)), 18px);
+  font-weight: 600;
+}
+
 
 #startup:not([hidden]) {
   position: absolute;
