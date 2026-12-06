@@ -45,7 +45,7 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
     const profile = verifiedProfile(body, botToken);
     if (!profile) return reply.code(401).send({ error: 'invalid_init_data' });
 
-    const nickname = profile.firstName || 'Пользователь MAX';
+    const nickname = profile.firstName?.split(/\s+/, 1)[0] || 'Пользователь MAX';
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO players AS player (provider, provider_user_id, nickname, avatar_url)
        VALUES ('max', $1, $2, $3)
