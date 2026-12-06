@@ -48,7 +48,6 @@ const inventory: readonly {
 export type RequestArsenal = (purchase?: WeaponLevel) => Promise<Response>;
 
 const purchaseErrors: Record<string, string> = {
-  insufficient_coins: 'Недостаточно монет.',
   invalid_level: 'Уровень уже куплен или требуется предыдущий.',
   unknown_weapon_level: 'Этот уровень недоступен.',
 };
@@ -146,11 +145,12 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const cost = offer?.price_coins.toLocaleString('ru-RU');
     const prerequisite = offer && level > currentLevel + 1 ? `Требуется Ур. ${level - 1} · ${cost} монет` : '';
     const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
-    requirement.textContent = message || prerequisite || (cannotAfford ? 'Недостаточно монет.' : '');
+    requirement.textContent = message || prerequisite;
     requirement.hidden = !requirement.textContent;
     upgrade.hidden = !next && requirement.hidden;
     upgradeButton.hidden = !next;
     upgradeButton.disabled = busy || !next || cannotAfford;
+    upgradeButton.classList.toggle('upgrade-button-yellow', currentLevel > 0);
     action.textContent = currentLevel ? 'Улучшить' : 'Купить';
     price.textContent = cost ?? '';
     upgradeButton.setAttribute('aria-label', `${action.textContent} за ${cost ?? ''} монет`);
@@ -215,7 +215,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       const response = await request(purchase);
       if (!response.ok) {
         const { error } = await response.json() as { error: string };
-        failure = purchaseErrors[error] ?? 'Не удалось купить уровень.';
+        failure = error === 'insufficient_coins' ? '' : (purchaseErrors[error] ?? 'Не удалось купить уровень.');
         throw Error();
       }
       const state = await response.json() as ArsenalState;
@@ -229,7 +229,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       // A retry can follow a committed purchase whose response never arrived.
       busy = false;
       await refresh(request);
-      if (request === requestArsenal) message = failure;
+      if (request === requestArsenal && failure) message = failure;
     } finally {
       if (request === requestArsenal) {
         busy = false;
