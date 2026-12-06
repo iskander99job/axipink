@@ -2,8 +2,13 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, player_db]
   workflow_dispatch:
+    inputs:
+      api_url:
+        description: HTTPS API URL for the player_db preview
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +28,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_API_URL: >-
+            ${{ github.ref == 'refs/heads/main' && vars.MAIN_API_URL ||
+                github.ref == 'refs/heads/player_db' && (inputs.api_url || vars.PLAYER_DB_API_URL) || '' }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -30,6 +39,7 @@ jobs:
   deploy:
     if: >-
       github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/player_db' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/weapons')
     needs: build
     runs-on: ubuntu-latest

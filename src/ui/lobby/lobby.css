@@ -1,6 +1,6 @@
 
 .menu-open #viewport,
-.menu-open #ui-overlay > :not(#main-menu, #startup) { display: none; }
+.menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error) { display: none; }
 
 #main-menu:not([hidden]) {
   --safe-width: calc(100cqw - var(--safe-left) - var(--safe-right));
@@ -33,7 +33,7 @@
   cursor: pointer;
   font: inherit;
 }
-#main-menu button:active { filter: brightness(.9); }
+#main-menu button:enabled:active { filter: brightness(.9); }
 #main-menu :is(button, a):focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
 #main-menu button:disabled { cursor: default; opacity: .65; }
 .lobby {
@@ -349,8 +349,20 @@
 #menu-profile-initials { font-size: calc(54 * var(--profile-unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
+#menu-profile-status {
+  position: absolute;
+  top: calc(132 * var(--profile-unit));
+  left: calc(200 * var(--profile-unit));
+  width: min(60cqw, calc(850 * var(--profile-unit)));
+  margin: 0;
+  color: #842d2d;
+  font-size: clamp(12px, calc(26 * var(--profile-unit)), 18px);
+  font-weight: 600;
+}
 
-#startup:not([hidden]) {
+
+#startup:not([hidden]),
+#startup-error:not([hidden]) {
   position: absolute;
   z-index: 5;
   inset: 0;
@@ -375,6 +387,41 @@
   letter-spacing: -.04em;
   line-height: 1.1;
 }
+
+#startup-error .startup-inner {
+  padding: 16px;
+  text-align: center;
+}
+
+#startup-error-title { font-size: clamp(12px, 4cqh, 27px); }
+
+#startup-reload {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#startup-reload span {
+  display: grid;
+  place-items: center;
+  width: 142.8px;
+  height: 44.2px;
+  border-radius: 13px;
+  background: linear-gradient(#6c7bab, #505d8b);
+  box-shadow: inset 0 -3px #47537f, 0 3px #1f294a18;
+}
+
+#startup-reload:active { outline: none; }
+#startup-reload:focus-visible:not(:active) { outline: 3px solid #164679; outline-offset: 3px; }
 
 #startup .game-popup-spinner {
   box-sizing: border-box;

@@ -9,21 +9,34 @@ import './lobby.css';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
 import { mountPlayers } from '../players/players';
-import { mountArsenal } from '../arsenal/arsenal';
+import { mountArsenal, type RequestArsenal } from '../arsenal/arsenal';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
 const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const startup = document.querySelector<HTMLElement>('#startup')!;
-const startupDurationMs = 2_000;
-const lobbyReady = new Promise<void>((resolve) => {
-  window.setTimeout(() => {
-    startup.hidden = true;
-    menu.inert = false;
-    resolve();
-  }, startupDurationMs);
-});
+const startupError = document.querySelector<HTMLElement>('#startup-error')!;
+const startupReload = document.querySelector<HTMLButtonElement>('#startup-reload')!;
+startupReload.addEventListener('click', () => window.location.reload());
+let resolveLobbyReady!: () => void;
+const lobbyReady = new Promise<void>((resolve) => { resolveLobbyReady = resolve; });
+
+function finishStartup() {
+  if (!startupError.hidden) return;
+  startup.hidden = true;
+  menu.hidden = false;
+  menu.inert = false;
+  resolveLobbyReady();
+}
+
+function showStartupError() {
+  menu.hidden = true;
+  menu.inert = true;
+  startupError.hidden = false;
+  startup.hidden = true;
+}
+
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
 const play = home.querySelector<HTMLButtonElement>('.play')!;
 const modes = menu.querySelector<HTMLDialogElement>('#game-modes')!;
@@ -31,31 +44,87 @@ const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
-for (const [selector, mount] of [
-  ['.fighters-link', mountPlayers],
-  ['.arsenal-link', mountArsenal],
-] as const) {
-  const trigger = home.querySelector<HTMLButtonElement>(selector)!;
-  const screen = document.getElementById(trigger.getAttribute('aria-controls')!)!;
-  const back = screen.querySelector<HTMLButtonElement>('.players-back')!;
-  let mounted = false;
+const coinBalances = menu.querySelectorAll<HTMLOutputElement>('#coin-balance, #fighters-coin-balance');
 
-  trigger.addEventListener('click', () => {
-    home.hidden = true;
-    screen.hidden = false;
-    if (!mounted) {
-      mount(screen);
-      mounted = true;
-    }
-    back.focus({ preventScroll: true });
-  });
-
-  back.addEventListener('click', () => {
-    screen.hidden = true;
-    home.hidden = false;
-    trigger.focus({ preventScroll: true });
-  });
+function showCoinBalance(coins?: number) {
+  const value = coins?.toLocaleString('ru-RU');
+  for (const balance of coinBalances) balance.value = value ?? balance.defaultValue;
 }
+
+const fightersTrigger = home.querySelector<HTMLButtonElement>('.fighters-link')!;
+const fightersScreen = document.getElementById(fightersTrigger.getAttribute('aria-controls')!)!;
+const fightersBack = fightersScreen.querySelector<HTMLButtonElement>('.players-back')!;
+const arsenalTrigger = home.querySelector<HTMLButtonElement>('.arsenal-link')!;
+const arsenalScreen = menu.querySelector<HTMLElement>('#arsenal-catalog')!;
+const arsenalBack = arsenalScreen.querySelector<HTMLButtonElement>('.players-back')!;
+
+let fightersMounted = false;
+fightersTrigger.addEventListener('click', () => {
+  home.hidden = true;
+  fightersScreen.hidden = false;
+  if (!fightersMounted) {
+    mountPlayers(fightersScreen);
+    fightersMounted = true;
+  }
+  fightersBack.focus({ preventScroll: true });
+});
+
+fightersBack.addEventListener('click', () => {
+  fightersScreen.hidden = true;
+  home.hidden = false;
+  fightersTrigger.focus({ preventScroll: true });
+});
+
+let arsenal: ReturnType<typeof mountArsenal> | undefined;
+let arsenalSession: Promise<RequestArsenal | undefined> | undefined;
+let arsenalLoad: AbortController | undefined;
+
+function closeArsenal() {
+  if (arsenalLoad) {
+    arsenalLoad.abort();
+    arsenalLoad = undefined;
+    arsenalScreen.inert = false;
+    dialogs.hide(false);
+  }
+  arsenalScreen.hidden = true;
+  home.hidden = false;
+  arsenalTrigger.focus({ preventScroll: true });
+}
+
+async function openArsenal() {
+  const view = arsenal ??= mountArsenal(arsenalScreen, showCoinBalance);
+  arsenalLoad?.abort();
+  view.prepare();
+  home.hidden = true;
+  arsenalScreen.hidden = false;
+  if (!arsenalSession) {
+    view.showGuest();
+    arsenalBack.focus({ preventScroll: true });
+    return;
+  }
+
+  const attempt = arsenalLoad = new AbortController();
+  arsenalScreen.inert = true;
+  dialogs.loading('Загрузка арсенала…', closeArsenal);
+  try {
+    const request = await arsenalSession;
+    attempt.signal.throwIfAborted();
+    if (!request) throw Error();
+    await view.load(request, attempt.signal);
+  } catch {
+    if (arsenalLoad === attempt) view.showError();
+  } finally {
+    if (arsenalLoad === attempt) {
+      arsenalLoad = undefined;
+      arsenalScreen.inert = false;
+      dialogs.hide(false);
+      arsenalBack.focus({ preventScroll: true });
+    }
+  }
+}
+
+arsenalTrigger.addEventListener('click', () => void openArsenal());
+arsenalBack.addEventListener('click', closeArsenal);
 
 function selectTab(tab: HTMLButtonElement) {
   for (const candidate of tabs) {
@@ -128,6 +197,13 @@ modes.addEventListener('keydown', (event) => {
 });
 
 const profileName = menu.querySelector<HTMLElement>('#menu-profile-name')!;
+const profileStatus = menu.querySelector<HTMLElement>('#menu-profile-status')!;
+
+function showProfileStatus(message = '') {
+  profileStatus.textContent = message;
+  profileStatus.hidden = !message;
+}
+
 const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials')!;
 let avatar: HTMLImageElement | undefined;
 
@@ -160,10 +236,114 @@ function showProfile(profile: UserProfile) {
   photo.src = profile.photoUrl;
 }
 
+let requestedInitData: string | undefined;
+
 const orientation = new OrientationManager(
-  shell, viewport, overlay, null, () => {}, (bridge) => showProfile(bridge.profile),
+  shell, viewport, overlay, null, () => {}, (bridge) => {
+    if (bridge.status === 'loading') return;
+    if (bridge.status !== 'connected') {
+      if (startup.hidden || arsenalSession) return;
+      if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
+      finishStartup();
+      return;
+    }
+
+    const initData = bridge.initData;
+    if (initData && requestedInitData === initData) return;
+    const profile = bridge.profile;
+    showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
+    const apiUrl = import.meta.env.VITE_API_URL?.trim();
+    if (!initData || !apiUrl) {
+      showProfileStatus(!initData ? 'MAX не передал данные для входа' : 'Сервис входа через MAX недоступен');
+      finishStartup();
+      return;
+    }
+
+    requestedInitData = initData;
+    showProfileStatus();
+    const session = arsenalSession = loadPlayer(initData, apiUrl);
+    void session.then(() => {
+      if (arsenalSession === session) finishStartup();
+    });
+    if (!arsenalScreen.hidden) void openArsenal();
+  },
 );
 orientation.bridge.ready();
+
+async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
+  showCoinBalance();
+  let failure = 'Не удалось войти через MAX';
+  try {
+    const endpoint = new URL('/api/auth/max', apiUrl);
+    const headers = new Headers({ 'Content-Type': 'text/plain' });
+    if (endpoint.hostname.endsWith('.ngrok-free.dev') || endpoint.hostname.endsWith('.ngrok-free.app')) {
+      headers.set('ngrok-skip-browser-warning', 'true');
+    }
+    const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
+      signal: AbortSignal.timeout(8000) });
+    if (requestedInitData !== initData) return;
+    if (login.status === 403) {
+      showProfileStatus('Аккаунт заблокирован');
+      return;
+    }
+    if (login.status >= 500) {
+      showStartupError();
+      return;
+    }
+    if (!login.ok) {
+      showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : `${failure} (HTTP ${login.status})`);
+      return;
+    }
+    const session = await login.json() as { accessToken?: string };
+    if (requestedInitData !== initData) return;
+    if (!session.accessToken) throw Error();
+    failure = 'Не удалось загрузить игровой профиль';
+    headers.delete('Content-Type');
+    headers.set('Authorization', `Bearer ${session.accessToken}`);
+    const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
+      signal: AbortSignal.timeout(8000) });
+    if (requestedInitData !== initData) return;
+    if (response.status === 403) {
+      showProfileStatus('Аккаунт заблокирован');
+      return;
+    }
+    if (response.status >= 500) {
+      showStartupError();
+      return;
+    }
+    if (!response.ok) {
+      showProfileStatus(`${failure} (HTTP ${response.status})`);
+      return;
+    }
+    const player = await response.json() as { nickname: string; avatarUrl: string | null;
+      level: number; xp: number; coins: number };
+    if (requestedInitData !== initData) return;
+    showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
+    const level = menu.querySelector<HTMLElement>('.profile .level')!;
+    level.textContent = String(player.level);
+    level.setAttribute('aria-label', `Уровень ${player.level}`);
+    const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
+    const goal = Number(experience.getAttribute('aria-valuemax'));
+    experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
+    experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
+    experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
+    showCoinBalance(player.coins);
+    return (purchase, signal) => {
+      const requestHeaders = new Headers(headers);
+      if (purchase) requestHeaders.set('Content-Type', 'application/json');
+      const timeout = AbortSignal.timeout(8000);
+      return fetch(new URL(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', apiUrl), {
+        method: purchase ? 'POST' : 'GET',
+        headers: requestHeaders,
+        body: purchase ? JSON.stringify(purchase) : undefined,
+        credentials: 'omit',
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+    };
+  } catch {
+    if (requestedInitData === initData) showStartupError();
+  }
+}
 
 const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 

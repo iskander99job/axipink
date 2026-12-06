@@ -307,3 +307,18 @@
   color: #006a36;
   font-size: calc(27 * var(--unit));
 }
+
+[data-arsenal-content][hidden] { display: none; }
+
+#arsenal-load-error {
+  position: absolute;
+  inset: 0;
+  place-content: center;
+  margin: 0;
+  padding: var(--page-side-inset);
+  text-align: center;
+  font-size: calc(46 * var(--unit));
+  font-weight: 700;
+  pointer-events: none;
+}
+#arsenal-load-error:not([hidden]) { display: grid; }
