@@ -1,6 +1,6 @@
 
 .menu-open #viewport,
-.menu-open #ui-overlay > :not(#main-menu, #startup) { display: none; }
+.menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error) { display: none; }
 
 #main-menu:not([hidden]) {
   --safe-width: calc(100cqw - var(--safe-left) - var(--safe-right));
@@ -361,7 +361,8 @@
 }
 
 
-#startup:not([hidden]) {
+#startup:not([hidden]),
+#startup-error:not([hidden]) {
   position: absolute;
   z-index: 5;
   inset: 0;
@@ -386,6 +387,27 @@
   letter-spacing: -.04em;
   line-height: 1.1;
 }
+
+#startup-error .startup-inner {
+  padding: 16px;
+  text-align: center;
+}
+
+#startup-error-title { font-size: clamp(24px, 8cqh, 54px); }
+
+#startup-reload {
+  min-height: 44px;
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 12px;
+  background: #3557ce;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#startup-reload:focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
 
 #startup .game-popup-spinner {
   box-sizing: border-box;

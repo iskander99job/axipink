@@ -16,13 +16,26 @@ const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
 const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const startup = document.querySelector<HTMLElement>('#startup')!;
+const startupError = document.querySelector<HTMLElement>('#startup-error')!;
+const startupReload = document.querySelector<HTMLButtonElement>('#startup-reload')!;
+startupReload.addEventListener('click', () => window.location.reload());
 let resolveLobbyReady!: () => void;
 const lobbyReady = new Promise<void>((resolve) => { resolveLobbyReady = resolve; });
 
 function finishStartup() {
+  if (!startupError.hidden) return;
   startup.hidden = true;
+  menu.hidden = false;
   menu.inert = false;
   resolveLobbyReady();
+}
+
+function showStartupError() {
+  menu.hidden = true;
+  menu.inert = true;
+  startupError.hidden = false;
+  startup.hidden = true;
+  startupReload.focus({ preventScroll: true });
 }
 
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
@@ -270,6 +283,10 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       showProfileStatus('Аккаунт заблокирован');
       return;
     }
+    if (login.status >= 500) {
+      showStartupError();
+      return;
+    }
     if (!login.ok) {
       showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : `${failure} (HTTP ${login.status})`);
       return;
@@ -285,6 +302,10 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
     if (requestedInitData !== initData) return;
     if (response.status === 403) {
       showProfileStatus('Аккаунт заблокирован');
+      return;
+    }
+    if (response.status >= 500) {
+      showStartupError();
       return;
     }
     if (!response.ok) {
@@ -316,11 +337,8 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
     };
-  } catch (error) {
-    if (requestedInitData === initData) {
-      const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
-      showProfileStatus(timedOut ? `${failure}. Время ожидания истекло` : failure);
-    }
+  } catch {
+    if (requestedInitData === initData) showStartupError();
   }
 }
 

@@ -15,7 +15,13 @@
             <span class="game-popup-spinner" aria-hidden="true"></span>
           </div>
         </section>
-        <section id="main-menu" aria-label="Игровое лобби" inert>
+        <section id="startup-error" aria-labelledby="startup-error-title" hidden>
+          <div class="startup-inner">
+            <h1 id="startup-error-title">Произошла ошибка</h1>
+            <button type="button" id="startup-reload">Обновить</button>
+          </div>
+        </section>
+        <section id="main-menu" aria-label="Игровое лобби" inert hidden>
 
           <div id="lobby-home" class="lobby">
             <div class="skyline" aria-hidden="true"></div>
