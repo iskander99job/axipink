@@ -29,7 +29,9 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_API_URL: ${{ github.ref == 'refs/heads/player_db' && (inputs.api_url || vars.PLAYER_DB_API_URL) || '' }}
+          VITE_API_URL: >-
+            ${{ github.ref == 'refs/heads/main' && vars.MAIN_API_URL ||
+                github.ref == 'refs/heads/player_db' && (inputs.api_url || vars.PLAYER_DB_API_URL) || '' }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
