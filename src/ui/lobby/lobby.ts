@@ -35,7 +35,6 @@ function showStartupError() {
   menu.inert = true;
   startupError.hidden = false;
   startup.hidden = true;
-  startupReload.focus({ preventScroll: true });
 }
 
 const home = menu.querySelector<HTMLElement>('#lobby-home')!;
