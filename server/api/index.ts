@@ -22,7 +22,7 @@ export async function createApi(pool: Pool) {
   if (jwtSecret) {
     await api.register(jwt, {
       secret: jwtSecret,
-      sign: { algorithm: 'HS256', iss: issuer, expiresIn: '30m' },
+      sign: { algorithm: 'HS256', iss: issuer, expiresIn: '3h' },
       verify: { algorithms: ['HS256'], allowedIss: issuer, requiredClaims: ['sub', 'exp'] },
     });
   }
