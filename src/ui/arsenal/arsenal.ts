@@ -45,7 +45,7 @@ const inventory: readonly {
   },
 ];
 
-export type RequestArsenal = (purchase?: WeaponLevel) => Promise<Response>;
+export type RequestArsenal = (purchase?: WeaponLevel, signal?: AbortSignal) => Promise<Response>;
 
 const purchaseErrors: Record<string, string> = {
   invalid_level: 'Уровень уже куплен или требуется предыдущий.',
@@ -54,7 +54,7 @@ const purchaseErrors: Record<string, string> = {
 
 export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) => void) {
   let preview = screen.querySelector<HTMLImageElement>('#weapon-preview')!;
-  const previews = new Map<string, Promise<HTMLImageElement | undefined>>();
+  const previews = new Map<string, { image: HTMLImageElement; ready: Promise<boolean> }>();
   let previewRequest = 0;
   const name = screen.querySelector<HTMLElement>('#arsenal-character-name')!;
   const info = screen.querySelector<HTMLElement>('#arsenal-character-info')!;
@@ -76,6 +76,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   const price = screen.querySelector<HTMLElement>('#arsenal-purchase-price')!;
   let requestArsenal: RequestArsenal | undefined;
   let arsenal: ArsenalState | undefined;
+  let balanceAvailable = false;
+  const content = screen.querySelectorAll<HTMLElement>('[data-arsenal-content]');
+  const loadError = screen.querySelector<HTMLElement>('#arsenal-load-error')!;
+  let purchasePending: Promise<void> | undefined;
   let busy = false;
   let message = '';
   let selectedWeapon = inventory[0];
@@ -100,31 +104,35 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     image.alt = preview.alt;
     image.draggable = preview.draggable;
     image.src = url;
-    const pending = image.decode().then(() => image).catch(() => {
+    const ready = image.decode().then(() => true).catch(() => {
       previews.delete(url);
-      return undefined;
+      return false;
     });
-    previews.set(url, pending);
-    return pending;
+    const asset = { image, ready };
+    previews.set(url, asset);
+    return asset;
   }
 
   function ownedLevel() {
     return arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id)?.level ?? 0;
   }
 
-  function selectLevel(level: number) {
+  function selectLevel(level: number, immediate = false) {
     selectedLevel = level;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
     const previewUrl = levelIcons[`${levelPath}/icon.webp`] ?? selectedWeapon.image;
     const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
     const request = ++previewRequest;
-    void preparePreview(previewUrl).then((image) => {
-      if (!image || request !== previewRequest) return;
+    const { image, ready } = preparePreview(previewUrl);
+    const showPreview = () => {
+      if (request !== previewRequest) return;
       image.style.setProperty('--arsenal-preview-y', String(offsetY));
       if (preview === image) return;
       preview.replaceWith(image);
       preview = image;
-    });
+    };
+    if (immediate) showPreview();
+    else void ready.then((decoded) => { if (decoded) showPreview(); });
     const currentLevel = ownedLevel();
     currentLabel.remove();
     levelButtons.forEach((button, index) => {
@@ -149,7 +157,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     requirement.hidden = !requirement.textContent;
     upgrade.hidden = !next && requirement.hidden;
     upgradeButton.hidden = !next;
-    upgradeButton.disabled = busy || !next || cannotAfford;
+    upgradeButton.disabled = busy || !next || !balanceAvailable || cannotAfford;
     upgradeButton.classList.toggle('upgrade-button-yellow', currentLevel > 0);
     action.textContent = currentLevel ? 'Улучшить' : 'Купить';
     price.textContent = cost ?? '';
@@ -164,55 +172,61 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
 
   function updateArsenal(state: ArsenalState) {
     arsenal = state;
-    balance.value = state.coins.toLocaleString('ru-RU');
+    balanceAvailable = true;
+    if (!content[0].hidden) balance.value = state.coins.toLocaleString('ru-RU');
     showBalance(state.coins);
   }
 
-  async function refresh(request: RequestArsenal | undefined) {
-    if (request === requestArsenal && busy) return;
-    if (request !== requestArsenal) {
-      requestArsenal = request;
-      arsenal = undefined;
-      balance.value = '—';
-    }
-    busy = !!request;
-    message = request ? 'Загрузка арсенала…' : 'Для покупок войдите через MAX.';
-    selectLevel(selectedLevel);
-    if (!request) return;
-    try {
-      const response = await request();
-      if (!response.ok) throw Error();
-      const state = await response.json() as ArsenalState;
-      if (request !== requestArsenal) return;
-      updateArsenal(state);
-      message = '';
-    } catch {
-      if (request === requestArsenal) {
-        arsenal = undefined;
-        balance.value = '—';
-        message = 'Не удалось загрузить арсенал.';
-      }
-    } finally {
-      if (request === requestArsenal) {
-        busy = false;
-        selectLevel(selectedLevel);
-      }
-    }
+  async function readArsenal(request: RequestArsenal, signal?: AbortSignal) {
+    const response = await request(undefined, signal);
+    if (!response.ok) throw Error();
+    return await response.json() as ArsenalState;
+  }
+
+  function prepare() {
+    content.forEach((element) => { element.hidden = true; });
+    balance.value = '—';
+    loadError.hidden = true;
+  }
+
+  function showContent() {
+    selectLevel(selectedLevel, true);
+    balance.value = arsenal?.coins.toLocaleString('ru-RU') ?? '—';
+    content.forEach((element) => { element.hidden = false; });
+  }
+
+  function showGuest() {
+    requestArsenal = undefined;
+    arsenal = undefined;
+    balanceAvailable = false;
+    message = 'Для покупок войдите через MAX.';
+    showContent();
+  }
+
+  async function load(request: RequestArsenal, signal: AbortSignal) {
+    await purchasePending;
+    signal.throwIfAborted();
+    const state = await readArsenal(request, signal);
+    signal.throwIfAborted();
+    requestArsenal = request;
+    message = '';
+    updateArsenal(state);
+    showContent();
   }
 
   levelButtons.forEach((button, index) => {
     button.addEventListener('click', () => selectLevel(index + 1));
   });
-  upgradeButton.addEventListener('click', async () => {
+  async function purchase() {
     const request = requestArsenal;
     if (!request || busy || upgradeButton.disabled || upgradeButton.hidden) return;
-    const purchase = { weapon_key: selectedWeapon.id, level: selectedLevel };
+    const target = { weapon_key: selectedWeapon.id, level: selectedLevel };
     busy = true;
     message = '';
     selectLevel(selectedLevel);
     let failure = 'Не удалось подтвердить покупку.';
     try {
-      const response = await request(purchase);
+      const response = await request(target);
       if (!response.ok) {
         const { error } = await response.json() as { error: string };
         failure = error === 'insufficient_coins' ? '' : (purchaseErrors[error] ?? 'Не удалось купить уровень.');
@@ -221,21 +235,34 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       const state = await response.json() as ArsenalState;
       if (request !== requestArsenal) return;
       updateArsenal(state);
-      if (selectedWeapon.id === purchase.weapon_key && selectedLevel === purchase.level && !screen.hidden) {
-        levelButtons[purchase.level - 1].focus();
+      if (selectedWeapon.id === target.weapon_key && selectedLevel === target.level && !screen.hidden) {
+        levelButtons[target.level - 1].focus();
       }
     } catch {
       if (request !== requestArsenal) return;
       // A retry can follow a committed purchase whose response never arrived.
-      busy = false;
-      await refresh(request);
-      if (request === requestArsenal && failure) message = failure;
+      try {
+        const state = await readArsenal(request);
+        if (request === requestArsenal) updateArsenal(state);
+      } catch {
+        if (request === requestArsenal) {
+          balanceAvailable = false;
+          balance.value = '—';
+          if (!failure) failure = 'Не удалось обновить баланс.';
+        }
+      }
+      if (request === requestArsenal) message = failure;
     } finally {
       if (request === requestArsenal) {
         busy = false;
         selectLevel(selectedLevel);
       }
     }
+  }
+
+  upgradeButton.addEventListener('click', () => {
+    if (purchasePending) return;
+    purchasePending = purchase().finally(() => { purchasePending = undefined; });
   });
 
   mountCatalog(screen, inventory, 0, (item) => {
@@ -244,10 +271,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     for (let level = 1; level <= levelButtons.length; level++) {
       if (level === selectedLevel) continue;
       const url = levelIcons[`../../assets/weapons/${item.id}/level${level}/icon.webp`];
-      if (url) void preparePreview(url);
+      if (url) preparePreview(url);
     }
     name.textContent = item.name;
     info.textContent = item.description;
   });
-  return refresh;
+  return { prepare, load, showGuest, showError: () => { loadError.hidden = false; } };
 }

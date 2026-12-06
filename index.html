@@ -141,11 +141,13 @@
               <output id="arsenal-coin-balance">—</output>
             </div>
 
-            <section class="roster" aria-label="Список оружия" tabindex="0">
+            <p id="arsenal-load-error" role="status" hidden>Не удалось загрузить арсенал</p>
+
+            <section class="roster" aria-label="Список оружия" tabindex="0" data-arsenal-content hidden>
               <div class="character-grid"></div>
             </section>
 
-            <section class="player-details" aria-label="Выбранное оружие">
+            <section class="player-details" aria-label="Выбранное оружие" data-arsenal-content hidden>
               <h2 class="player-name"><span id="arsenal-character-name">Базука</span></h2>
               <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <section class="arsenal-levels" aria-labelledby="arsenal-levels-title">
@@ -175,7 +177,7 @@
               </div>
             </section>
 
-            <aside class="character-panels" aria-label="Описание и характеристики оружия">
+            <aside class="character-panels" aria-label="Описание и характеристики оружия" data-arsenal-content hidden>
               <section class="character-info">
                 <h2>Описание</h2>
                 <p id="arsenal-character-info"></p>

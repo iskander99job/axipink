@@ -32,40 +32,82 @@ const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
 const coinBalance = menu.querySelector<HTMLOutputElement>('#coin-balance')!;
-let requestArsenal: RequestArsenal | undefined;
-let refreshArsenal: (() => void) | undefined;
+const fightersTrigger = home.querySelector<HTMLButtonElement>('.fighters-link')!;
+const fightersScreen = document.getElementById(fightersTrigger.getAttribute('aria-controls')!)!;
+const fightersBack = fightersScreen.querySelector<HTMLButtonElement>('.players-back')!;
+const arsenalTrigger = home.querySelector<HTMLButtonElement>('.arsenal-link')!;
+const arsenalScreen = menu.querySelector<HTMLElement>('#arsenal-catalog')!;
+const arsenalBack = arsenalScreen.querySelector<HTMLButtonElement>('.players-back')!;
 
-for (const [selector, mount] of [
-  ['.fighters-link', mountPlayers],
-  ['.arsenal-link', (screen: HTMLElement) => {
-    const refresh = mountArsenal(screen, (coins) => {
-      coinBalance.value = coins.toLocaleString('ru-RU');
-    });
-    refreshArsenal = () => void refresh(requestArsenal);
-  }],
-] as const) {
-  const trigger = home.querySelector<HTMLButtonElement>(selector)!;
-  const screen = document.getElementById(trigger.getAttribute('aria-controls')!)!;
-  const back = screen.querySelector<HTMLButtonElement>('.players-back')!;
-  let mounted = false;
+let fightersMounted = false;
+fightersTrigger.addEventListener('click', () => {
+  home.hidden = true;
+  fightersScreen.hidden = false;
+  if (!fightersMounted) {
+    mountPlayers(fightersScreen);
+    fightersMounted = true;
+  }
+  fightersBack.focus({ preventScroll: true });
+});
 
-  trigger.addEventListener('click', () => {
-    home.hidden = true;
-    screen.hidden = false;
-    if (!mounted) {
-      mount(screen);
-      mounted = true;
-    }
-    if (selector === '.arsenal-link') refreshArsenal?.();
-    back.focus({ preventScroll: true });
-  });
+fightersBack.addEventListener('click', () => {
+  fightersScreen.hidden = true;
+  home.hidden = false;
+  fightersTrigger.focus({ preventScroll: true });
+});
 
-  back.addEventListener('click', () => {
-    screen.hidden = true;
-    home.hidden = false;
-    trigger.focus({ preventScroll: true });
-  });
+let arsenal: ReturnType<typeof mountArsenal> | undefined;
+let arsenalSession: Promise<RequestArsenal | undefined> | undefined;
+let arsenalLoad: AbortController | undefined;
+
+function closeArsenal() {
+  if (arsenalLoad) {
+    arsenalLoad.abort();
+    arsenalLoad = undefined;
+    arsenalScreen.inert = false;
+    dialogs.hide(false);
+  }
+  arsenalScreen.hidden = true;
+  home.hidden = false;
+  arsenalTrigger.focus({ preventScroll: true });
 }
+
+async function openArsenal() {
+  const view = arsenal ??= mountArsenal(arsenalScreen, (coins) => {
+    coinBalance.value = coins.toLocaleString('ru-RU');
+  });
+  arsenalLoad?.abort();
+  view.prepare();
+  home.hidden = true;
+  arsenalScreen.hidden = false;
+  if (!arsenalSession) {
+    view.showGuest();
+    arsenalBack.focus({ preventScroll: true });
+    return;
+  }
+
+  const attempt = arsenalLoad = new AbortController();
+  arsenalScreen.inert = true;
+  dialogs.loading('Загрузка арсенала…', closeArsenal);
+  try {
+    const request = await arsenalSession;
+    attempt.signal.throwIfAborted();
+    if (!request) throw Error();
+    await view.load(request, attempt.signal);
+  } catch {
+    if (arsenalLoad === attempt) view.showError();
+  } finally {
+    if (arsenalLoad === attempt) {
+      arsenalLoad = undefined;
+      arsenalScreen.inert = false;
+      dialogs.hide(false);
+      arsenalBack.focus({ preventScroll: true });
+    }
+  }
+}
+
+arsenalTrigger.addEventListener('click', () => void openArsenal());
+arsenalBack.addEventListener('click', closeArsenal);
 
 function selectTab(tab: HTMLButtonElement) {
   for (const candidate of tabs) {
@@ -171,24 +213,22 @@ function showProfile(profile: UserProfile) {
 }
 
 let requestedInitData: string | undefined;
-let accessToken: string | undefined;
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
     showProfile(bridge.profile);
-    void loadPlayer(bridge.initData);
+    const initData = bridge.initData;
+    const apiUrl = import.meta.env.VITE_API_URL?.trim();
+    if (!apiUrl || !initData || requestedInitData === initData) return;
+    requestedInitData = initData;
+    arsenalSession = loadPlayer(initData, apiUrl);
+    if (!arsenalScreen.hidden) void openArsenal();
   },
 );
 orientation.bridge.ready();
 
-async function loadPlayer(initData: string | undefined) {
-  const apiUrl = import.meta.env.VITE_API_URL?.trim();
-  if (!apiUrl || !initData || requestedInitData === initData) return;
-  requestedInitData = initData;
+async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
   coinBalance.value = coinBalance.defaultValue;
-  accessToken = undefined;
-  requestArsenal = undefined;
-  refreshArsenal?.();
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
     const headers = new Headers({ 'Content-Type': 'text/plain' });
@@ -206,14 +246,12 @@ async function loadPlayer(initData: string | undefined) {
     const session = await login.json() as { accessToken?: string };
     if (requestedInitData !== initData) return;
     if (!session.accessToken) throw Error('MAX auth: missing access token');
-    accessToken = session.accessToken;
     headers.delete('Content-Type');
-    headers.set('Authorization', `Bearer ${accessToken}`);
+    headers.set('Authorization', `Bearer ${session.accessToken}`);
     const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
       signal: AbortSignal.timeout(8000) });
     if (requestedInitData !== initData) return;
     if (response.status === 403) {
-      accessToken = undefined;
       showProfile({ source: 'max-unverified', firstName: 'Аккаунт заблокирован' });
       return;
     }
@@ -231,21 +269,20 @@ async function loadPlayer(initData: string | undefined) {
     experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
     experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
     coinBalance.value = player.coins.toLocaleString('ru-RU');
-    requestArsenal = (purchase) => {
+    return (purchase, signal) => {
       const requestHeaders = new Headers(headers);
       if (purchase) requestHeaders.set('Content-Type', 'application/json');
+      const timeout = AbortSignal.timeout(8000);
       return fetch(new URL(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', apiUrl), {
         method: purchase ? 'POST' : 'GET',
         headers: requestHeaders,
         body: purchase ? JSON.stringify(purchase) : undefined,
         credentials: 'omit',
-        signal: AbortSignal.timeout(8000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
     };
-    refreshArsenal?.();
   } catch {
     if (requestedInitData === initData) {
-      accessToken = undefined;
       profileName.title = 'Не удалось загрузить игровой профиль';
     }
   }
