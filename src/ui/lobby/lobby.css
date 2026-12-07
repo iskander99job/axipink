@@ -3,6 +3,7 @@
 .menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error) { display: none; }
 
 #main-menu:not([hidden]) {
+  --play-label-color: #007f68;
   --safe-width: calc(100cqw - var(--safe-left) - var(--safe-right));
   --safe-height: calc(100cqh - var(--safe-top) - var(--safe-bottom));
   --unit: min(calc(var(--safe-width) / 2560), calc(var(--safe-height) / 1476));
@@ -34,7 +35,6 @@
   font: inherit;
 }
 #main-menu button:enabled:active { filter: brightness(.9); }
-#main-menu :is(button, a):focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
 #main-menu button:disabled { cursor: default; opacity: .65; }
 .lobby {
   -webkit-user-select: none;
@@ -45,6 +45,13 @@
   width: var(--safe-width);
   height: calc(1476 * var(--unit));
   isolation: isolate;
+}
+
+/* Share the safe-area grid cell so the decor uses the same coordinates as each screen. */
+#main-menu > .lobby { grid-area: 1 / 1; }
+.lobby-decoration { pointer-events: none; }
+#main-menu:has(#arsenal-catalog:not([hidden]) > .player-details[hidden]) .lobby-decoration .platform {
+  visibility: hidden;
 }
 
 #lobby-home {
@@ -170,7 +177,6 @@
 .power {
   display: flex;
   align-items: center;
-  font-variant-numeric: tabular-nums;
   background: #fff;
   box-shadow: 0 calc(6 * var(--unit)) #4057790e;
 }
@@ -242,7 +248,10 @@
   transform: translateX(-50%);
   border-radius: calc(30 * var(--unit));
   color: #7d8b98;
-  font-size: calc(46 * var(--unit));
+}
+.power > :is(span, output) {
+  font: 700 calc(46 * var(--unit))/normal system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .035em;
 }
 .power img {
@@ -327,7 +336,7 @@
   transform: translateX(-50%);
   width: calc(450 * var(--play-unit));
   height: calc(138 * var(--play-unit));
-  color: #007f68;
+  color: var(--play-label-color);
   font-size: calc(65 * var(--play-unit));
   font-weight: 800;
   line-height: 1;
@@ -340,12 +349,10 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-  background: #101523f2;
+  background: #192742b8;
   content: '';
 }
 
-#main-menu .game-mode-status { margin: 8px 0 0; font-size: clamp(12px, 2cqw, 16px); }
-#mode-online[hidden] ~ #lan-soon { display: none; }
 #menu-profile-initials { font-size: calc(54 * var(--profile-unit)); }
 #main-menu .portrait img { width: 76%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 #main-menu .username { max-width: 75cqw; overflow: hidden; text-overflow: ellipsis; }
@@ -407,7 +414,6 @@
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 #startup-reload span {
@@ -420,8 +426,6 @@
   box-shadow: inset 0 -3px #47537f, 0 3px #1f294a18;
 }
 
-#startup-reload:active { outline: none; }
-#startup-reload:focus-visible:not(:active) { outline: 3px solid #164679; outline-offset: 3px; }
 
 #startup .game-popup-spinner {
   box-sizing: border-box;

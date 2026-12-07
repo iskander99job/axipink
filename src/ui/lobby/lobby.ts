@@ -131,7 +131,7 @@ function selectTab(tab: HTMLButtonElement) {
     const active = candidate === tab;
     candidate.setAttribute('aria-selected', String(active));
     candidate.tabIndex = active ? 0 : -1;
-    document.getElementById(candidate.getAttribute('aria-controls')!)!.hidden = !active;
+    document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
 }
 
@@ -140,7 +140,6 @@ function openModes() {
   if (modes.open) return;
   home.inert = true;
   modes.show();
-  close.focus({ preventScroll: true });
 }
 
 function closeModes(restoreFocus = true) {
@@ -345,12 +344,12 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
   }
 }
 
-const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
+const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 
 async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
-  if (pending) return;
+  if (pending || close.disabled) return;
   close.disabled = true;
-  for (const button of modes.querySelectorAll<HTMLButtonElement>('.game-mode-start')) button.disabled = true;
+  for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
@@ -365,10 +364,6 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   } finally {
     close.disabled = false;
     for (const button of missions) button.disabled = false;
-    if (import.meta.env.DEV) {
-      menu.querySelector<HTMLButtonElement>('#lan-match')!.disabled = false;
-      menu.querySelector<HTMLButtonElement>('#lan-invite')!.disabled = false;
-    }
   }
 }
 
@@ -377,14 +372,10 @@ for (const button of missions) {
   button.addEventListener('click', () => void playMission(difficulty));
 }
 if (import.meta.env.DEV) {
-  const match = menu.querySelector<HTMLButtonElement>('#lan-match')!;
-  const invite = menu.querySelector<HTMLButtonElement>('#lan-invite')!;
   const share = menu.querySelector<HTMLElement>('#lan-invite-share')!;
   const link = menu.querySelector<HTMLInputElement>('#lan-invite-link')!;
   const copy = menu.querySelector<HTMLButtonElement>('#lan-copy-invite')!;
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
-  match.disabled = invite.disabled = false;
-  menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
   function clearInviteUrl() {
     const url = new URL(location.href);
     if (!url.searchParams.has('invite')) return;
@@ -423,7 +414,6 @@ if (import.meta.env.DEV) {
     const joining = selection.type === 'invite';
     if (!joining) clearInviteUrl();
     for (const button of missions) button.disabled = true;
-    match.disabled = invite.disabled = true;
     const cancel = () => attempt.abort();
     dialogs.loading(creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…', cancel);
     let network: Awaited<ReturnType<typeof import('../../network/lan-client')['joinLan']>> | undefined;
@@ -455,7 +445,6 @@ if (import.meta.env.DEV) {
     } finally {
       if (signal.aborted) clearInviteUrl();
       pending = undefined;
-      match.disabled = invite.disabled = false;
       for (const button of missions) button.disabled = false;
       share.hidden = true;
       link.value = '';
@@ -469,9 +458,6 @@ if (import.meta.env.DEV) {
       return !!token && (roomId === undefined || token.startsWith(`${roomId}:`));
     } catch { return false; }
   }
-
-  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
-  invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
   void lobbyReady.then(() => {
     const roomId = new URL(location.href).searchParams.get('invite');

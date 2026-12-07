@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Wormix</title>
+    <title>Axipink</title>
   </head>
   <body>
     <div id="game-shell" class="menu-open">
@@ -11,7 +11,7 @@
       <div id="ui-overlay">
         <section id="startup" role="status" aria-label="Загрузка игры">
           <div class="startup-inner">
-            <h1>Wormix</h1>
+            <h1>Axipink</h1>
             <span class="game-popup-spinner" aria-hidden="true"></span>
           </div>
         </section>
@@ -23,9 +23,12 @@
         </section>
         <section id="main-menu" aria-label="Игровое лобби" inert hidden>
 
+          <div class="lobby lobby-decoration" aria-hidden="true">
+            <div class="skyline"></div>
+            <img draggable="false" class="sparkles" src="/src/assets/ui/lobby-sparkles.webp" alt="">
+            <img draggable="false" class="platform" src="/src/assets/ui/lobby-platform.webp" alt="">
+          </div>
           <div id="lobby-home" class="lobby">
-            <div class="skyline" aria-hidden="true"></div>
-            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
 
             <section class="profile" aria-label="Профиль игрока">
               <div class="portrait">
@@ -46,7 +49,6 @@
             </div>
 
             <section class="showcase" aria-label="Сила бойца">
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <div class="power" aria-label="Сила 100">
@@ -71,8 +73,6 @@
 
           </div>
           <section id="players-catalog" class="lobby players" aria-labelledby="players-title" hidden>
-            <div class="skyline" aria-hidden="true"></div>
-            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
@@ -92,7 +92,6 @@
 
             <section class="player-details" aria-label="Выбранный боец">
               <h2 class="player-name"><span id="players-character-name">Лучник</span></h2>
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
@@ -133,8 +132,6 @@
           </section>
 
           <section id="arsenal-catalog" class="lobby players" aria-labelledby="arsenal-title" hidden>
-            <div class="skyline" aria-hidden="true"></div>
-            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
@@ -156,7 +153,6 @@
 
             <section class="player-details" aria-label="Выбранное оружие" data-arsenal-content hidden>
               <h2 class="player-name"><span id="arsenal-character-name">Базука</span></h2>
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <section class="arsenal-levels" aria-labelledby="arsenal-levels-title">
                 <h3 id="arsenal-levels-title">Улучшения</h3>
                 <div class="arsenal-level-options" role="group" aria-labelledby="arsenal-levels-title">
@@ -200,77 +196,45 @@
             </aside>
           </section>
 
-          <dialog id="game-modes" class="game-modes" aria-labelledby="game-modes-title" aria-modal="true">
-            <h2 id="game-modes-title">Играть</h2>
-            <button class="game-modes-close" type="button" aria-label="Закрыть"></button>
-            <div class="game-mode-tabs" role="tablist" aria-label="Режимы игры">
-              <button id="mode-tab-online" type="button" role="tab" aria-selected="true" aria-controls="mode-online">
-                <span class="game-mode-globe" aria-hidden="true"></span>Онлайн
-              </button>
-              <button id="mode-tab-missions" type="button" role="tab" aria-selected="false" aria-controls="mode-missions" tabindex="-1">
-                <span class="game-mode-flag" aria-hidden="true"></span>Миссии
-              </button>
+          <dialog id="game-modes" class="game-modes" aria-label="Режимы игры" aria-modal="true">
+            <header class="game-modes-header">
+              <div class="game-mode-tabs" role="tablist" aria-label="Режимы игры">
+                <button id="mode-tab-friend" type="button" role="tab" aria-selected="true" aria-controls="mode-friend">С другом</button>
+                <button id="mode-tab-missions" type="button" role="tab" aria-selected="false" aria-controls="mode-missions" tabindex="-1">Миссии</button>
+              </div>
+              <button class="game-modes-close" type="button" aria-label="Закрыть"></button>
+            </header>
+            <div class="game-mode-panels">
+              <section id="mode-friend" class="game-mode-panel" role="tabpanel" aria-labelledby="mode-tab-friend">
+                <p class="game-mode-description">Играйте в реальном времени, если вы оба онлайн, или делайте ходы по очереди, когда удобно.</p>
+                <div class="game-mode-rewards">
+                  <span>Награда за победу</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+50</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
+                </div>
+                <button class="game-mode-start" type="button" id="lan-invite">Пригласить друга</button>
+              </section>
+              <section id="mode-missions" class="game-mode-panel" role="tabpanel" aria-labelledby="mode-tab-missions" inert>
+                <button class="game-mode-mission" type="button" data-difficulty="easy">
+                  <span>Легко</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+30</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+10</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+                <button class="game-mode-mission" type="button" data-difficulty="medium">
+                  <span>Средне</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+60</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+                <button class="game-mode-mission" type="button" data-difficulty="hard">
+                  <span>Сложно</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+120</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+40</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+              </section>
             </div>
-            <section id="mode-online" class="game-mode-cards" role="tabpanel" aria-labelledby="mode-tab-online">
-              <article class="game-mode-card">
-                <div class="game-mode-art friend">
-                  <img src="/src/assets/ui/game-modes/friend.webp" alt="" draggable="false">
-                </div>
-                <h3 id="lan-invite-title">С другом</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+50</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
-                </div>
-                <button class="game-mode-start" type="button" id="lan-invite" data-game-mode="friend" disabled aria-labelledby="lan-invite-label lan-invite-title"><span id="lan-invite-label">Играть</span></button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art anonymous">
-                  <img src="/src/assets/ui/game-modes/anonymous.webp" alt="" draggable="false">
-                </div>
-                <h3 id="lan-match-title">С анонимом</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+40</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+15</span>
-                </div>
-                <button class="game-mode-start" type="button" id="lan-match" data-game-mode="anonymous" disabled aria-labelledby="lan-match-label lan-match-title"><span id="lan-match-label">Играть</span></button>
-              </article>
-            </section>
-            <section id="mode-missions" class="game-mode-cards" role="tabpanel" aria-labelledby="mode-tab-missions" hidden>
-              <article class="game-mode-card">
-                <div class="game-mode-art easy">
-                  <img src="/src/assets/ui/game-modes/easy.webp" alt="" draggable="false">
-                </div>
-                <h3>Легко</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+30</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+10</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="easy" aria-label="Играть: Легко">Играть</button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art medium">
-                  <img src="/src/assets/ui/game-modes/medium.webp" alt="" draggable="false">
-                </div>
-                <h3>Средне</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+60</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="medium" aria-label="Играть: Средне">Играть</button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art hard">
-                  <img src="/src/assets/ui/game-modes/hard.webp" alt="" draggable="false">
-                </div>
-                <h3>Сложно</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+120</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+40</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="hard" aria-label="Играть: Сложно">Играть</button>
-              </article>
-            </section>
-            <p class="game-mode-status" id="lan-soon">Сетевые дуэли доступны в локальном режиме разработки.</p>
           </dialog>
           <div class="game-popup-layer" id="lobby-popup-layer" hidden>
             <section class="game-popup" id="lobby-loading" role="dialog" aria-modal="true" aria-labelledby="loading-title" tabindex="-1" hidden>

@@ -30,7 +30,8 @@ jobs:
       - run: npm run build
         env:
           VITE_API_URL: >-
-            ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/bot-obstacle-shots') && vars.MAIN_API_URL ||
+            ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/bot-obstacle-shots' ||
+                github.ref == 'refs/heads/feat/compact-play-modal') && vars.MAIN_API_URL ||
                 github.ref == 'refs/heads/player_db' && (inputs.api_url || vars.PLAYER_DB_API_URL) || '' }}
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -40,7 +41,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' ||
       github.ref == 'refs/heads/player_db' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/weapons' || github.ref == 'refs/heads/fix/bot-obstacle-shots'))
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/weapons' || github.ref == 'refs/heads/fix/bot-obstacle-shots' ||
+        github.ref == 'refs/heads/feat/compact-play-modal'))
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -372,7 +372,6 @@ button.battle-inventory-slot { cursor: pointer; }
   background: rgb(48 138 220 / 85%);
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 90%);
 }
-.battle-inventory-slot:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .battle-inventory-slot img { width: 73%; height: 73%; object-fit: contain; }
 .battle-inventory-ammo {
   position: absolute;
