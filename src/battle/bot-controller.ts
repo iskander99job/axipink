@@ -1,7 +1,8 @@
 import type { CharacterCommand } from '../character-controller';
 import { maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
-import { findCover } from './bot-cover-search';
+import type { Blast } from './damage-system';
+import { findCover, retreatMoveSeconds } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
 import { BotShotSearch } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
@@ -80,6 +81,8 @@ export class BotController {
   private landingShot?: Shot;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
+  private retreatDirection?: Facing;
+  private lastPlayerHit?: Blast;
   private chargeLevels: number[] = [];
   private stepSeconds = 0;
   private remaining = 0;
@@ -101,6 +104,11 @@ export class BotController {
     this.landingShot = undefined;
     this.cover = undefined;
     this.coverAttempts = 0;
+    this.retreatDirection = undefined;
+  }
+
+  rememberHit({ origin, profile }: Blast) {
+    this.lastPlayerHit = { origin: { ...origin }, profile: { ...profile } };
   }
 
   step(seconds: number, remaining: number): CharacterCommand {
@@ -252,7 +260,7 @@ export class BotController {
     this.phase = 'search';
   }
 
-  retreat(remaining: number): CharacterCommand {
+  retreat(remaining: number, seconds: number): CharacterCommand {
     const controls = this.controls;
     const tactic = this.config.retreat;
     let plan = this.cover;
@@ -265,32 +273,37 @@ export class BotController {
     const displaced = plan?.search &&
       Math.hypot(controls.position.x - plan.origin.x, controls.position.y - plan.origin.y) > 8;
     if (!plan || outdated || displaced) {
-      if (remaining < 0.4 || this.coverAttempts >= (tactic === 'simple' ? 1 : 3)) return idle;
+      if (remaining < 0.4 || this.coverAttempts >= 3) return idle;
       const origin = { ...controls.position };
       const target = { ...controls.target };
       plan = { origin, target, revision: controls.terrainRevision,
-        search: findCover(controls, tactic, origin, target, remaining) };
+        search: findCover(controls, tactic, origin, target, seconds, this.random, this.lastPlayerHit, this.retreatDirection) };
       this.cover = plan;
       this.coverAttempts++;
     }
 
     if (plan.search) {
-      const result = plan.search.next();
+      const result = plan.search.next(remaining);
       if (!result.done) return idle;
       plan.search = undefined;
-      plan.move = result.value;
-      if (plan.move && plan.move.kind !== 'walk') {
-        const move = plan.move;
-        plan.move = undefined;
-        if (remaining < 1.1) return idle;
+      const move = result.value;
+      if (!move || retreatMoveSeconds(move.kind, Math.abs(move.destination.x - controls.position.x)) + seconds > remaining) {
+        return idle;
+      }
+      if (move.kind !== 'walk') {
+        this.retreatDirection = move.direction;
         plan.jumpUntil = remaining - 0.2;
         return this.jumpCommand(move);
       }
+      plan.move = move;
     }
 
     const move = plan.move;
     if (move && (move.destination.x - controls.position.x) * move.direction > 2 &&
-        controls.canWalk(move.direction)) return { direction: move.direction };
+        controls.canWalk(move.direction)) {
+      this.retreatDirection = move.direction;
+      return { direction: move.direction };
+    }
     plan.move = undefined;
     return idle;
   }

@@ -1,3 +1,5 @@
+import { blastDamage } from './damage-system';
+import type { Blast } from './damage-system';
 import { rocketPosition } from './rocket-trajectory';
 import { windAcceleration, windConfig } from './wind-config';
 import { characterConfig } from '../character-config';
@@ -13,64 +15,81 @@ export interface CoverWorld extends Omit<ShotWorld, 'ray' | 'wind'> {
   destination(direction: Facing, kind: MoveKind, walkSteps?: number): Point | undefined;
 }
 
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const coveredDamage = 10;
+const safetyTolerance = 4;
+const walkSpeed = characterConfig.walkSpeed * 0.8;
 const jumpBudget = 1.1;
 
-export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], origin: Point, opponent: Point,
-  remaining: number): Generator<void, BotMove | undefined, void> {
-  // Let Rapier refresh its queries if the previous step rebuilt terrain after an impact.
-  yield;
-  const thorough = tactic === 'ballistic';
-  const current = exposure(world, origin, opponent, thorough);
-  const away: Facing = opponent.x < origin.x ? 1 : -1;
-  if (tactic === 'simple') {
-    if (current <= coveredDamage || remaining < 1) return;
-    const destination = world.destination(away, 'walk');
-    if (destination) return { kind: 'walk', direction: away, destination };
-    return;
-  }
-  if (current <= (thorough ? 4 : coveredDamage)) return;
-
-  let best: BotMove | undefined;
-  let bestScore = current;
-  const directions: readonly Facing[] = [away, away === 1 ? -1 : 1];
-  const kinds: readonly MoveKind[] = thorough ? ['walk', 'jump', 'backflip'] : ['walk', 'jump'];
-  const walkDistances = thorough ? [2, 5, 8] : [1, 2, 3, 4, 6, 8];
-  const walkSpeed = characterConfig.walkSpeed * 0.8;
-  // Reserve time for the fixed-step search and for slowing down on slopes.
-  const budget = remaining - 0.35;
-  for (const kind of kinds) {
-    const steps = kind === 'walk' ? walkDistances : [0];
-    for (const slots of steps) {
-      if ((kind === 'walk' ? slots * 16 / walkSpeed : jumpBudget) > budget) continue;
-      for (const direction of directions) {
-        const destination = world.destination(direction, kind, slots);
-        if (destination) {
-          const time = kind === 'walk' ? Math.abs(destination.x - origin.x) / walkSpeed : jumpBudget;
-          const danger = exposure(world, destination, opponent, thorough);
-          // Medium prefers the closest viable shield, then falls back to lower exposure.
-          const score = !thorough && danger <= coveredDamage ? time : danger + 2 + time * 3;
-          if (score < bestScore) {
-            bestScore = score;
-            best = { kind, direction, destination };
-          }
-        }
-        yield;
-      }
-    }
-  }
-  return best;
+export function retreatMoveSeconds(kind: MoveKind, distance: number) {
+  return kind === 'walk' ? distance / walkSpeed : jumpBudget;
 }
 
-function exposure(world: CoverWorld, position: Point, opponent: Point, thorough: boolean) {
+export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], origin: Point, opponent: Point,
+  seconds: number, random: () => number, lastHit?: Blast, committedDirection?: Facing):
+  Generator<void, BotMove | undefined, number> {
+  // Let Rapier refresh its queries after a terrain rebuild.
+  let remaining = yield;
+  const thorough = tactic === 'ballistic';
+  const current = exposure(world, origin, opponent, tactic);
+  const repeatDamage = (position: Point) => lastHit ? blastDamage(position, lastHit.origin, lastHit.profile) : 0;
+  const currentRepeat = repeatDamage(origin);
+  const away: Facing = opponent.x < origin.x ? 1 : -1;
+  const directions: readonly Facing[] = committedDirection ? [committedDirection] : [away, away === 1 ? -1 : 1];
+  const walkDistances = tactic === 'simple' ? [1, 3] : thorough ? [2, 5, 8] : [1, 2, 3, 4, 6, 8];
+  const probes: { kind: MoveKind; steps: number }[] = walkDistances.map((steps) => ({ kind: 'walk', steps }));
+  if (tactic !== 'simple') probes.push({ kind: 'jump', steps: 0 });
+  if (thorough) probes.push({ kind: 'backflip', steps: 0 });
+
+  const candidates: { move: BotMove; score: number; repeat: number }[] = [];
+  let ticksLeft = probes.length * directions.length;
+  for (const { kind, steps } of probes) {
+    for (const direction of directions) {
+      // Allow the remaining queries to finish before committing to this move.
+      const budget = remaining - (ticksLeft-- + 2) * seconds;
+      const minimumTime = retreatMoveSeconds(kind, 16);
+      const destination = budget >= minimumTime ? world.destination(direction, kind, steps) : undefined;
+      if (destination) {
+        const shift = (destination.x - origin.x) * direction;
+        const time = retreatMoveSeconds(kind, shift);
+        if (shift > 2 && time <= budget) {
+          const next = exposure(world, destination, opponent, tactic);
+          const repeat = repeatDamage(destination);
+          const keepsCover = current.direct > coveredDamage || next.direct <= current.direct + safetyTolerance;
+          const safe = keepsCover && next.footing <= current.footing && next.score <= current.score + safetyTolerance;
+          const improves = next.score + repeat < current.score + currentRepeat - 1;
+          const avoidsRepeat = repeat < currentRepeat && next.score <= current.score + 2;
+          const coveredTie = currentRepeat === 0 && repeat === 0 && next.direct <= coveredDamage &&
+            next.score <= current.score + 1;
+          if (safe && (improves || avoidsRepeat || coveredTie)) {
+            candidates.push({ move: { kind, direction, destination }, score: next.score + repeat + time, repeat });
+          }
+        }
+      }
+      remaining = yield;
+    }
+  }
+
+  if (candidates.length === 0) return;
+  const best = Math.min(...candidates.map(({ score }) => score));
+  const comparable = candidates.filter(({ score }) => score <= best + 2);
+  const leastRepeat = Math.min(...comparable.map(({ repeat }) => repeat));
+  const choices = comparable.filter(({ repeat }) => repeat === leastRepeat);
+  return choices[Math.floor(random() * choices.length)].move;
+}
+
+function exposure(world: CoverWorld, position: Point, opponent: Point, tactic: BotConfig['retreat']) {
+  const thorough = tactic === 'ballistic';
   const sign = position.x < opponent.x ? -1 : 1;
   const muzzle = { x: opponent.x + sign * Math.min(14, Math.abs(position.x - opponent.x) * 0.5), y: opponent.y - 5 };
   const { maxDamage, damageRadius } = world.weapon.explosion;
-  const damageAt = (impact: Point) => maxDamage * Math.max(0, 1 - distance(position, impact) / damageRadius);
+  const damageAt = (impact: Point) => maxDamage * Math.max(0, 1 - Math.hypot(position.x - impact.x, position.y - impact.y) / damageRadius);
   const direct = world.projectileHit(muzzle, position);
   const directDamage = direct ? damageAt(direct) : maxDamage;
-  if (!thorough && !direct) return directDamage;
+  const edge = Math.min(position.x, world.width - position.x, world.height - position.y);
+  let footingRisk = Math.max(0, 32 - edge);
+  if (tactic === 'simple' || (!thorough && !direct)) {
+    return { score: directDamage + footingRisk, direct: directDamage, footing: footingRisk };
+  }
 
   const { minSpeed, maxSpeed, projectile } = world.weapon;
   let peak = directDamage;
@@ -111,14 +130,12 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, thorough:
     count++;
   }
 
-  if (!thorough) return peak;
+  if (!thorough) return { score: peak + footingRisk, direct: directDamage, footing: footingRisk };
 
   const { halfSegment, radius } = characterConfig;
-  const edge = Math.min(position.x, world.width - position.x, world.height - position.y);
-  let footingRisk = Math.max(0, 32 - edge);
   for (const offset of [-20, 20]) {
     const from = { x: position.x + offset, y: position.y + halfSegment + radius - 6 };
     if (!world.terrainHit(from, { x: from.x, y: from.y + 38 })) footingRisk += 8;
   }
-  return peak * 0.65 + 0.35 * total / count + footingRisk;
+  return { score: peak * 0.65 + 0.35 * total / count + footingRisk, direct: directDamage, footing: footingRisk };
 }

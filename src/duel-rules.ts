@@ -4,14 +4,16 @@ import type { BattlePort } from './battle-port';
 import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent, BattleCommand } from './battle/battle-manager';
 import type { BattleConfig } from './battle/battle-config';
-import type { DamagePoint, DamageProfile } from './battle/damage-system';
+import type { Blast, DamagePoint, DamageProfile } from './battle/damage-system';
 import type { TurnPhase } from './battle/turn-manager';
+
+interface AttackBlast extends Blast { attackerId?: string }
 
 export class DuelRules implements BattlePort {
   readonly core: BattleManager;
 
   constructor(private readonly physics: BattlePhysics, config: BattleConfig, createId: () => string,
-    private readonly onDamage?: (event: BattleEvent, actor: CharacterController) => void,
+    private readonly onDamage?: (event: BattleEvent, actor: CharacterController, blast?: AttackBlast) => void,
     private readonly onStep?: (phase: TurnPhase) => void) {
     this.core = new BattleManager(config, createId);
   }
@@ -47,14 +49,16 @@ export class DuelRules implements BattlePort {
       return actor?.visible && this.core.health.hp(fighter.id) > 0
         ? [{ id: fighter.id, position: actor.position }] : [];
     });
-    for (const event of this.core.explosion(id, position, profile, targets)) this.apply(event);
+    // A duel keeps the attacker's turn until its projectile has resolved.
+    const blast = { origin: position, profile, attackerId: this.core.turn.playerId };
+    for (const event of this.core.explosion(id, position, profile, targets)) this.apply(event, blast);
   }
 
-  private apply(event: BattleEvent) {
+  private apply(event: BattleEvent, blast?: AttackBlast) {
     const slot = this.core.participants.fighters.findIndex(({ id }) => id === event.id);
     const actor = this.physics.fighterAt(slot);
     if (!actor) return;
-    this.onDamage?.(event, actor);
+    this.onDamage?.(event, actor, blast);
     if (event.dead) actor.kill();
   }
 
