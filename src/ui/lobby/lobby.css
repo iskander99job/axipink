@@ -47,6 +47,13 @@
   isolation: isolate;
 }
 
+/* Share the safe-area grid cell so the decor uses the same coordinates as each screen. */
+#main-menu > .lobby { grid-area: 1 / 1; }
+.lobby-decoration { pointer-events: none; }
+#main-menu:has(#arsenal-catalog:not([hidden]) > .player-details[hidden]) .lobby-decoration .platform {
+  visibility: hidden;
+}
+
 #lobby-home {
   --profile-unit: var(--unit);
   --menu-unit: var(--unit);

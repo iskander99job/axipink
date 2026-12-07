@@ -23,9 +23,12 @@
         </section>
         <section id="main-menu" aria-label="Игровое лобби" inert hidden>
 
-          <div id="lobby-home" class="lobby">
-            <div class="skyline" aria-hidden="true"></div>
+          <div class="lobby lobby-decoration" aria-hidden="true">
+            <div class="skyline"></div>
             <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
+            <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
+          </div>
+          <div id="lobby-home" class="lobby">
 
             <section class="profile" aria-label="Профиль игрока">
               <div class="portrait">
@@ -46,7 +49,6 @@
             </div>
 
             <section class="showcase" aria-label="Сила бойца">
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <div class="power" aria-label="Сила 100">
@@ -71,8 +73,6 @@
 
           </div>
           <section id="players-catalog" class="lobby players" aria-labelledby="players-title" hidden>
-            <div class="skyline" aria-hidden="true"></div>
-            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
@@ -92,7 +92,6 @@
 
             <section class="player-details" aria-label="Выбранный боец">
               <h2 class="player-name"><span id="players-character-name">Лучник</span></h2>
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
@@ -133,8 +132,6 @@
           </section>
 
           <section id="arsenal-catalog" class="lobby players" aria-labelledby="arsenal-title" hidden>
-            <div class="skyline" aria-hidden="true"></div>
-            <img draggable="false" class="sparkles" src="/src/assets/ui/Image_Effect_Rhombus_DemoSample2.png" alt="">
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
@@ -156,7 +153,6 @@
 
             <section class="player-details" aria-label="Выбранное оружие" data-arsenal-content hidden>
               <h2 class="player-name"><span id="arsenal-character-name">Базука</span></h2>
-              <img draggable="false" class="platform" src="/src/assets/ui/Image_Platform_Light.png" alt="">
               <section class="arsenal-levels" aria-labelledby="arsenal-levels-title">
                 <h3 id="arsenal-levels-title">Улучшения</h3>
                 <div class="arsenal-level-options" role="group" aria-labelledby="arsenal-levels-title">
