@@ -130,10 +130,14 @@ export class BotController {
       if (plan.scan?.next().done) plan.scan = undefined;
       const available = [...plan.attacks, ...plan.obstacles].filter(({ shot }) =>
         this.shotSeconds(shot) <= remaining);
-      const reserve = available.reduce((time, candidate) => Math.max(time, this.shotSeconds(candidate.shot)), 0);
+      const shotReserve = available.reduce((time, candidate) => Math.max(time, this.shotSeconds(candidate.shot)), 0);
+      const moveBudget = this.moveBudget();
+      const canMove = !this.moved && remaining >= moveBudget;
+      const moveReserve = canMove && (plan.attackMove || plan.obstacleMove) ? moveBudget : 0;
+      // Stop while the saved move still fits, before another tick can rule it out.
+      const reserve = Math.max(shotReserve, moveReserve);
       if (plan.scan && remaining > reserve + 2 * seconds) return idle;
       plan.scan = undefined;
-      const canMove = !this.moved && this.moveFits(remaining);
       if (canMove && plan.attackMove) return this.startMove(plan.attackMove.move, plan.attackMove.shot);
       for (const candidate of available) {
         if (this.selectShot(candidate, remaining)) break;
@@ -197,10 +201,12 @@ export class BotController {
     return (aimTicks + Math.max(1, chargeTicks) + 1) * this.stepSeconds;
   }
 
-  private moveFits(remaining: number) {
+  private moveBudget() {
+    // Budget for relocation, checking the landing shot and rescanning from
+    // the actual position, then aiming, charging and releasing.
     const scanTicks = this.config.shotAngles.length * (this.config.search.aimOffsets.length + obstaclePowers.length);
     const aim = (maxAimAngle - minAimAngle) / this.config.aimDegreesPerSecond;
-    return remaining >= moveSeconds + aim + this.controls.weapon.chargeSeconds + (scanTicks + 4) * this.stepSeconds;
+    return moveSeconds + aim + this.controls.weapon.chargeSeconds + (scanTicks + 4) * this.stepSeconds;
   }
 
   private selectShot(candidate: Candidate, remaining: number, vary = true) {
@@ -329,9 +335,10 @@ export class BotController {
     const coarseAngles = shotAngles.filter((_, i) => i % 2 === 0);
     const currentAttack = plan.attacks[0]?.score ?? 0;
     const probeObstaclePowers = plan.attacks.length === 0 && plan.obstacles.length === 0;
+    const moveBudget = this.moveBudget();
     for (const kind of config.moves) {
       for (const direction of [away, toward] as const) {
-        if (!this.moveFits(this.remaining)) return;
+        if (this.remaining < moveBudget) return;
         const destination = this.controls.destination(direction, kind);
         yield;
         if (!destination) continue;
@@ -346,7 +353,7 @@ export class BotController {
           if (obstacle > (plan.obstacleMove?.score ?? 0)) plan.obstacleMove = { move, shot, score: obstacle };
         };
         for (const solution of search.solutions(coarseAngles)) {
-          if (!this.moveFits(this.remaining)) return;
+          if (this.remaining < moveBudget) return;
           if (solution) evaluateMove(solution);
           yield;
         }
@@ -355,7 +362,7 @@ export class BotController {
         if (probeObstaclePowers && !plan.attackMove) {
           for (const angle of coarseAngles) {
             for (const power of obstaclePowers) {
-              if (!this.moveFits(this.remaining)) return;
+              if (this.remaining < moveBudget) return;
               evaluateMove({ angle, power });
               yield;
             }
