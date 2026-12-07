@@ -8,14 +8,16 @@ import type { Shot, ShotWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
 
 interface Candidate { shot: Shot; score: number; obstacle: boolean }
+interface MoveShot { move: BotMove; shot: Shot; score: number }
 
 interface SearchPlan {
   origin: Point;
   target: Point;
   revision: number;
-  attack?: Candidate;
-  obstacle?: Candidate;
-  move?: BotMove;
+  attacks: Candidate[];
+  obstacles: Candidate[];
+  attackMove?: MoveShot;
+  obstacleMove?: MoveShot;
   advance?: BotMove;
   scan?: Generator<void>;
 }
@@ -48,9 +50,22 @@ interface RetreatPlan {
 
 const idle: CharacterCommand = { direction: 0 };
 const moveSeconds = 1.5;
+const candidateLimit = 3;
 const obstaclePowers = [0, 0.25, 0.5, 0.75, 1];
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+function remember(candidates: Candidate[], candidate: Candidate) {
+  const similar = candidates.findIndex(({ shot }) =>
+    Math.abs(shot.angle - candidate.shot.angle) < 2 && Math.abs(shot.power - candidate.shot.power) < 0.05);
+  if (similar !== -1) {
+    if (candidates[similar].score >= candidate.score) return;
+    candidates.splice(similar, 1);
+  }
+  candidates.push(candidate);
+  candidates.sort((a, b) => b.score - a.score);
+  if (candidates.length > candidateLimit) candidates.pop();
+}
 
 export class BotController {
   private phase: 'search' | 'relocate' | 'aim' | 'charge' | 'fired' = 'search';
@@ -62,6 +77,7 @@ export class BotController {
   private plan?: SearchPlan;
   private move?: BotMove;
   private moved = false;
+  private landingShot?: Shot;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
   private chargeLevels: number[] = [];
@@ -82,6 +98,7 @@ export class BotController {
     this.plan = undefined;
     this.move = undefined;
     this.moved = false;
+    this.landingShot = undefined;
     this.cover = undefined;
     this.coverAttempts = 0;
   }
@@ -102,24 +119,31 @@ export class BotController {
       let plan = this.plan;
       if (!plan || plan.revision !== controls.terrainRevision ||
           distance(plan.origin, controls.position) > 8 || distance(plan.target, controls.target) > 8) {
-        plan = { origin: { ...controls.position }, target: { ...controls.target }, revision: controls.terrainRevision };
+        plan = {
+          origin: { ...controls.position }, target: { ...controls.target }, revision: controls.terrainRevision,
+          attacks: [], obstacles: [],
+        };
         plan.scan = this.planPositions(plan);
         this.plan = plan;
       }
 
       if (plan.scan?.next().done) plan.scan = undefined;
-      const available = [plan.attack, plan.obstacle].filter((candidate): candidate is Candidate =>
-        !!candidate && this.shotSeconds(candidate.shot) <= remaining);
+      const available = [...plan.attacks, ...plan.obstacles].filter(({ shot }) =>
+        this.shotSeconds(shot) <= remaining);
       const reserve = available.reduce((time, candidate) => Math.max(time, this.shotSeconds(candidate.shot)), 0);
       if (plan.scan && remaining > reserve + 2 * seconds) return idle;
       plan.scan = undefined;
-      const move = plan.move ?? (available.length === 0 ? plan.advance : undefined);
-      if (move && !this.moved && this.moveFits(remaining)) return this.startMove(move);
+      const canMove = !this.moved && this.moveFits(remaining);
+      if (canMove && plan.attackMove) return this.startMove(plan.attackMove.move, plan.attackMove.shot);
       for (const candidate of available) {
         if (this.selectShot(candidate, remaining)) break;
         this.discard(candidate);
       }
-      if (!this.shot) return idle;
+      if (!this.shot) {
+        if (canMove && plan.obstacleMove) return this.startMove(plan.obstacleMove.move, plan.obstacleMove.shot);
+        if (canMove && plan.advance) return this.startMove(plan.advance);
+        return idle;
+      }
     }
 
     const shot = this.shot!;
@@ -210,8 +234,9 @@ export class BotController {
   }
 
   private discard(candidate: Candidate) {
-    if (this.plan?.attack === candidate) this.plan.attack = undefined;
-    if (this.plan?.obstacle === candidate) this.plan.obstacle = undefined;
+    const candidates = candidate.obstacle ? this.plan?.obstacles : this.plan?.attacks;
+    const index = candidates?.indexOf(candidate) ?? -1;
+    if (index >= 0) candidates?.splice(index, 1);
   }
 
   private abandon() {
@@ -274,17 +299,22 @@ export class BotController {
       const shot = this.quantize(solution);
       if (this.shotSeconds(shot) > this.remaining) return;
       const { damage, obstacle } = current.evaluate(shot);
-      if (damage > (plan.attack?.score ?? 0)) plan.attack = { shot, score: damage, obstacle: false };
-      if (obstacle > (plan.obstacle?.score ?? 0)) plan.obstacle = { shot, score: obstacle, obstacle: true };
+      if (damage > 0) remember(plan.attacks, { shot, score: damage, obstacle: false });
+      if (obstacle > 0) remember(plan.obstacles, { shot, score: obstacle, obstacle: true });
     };
+    if (this.landingShot) {
+      evaluateCurrent(this.landingShot);
+      this.landingShot = undefined;
+      yield;
+    }
     for (const solution of current.solutions(shotAngles)) {
       if (solution) evaluateCurrent(solution);
       yield;
     }
-    if ((plan.attack?.score ?? 0) >= config.stayScore) return;
+    if ((plan.attacks[0]?.score ?? 0) >= config.stayScore) return;
 
     // Target-derived speeds can be unavailable behind tall terrain.
-    if (!plan.attack && !plan.obstacle) {
+    if (plan.attacks.length === 0 && plan.obstacles.length < candidateLimit) {
       for (const angle of shotAngles) {
         for (const power of obstaclePowers) {
           evaluateCurrent({ angle, power });
@@ -292,12 +322,13 @@ export class BotController {
         }
       }
     }
-    if (this.moved || (plan.attack?.score ?? 0) >= config.stayScore) return;
+    if (this.moved || (plan.attacks[0]?.score ?? 0) >= config.stayScore) return;
 
     const toward = target.x < origin.x ? -1 : 1;
     const away = toward === 1 ? -1 : 1;
     const coarseAngles = shotAngles.filter((_, i) => i % 2 === 0);
-    let bestScore = plan.attack?.score ?? 0;
+    const currentAttack = plan.attacks[0]?.score ?? 0;
+    const probeObstaclePowers = plan.attacks.length === 0 && plan.obstacles.length === 0;
     for (const kind of config.moves) {
       for (const direction of [away, toward] as const) {
         if (!this.moveFits(this.remaining)) return;
@@ -307,22 +338,35 @@ export class BotController {
         const move = { kind, direction, destination };
         plan.advance ??= move;
         const search = findShots(destination);
+        const evaluateMove = (solution: Shot) => {
+          const shot = this.quantize(solution);
+          const { damage, obstacle } = search.evaluate(shot);
+          const score = damage - config.movementCost;
+          if (score > (plan.attackMove?.score ?? currentAttack)) plan.attackMove = { move, shot, score };
+          if (obstacle > (plan.obstacleMove?.score ?? 0)) plan.obstacleMove = { move, shot, score: obstacle };
+        };
         for (const solution of search.solutions(coarseAngles)) {
           if (!this.moveFits(this.remaining)) return;
-          if (solution) {
-            const score = search.evaluate(this.quantize(solution)).damage - config.movementCost;
-            if (score > bestScore) {
-              bestScore = score;
-              plan.move = move;
+          if (solution) evaluateMove(solution);
+          yield;
+        }
+        // Some heights and angles have no target-derived speed. Probe other
+        // charges when the bot needs to find a way out from its current spot.
+        if (probeObstaclePowers && !plan.attackMove) {
+          for (const angle of coarseAngles) {
+            for (const power of obstaclePowers) {
+              if (!this.moveFits(this.remaining)) return;
+              evaluateMove({ angle, power });
+              yield;
             }
           }
-          yield;
         }
       }
     }
   }
 
-  private startMove(move: BotMove): CharacterCommand {
+  private startMove(move: BotMove, shot?: Shot): CharacterCommand {
+    this.landingShot = shot;
     this.moved = true;
     this.move = move;
     this.phase = 'relocate';
@@ -347,7 +391,8 @@ export class BotController {
     this.move = undefined;
     if (this.plan && distance(this.plan.origin, controls.position) <= 8) {
       // Keep the stationary result after a blocked move, with a fresh check before firing.
-      this.plan.move = this.plan.advance = undefined;
+      this.landingShot = undefined;
+      this.plan.attackMove = this.plan.obstacleMove = this.plan.advance = undefined;
     } else {
       this.plan = undefined;
     }
