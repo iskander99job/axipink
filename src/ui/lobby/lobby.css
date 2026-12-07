@@ -177,7 +177,6 @@
 .power {
   display: flex;
   align-items: center;
-  font-variant-numeric: tabular-nums;
   background: #fff;
   box-shadow: 0 calc(6 * var(--unit)) #4057790e;
 }
@@ -249,7 +248,10 @@
   transform: translateX(-50%);
   border-radius: calc(30 * var(--unit));
   color: #7d8b98;
-  font-size: calc(46 * var(--unit));
+}
+.power > :is(span, output) {
+  font: 700 calc(46 * var(--unit))/normal system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .035em;
 }
 .power img {
