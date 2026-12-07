@@ -50,7 +50,7 @@ async function migrations() {
 
 async function applied(client: pg.Pool | pg.PoolClient) {
   const { rows } = await client.query<{ name: string; checksum: string }>(
-    'SELECT name, checksum FROM wormix_schema_migrations ORDER BY name');
+    'SELECT name, checksum FROM schema_migrations ORDER BY name');
   return rows;
 }
 
@@ -77,14 +77,14 @@ export async function migrate(pool: pg.Pool) {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(19061928)');
-    await client.query(`CREATE TABLE IF NOT EXISTS wormix_schema_migrations (
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
     )`);
     const rows = await applied(client);
     verifyPrefix(files, rows);
     for (const { name, checksum, sql } of files.slice(rows.length)) {
       await client.query(sql);
-      await client.query('INSERT INTO wormix_schema_migrations (name, checksum) VALUES ($1, $2)', [name, checksum]);
+      await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2)', [name, checksum]);
     }
     await client.query('COMMIT');
     succeeded = true;

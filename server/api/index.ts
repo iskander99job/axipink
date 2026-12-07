@@ -5,14 +5,14 @@ import type { Pool } from 'pg';
 import { registerArsenal } from './arsenal';
 import { registerMaxAuth } from './max-auth';
 
-const issuer = 'wormix-api';
+const issuer = 'axpkgameissuer';
 
 export async function createApi(pool: Pool) {
   const api = Fastify({ logger: false, bodyLimit: 16_384 });
-  const jwtSecret = process.env.WORMIX_JWT_SECRET;
+  const jwtSecret = process.env.JWT_SECRET;
   const botToken = process.env.MAX_BOT_TOKEN;
   if (jwtSecret && (Buffer.byteLength(jwtSecret) < 32 || jwtSecret === botToken)) {
-    throw Error('WORMIX_JWT_SECRET должен быть отдельным секретом длиной не менее 32 байт.');
+    throw Error('JWT_SECRET должен быть отдельным секретом длиной не менее 32 байт.');
   }
 
   await api.register(cors, {
