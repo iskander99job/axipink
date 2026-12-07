@@ -200,77 +200,47 @@
             </aside>
           </section>
 
-          <dialog id="game-modes" class="game-modes" aria-labelledby="game-modes-title" aria-modal="true">
-            <h2 id="game-modes-title">Играть</h2>
-            <button class="game-modes-close" type="button" aria-label="Закрыть"></button>
-            <div class="game-mode-tabs" role="tablist" aria-label="Режимы игры">
-              <button id="mode-tab-online" type="button" role="tab" aria-selected="true" aria-controls="mode-online">
-                <span class="game-mode-globe" aria-hidden="true"></span>Онлайн
-              </button>
-              <button id="mode-tab-missions" type="button" role="tab" aria-selected="false" aria-controls="mode-missions" tabindex="-1">
-                <span class="game-mode-flag" aria-hidden="true"></span>Миссии
-              </button>
+          <dialog id="game-modes" class="game-modes" aria-label="Режимы игры" aria-modal="true">
+            <header class="game-modes-header">
+              <div class="game-mode-tabs" role="tablist" aria-label="Режимы игры">
+                <button id="mode-tab-friend" type="button" role="tab" aria-selected="true" aria-controls="mode-friend">С другом</button>
+                <button id="mode-tab-missions" type="button" role="tab" aria-selected="false" aria-controls="mode-missions" tabindex="-1">Миссии</button>
+              </div>
+              <button class="game-modes-close" type="button" aria-label="Закрыть"></button>
+            </header>
+            <div class="game-mode-panels">
+              <section id="mode-friend" class="game-mode-panel" role="tabpanel" aria-labelledby="mode-tab-friend">
+                <h2>Дуэль с другом</h2>
+                <p class="game-mode-description">Отправь другу ссылку. Дуэль начнётся, когда вы оба подключитесь.</p>
+                <div class="game-mode-rewards">
+                  <span>Награда за победу</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+50</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
+                </div>
+                <button class="game-mode-start" type="button" id="lan-invite" disabled aria-describedby="lan-soon">Пригласить друга</button>
+                <p class="game-mode-status" id="lan-soon">Сетевые дуэли доступны в локальном режиме разработки.</p>
+              </section>
+              <section id="mode-missions" class="game-mode-panel" role="tabpanel" aria-labelledby="mode-tab-missions" hidden>
+                <button class="game-mode-mission" type="button" data-difficulty="easy">
+                  <span>Легко</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+30</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+10</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+                <button class="game-mode-mission" type="button" data-difficulty="medium">
+                  <span>Средне</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+60</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+                <button class="game-mode-mission" type="button" data-difficulty="hard">
+                  <span>Сложно</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+120</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+40</span>
+                  <span class="game-mode-arrow" aria-hidden="true"></span>
+                </button>
+              </section>
             </div>
-            <section id="mode-online" class="game-mode-cards" role="tabpanel" aria-labelledby="mode-tab-online">
-              <article class="game-mode-card">
-                <div class="game-mode-art friend">
-                  <img src="/src/assets/ui/game-modes/friend.webp" alt="" draggable="false">
-                </div>
-                <h3 id="lan-invite-title">С другом</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+50</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
-                </div>
-                <button class="game-mode-start" type="button" id="lan-invite" data-game-mode="friend" disabled aria-labelledby="lan-invite-label lan-invite-title"><span id="lan-invite-label">Играть</span></button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art anonymous">
-                  <img src="/src/assets/ui/game-modes/anonymous.webp" alt="" draggable="false">
-                </div>
-                <h3 id="lan-match-title">С анонимом</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+40</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+15</span>
-                </div>
-                <button class="game-mode-start" type="button" id="lan-match" data-game-mode="anonymous" disabled aria-labelledby="lan-match-label lan-match-title"><span id="lan-match-label">Играть</span></button>
-              </article>
-            </section>
-            <section id="mode-missions" class="game-mode-cards" role="tabpanel" aria-labelledby="mode-tab-missions" hidden>
-              <article class="game-mode-card">
-                <div class="game-mode-art easy">
-                  <img src="/src/assets/ui/game-modes/easy.webp" alt="" draggable="false">
-                </div>
-                <h3>Легко</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+30</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+10</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="easy" aria-label="Играть: Легко">Играть</button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art medium">
-                  <img src="/src/assets/ui/game-modes/medium.webp" alt="" draggable="false">
-                </div>
-                <h3>Средне</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+60</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="medium" aria-label="Играть: Средне">Играть</button>
-              </article>
-              <article class="game-mode-card">
-                <div class="game-mode-art hard">
-                  <img src="/src/assets/ui/game-modes/hard.webp" alt="" draggable="false">
-                </div>
-                <h3>Сложно</h3>
-                <div class="game-mode-rewards">
-                  <span><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+120</span>
-                  <span><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+40</span>
-                </div>
-                <button class="game-mode-start" type="button" data-difficulty="hard" aria-label="Играть: Сложно">Играть</button>
-              </article>
-            </section>
-            <p class="game-mode-status" id="lan-soon">Сетевые дуэли доступны в локальном режиме разработки.</p>
           </dialog>
           <div class="game-popup-layer" id="lobby-popup-layer" hidden>
             <section class="game-popup" id="lobby-loading" role="dialog" aria-modal="true" aria-labelledby="loading-title" tabindex="-1" hidden>

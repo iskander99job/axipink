@@ -345,12 +345,13 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
   }
 }
 
-const missions = menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
+const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
+const invite = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
 
 async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
-  if (pending) return;
-  close.disabled = true;
-  for (const button of modes.querySelectorAll<HTMLButtonElement>('.game-mode-start')) button.disabled = true;
+  if (pending || close.disabled) return;
+  close.disabled = invite.disabled = true;
+  for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
@@ -365,10 +366,7 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   } finally {
     close.disabled = false;
     for (const button of missions) button.disabled = false;
-    if (import.meta.env.DEV) {
-      menu.querySelector<HTMLButtonElement>('#lan-match')!.disabled = false;
-      menu.querySelector<HTMLButtonElement>('#lan-invite')!.disabled = false;
-    }
+    invite.disabled = !import.meta.env.DEV;
   }
 }
 
@@ -377,14 +375,13 @@ for (const button of missions) {
   button.addEventListener('click', () => void playMission(difficulty));
 }
 if (import.meta.env.DEV) {
-  const match = menu.querySelector<HTMLButtonElement>('#lan-match')!;
-  const invite = menu.querySelector<HTMLButtonElement>('#lan-invite')!;
   const share = menu.querySelector<HTMLElement>('#lan-invite-share')!;
   const link = menu.querySelector<HTMLInputElement>('#lan-invite-link')!;
   const copy = menu.querySelector<HTMLButtonElement>('#lan-copy-invite')!;
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
-  match.disabled = invite.disabled = false;
-  menu.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
+  invite.disabled = false;
+  invite.removeAttribute('aria-describedby');
+  modes.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
   function clearInviteUrl() {
     const url = new URL(location.href);
     if (!url.searchParams.has('invite')) return;
@@ -423,7 +420,7 @@ if (import.meta.env.DEV) {
     const joining = selection.type === 'invite';
     if (!joining) clearInviteUrl();
     for (const button of missions) button.disabled = true;
-    match.disabled = invite.disabled = true;
+    invite.disabled = true;
     const cancel = () => attempt.abort();
     dialogs.loading(creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…', cancel);
     let network: Awaited<ReturnType<typeof import('../../network/lan-client')['joinLan']>> | undefined;
@@ -455,7 +452,7 @@ if (import.meta.env.DEV) {
     } finally {
       if (signal.aborted) clearInviteUrl();
       pending = undefined;
-      match.disabled = invite.disabled = false;
+      invite.disabled = false;
       for (const button of missions) button.disabled = false;
       share.hidden = true;
       link.value = '';
@@ -470,7 +467,6 @@ if (import.meta.env.DEV) {
     } catch { return false; }
   }
 
-  match.addEventListener('click', () => void playLan({ type: canResumeLan() ? 'resume' : 'random' }));
   invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
   void lobbyReady.then(() => {
