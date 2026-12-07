@@ -3,12 +3,22 @@ import { maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import { findCover } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
-import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { BotShotSearch } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
 import type { BotConfig } from './bot-config';
 
-interface BotPlan { shot?: Shot; move?: BotMove }
+interface Candidate { shot: Shot; score: number; obstacle: boolean }
+
+interface SearchPlan {
+  origin: Point;
+  target: Point;
+  revision: number;
+  attack?: Candidate;
+  obstacle?: Candidate;
+  move?: BotMove;
+  advance?: BotMove;
+  scan?: Generator<void>;
+}
 
 interface BotControls extends ShotWorld, CoverWorld {
   readonly position: Point;
@@ -37,21 +47,26 @@ interface RetreatPlan {
 }
 
 const idle: CharacterCommand = { direction: 0 };
-const radians = Math.PI / 180;
+const moveSeconds = 1.5;
+const obstaclePowers = [0, 0.25, 0.5, 0.75, 1];
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export class BotController {
-  private phase: 'wait' | 'walk' | 'relocate' | 'plan' | 'aim' | 'charge' | 'fired' = 'wait';
+  private phase: 'search' | 'relocate' | 'aim' | 'charge' | 'fired' = 'search';
   private elapsed = 0;
   private delay = 0;
   private walkUntil = 0;
-  private walkDirection: Facing = 1;
+  private chosen?: Candidate;
   private shot?: Shot;
-  private search?: Generator<void, BotPlan, void>;
+  private plan?: SearchPlan;
   private move?: BotMove;
   private moved = false;
   private cover?: RetreatPlan;
   private coverAttempts = 0;
+  private chargeLevels: number[] = [];
+  private stepSeconds = 0;
+  private remaining = 0;
 
   constructor(private readonly config: BotConfig, private readonly controls: BotControls,
     private readonly random = Math.random) {
@@ -59,102 +74,151 @@ export class BotController {
   }
 
   reset() {
-    this.phase = 'wait';
+    this.phase = 'search';
     this.elapsed = 0;
     this.delay = this.config.delay[0] + this.random() * (this.config.delay[1] - this.config.delay[0]);
+    this.chosen = undefined;
     this.shot = undefined;
-    this.search = undefined;
+    this.plan = undefined;
     this.move = undefined;
     this.moved = false;
     this.cover = undefined;
     this.coverAttempts = 0;
   }
 
-  private retry() {
-    this.controls.cancelCharge();
-    this.reset();
-  }
-
-  step(seconds: number): CharacterCommand {
+  step(seconds: number, remaining: number): CharacterCommand {
     const controls = this.controls;
     this.elapsed += seconds;
-    if (this.elapsed >= this.config.actionLimit || this.phase === 'fired') {
-      this.retry();
-      return idle;
-    }
-    if (this.elapsed < this.delay) return idle;
+    this.remaining = remaining;
+    if (this.phase === 'fired' || this.elapsed < this.delay) return idle;
     if (this.phase === 'relocate') return this.relocate();
-    if (!controls.ready) return idle;
-
-    if (this.config.search && this.phase === 'wait') {
-      if (!controls.grounded) return idle;
-      this.search ??= this.planPositions({ ...controls.position }, { ...controls.target }, !this.moved);
-      const plan = this.search.next();
-      if (!plan.done) return idle;
-      this.search = undefined;
-      const { shot, move } = plan.value;
-      if (move) return this.startMove(move);
-      if (!shot) {
-        this.retry();
-        return idle;
-      }
-      this.shot = shot;
-      this.phase = 'plan';
-    }
-
-    const facing = controls.target.x < controls.position.x ? -1 : 1;
-    if (this.phase === 'wait') {
-      const far = Math.abs(controls.target.x - controls.position.x) > this.config.approachDistance;
-      const forward = controls.canWalk(facing);
-      if (!(far && forward)) this.shot = this.planShot(facing);
-      const away = facing === 1 ? -1 : 1;
-      if (!this.shot && (forward || controls.canWalk(away))) {
-        this.walkDirection = forward ? facing : away;
-        this.phase = 'walk';
-        this.walkUntil = this.elapsed + this.config.walkSeconds;
-      } else {
-        this.phase = 'plan';
-      }
-    }
-    if (this.phase === 'walk') {
-      if (this.elapsed < this.walkUntil && controls.canWalk(this.walkDirection)) {
-        this.shot = undefined;
-        return { direction: this.walkDirection };
-      }
-      this.phase = 'plan';
+    if (!controls.ready || !controls.grounded) {
+      if (this.phase === 'aim' || this.phase === 'charge') this.abandon();
       return idle;
     }
-    if (this.phase === 'plan') {
-      const shot = this.shot ?? this.planShot(facing);
-      if (!shot || !controls.face(facing)) {
-        this.retry();
-        return idle;
+
+    if (this.phase === 'search') {
+      this.prepareChargeLevels(seconds);
+      let plan = this.plan;
+      if (!plan || plan.revision !== controls.terrainRevision ||
+          distance(plan.origin, controls.position) > 8 || distance(plan.target, controls.target) > 8) {
+        plan = { origin: { ...controls.position }, target: { ...controls.target }, revision: controls.terrainRevision };
+        plan.scan = this.planPositions(plan);
+        this.plan = plan;
       }
-      this.shot = {
-        angle: clamp(shot.angle + (2 * this.random() - 1) * this.config.angleError, minAimAngle, maxAimAngle),
-        power: clamp(shot.power + (2 * this.random() - 1) * this.config.powerError, 0.05, 1),
-      };
-      this.phase = 'aim';
+
+      if (plan.scan?.next().done) plan.scan = undefined;
+      const available = [plan.attack, plan.obstacle].filter((candidate): candidate is Candidate =>
+        !!candidate && this.shotSeconds(candidate.shot) <= remaining);
+      const reserve = available.reduce((time, candidate) => Math.max(time, this.shotSeconds(candidate.shot)), 0);
+      if (plan.scan && remaining > reserve + 2 * seconds) return idle;
+      plan.scan = undefined;
+      const move = plan.move ?? (available.length === 0 ? plan.advance : undefined);
+      if (move && !this.moved && this.moveFits(remaining)) return this.startMove(move);
+      for (const candidate of available) {
+        if (this.selectShot(candidate, remaining)) break;
+        this.discard(candidate);
+      }
+      if (!this.shot) return idle;
     }
+
     const shot = this.shot!;
     if (this.phase === 'aim') {
       const difference = shot.angle - controls.aimDegrees;
       const increment = seconds * this.config.aimDegreesPerSecond;
       if (!controls.aim(controls.aimDegrees + clamp(difference, -increment, increment))) {
-        this.retry();
+        this.abandon();
       } else if (Math.abs(difference) <= increment) {
         if (controls.charge()) this.phase = 'charge';
-        else this.retry();
+        else this.abandon();
       }
     } else if (controls.power >= shot.power) {
-      if (this.config.search && !this.safeToFire(shot, controls.power)) {
-        this.retry();
-      } else {
+      const candidate = this.chosen!;
+      const actual = { angle: controls.aimDegrees, power: controls.power };
+      if (controls.facing === this.targetFacing() && this.validShot(candidate, actual)) {
         controls.fire();
         this.phase = 'fired';
+      } else if (shot !== candidate.shot) {
+        controls.cancelCharge();
+        if (!this.selectShot(candidate, remaining, false)) this.abandon();
+      } else {
+        this.abandon();
       }
     }
     return idle;
+  }
+
+  private prepareChargeLevels(seconds: number) {
+    if (seconds === this.stepSeconds) return;
+    this.stepSeconds = seconds;
+    const increment = seconds / this.controls.weapon.chargeSeconds;
+    this.chargeLevels = [0];
+    for (let power = increment; ; power += increment) {
+      this.chargeLevels.push(Math.min(1, power));
+      if (power >= 1) break;
+    }
+  }
+
+  private quantize(shot: Shot): Shot {
+    const ticks = Math.round(shot.power * this.controls.weapon.chargeSeconds / this.stepSeconds);
+    // Charge is advanced once in the physics step that starts it.
+    return { angle: shot.angle, power: this.chargeLevels[clamp(ticks, 1, this.chargeLevels.length - 1)] };
+  }
+
+  private shotSeconds(shot: Shot) {
+    const aim = Math.abs(shot.angle - this.controls.aimDegrees) / this.config.aimDegreesPerSecond;
+    const aimTicks = Math.max(1, Math.ceil(aim / this.stepSeconds));
+    const chargeTicks = Math.round(shot.power * this.controls.weapon.chargeSeconds / this.stepSeconds);
+    // Include a step to release and a spare step for rounding at the phase boundary.
+    return (aimTicks + Math.max(1, chargeTicks) + 1) * this.stepSeconds;
+  }
+
+  private moveFits(remaining: number) {
+    const scanTicks = this.config.shotAngles.length * (this.config.search.aimOffsets.length + obstaclePowers.length);
+    const aim = (maxAimAngle - minAimAngle) / this.config.aimDegreesPerSecond;
+    return remaining >= moveSeconds + aim + this.controls.weapon.chargeSeconds + (scanTicks + 4) * this.stepSeconds;
+  }
+
+  private selectShot(candidate: Candidate, remaining: number, vary = true) {
+    const { angle, power } = candidate.shot;
+    let shot = candidate.shot;
+    if (vary) {
+      const adjusted = this.quantize({
+        angle: clamp(angle + (2 * this.random() - 1) * this.config.angleError, minAimAngle, maxAimAngle),
+        power: clamp(power + (2 * this.random() - 1) * this.config.powerError, 0.05, 1),
+      });
+      if (this.shotSeconds(adjusted) <= remaining && this.validShot(candidate, adjusted)) shot = adjusted;
+    }
+    if (shot === candidate.shot && (this.shotSeconds(shot) > remaining || !this.validShot(candidate, shot))) return false;
+    if (!this.controls.face(this.targetFacing())) return false;
+    this.chosen = candidate;
+    this.shot = shot;
+    this.phase = 'aim';
+    return true;
+  }
+
+  private targetFacing(): Facing {
+    return this.controls.target.x < this.controls.position.x ? -1 : 1;
+  }
+
+  private validShot(candidate: Candidate, shot: Shot) {
+    const controls = this.controls;
+    const search = new BotShotSearch(controls, this.config.search, this.config.trajectorySegments,
+      controls.position, controls.target, controls.position, this.targetFacing());
+    const result = search.evaluate(shot, candidate.obstacle);
+    return result.safe && (!candidate.obstacle || result.obstacle > 0);
+  }
+
+  private discard(candidate: Candidate) {
+    if (this.plan?.attack === candidate) this.plan.attack = undefined;
+    if (this.plan?.obstacle === candidate) this.plan.obstacle = undefined;
+  }
+
+  private abandon() {
+    this.controls.cancelCharge();
+    if (this.chosen) this.discard(this.chosen);
+    this.chosen = this.shot = undefined;
+    this.phase = 'search';
   }
 
   retreat(remaining: number): CharacterCommand {
@@ -200,49 +264,69 @@ export class BotController {
     return idle;
   }
 
-  private *planPositions(origin: Point, target: Point, allowMove: boolean): Generator<void, BotPlan, void> {
-    const config = this.config.search!;
-    let best: BotPlan = {};
-    let bestScore = 0;
-    const evaluate = function* (search: BotShotSearch, angles: readonly number[], move?: BotMove) {
-      for (const candidate of search.candidates(angles)) {
-        if (candidate) {
-          const score = candidate.score - (move ? config.movementCost : 0);
-          if (score > bestScore) {
-            bestScore = score;
-            best = { shot: candidate.shot, move };
-          }
-        }
-        yield;
-      }
-    };
+  private *planPositions(plan: SearchPlan): Generator<void> {
+    const { origin, target } = plan;
+    const { search: config, shotAngles, trajectorySegments } = this.config;
     const findShots = (position: Point) =>
-      new BotShotSearch(this.controls, config, this.config.trajectorySegments, position, target, origin);
-    yield* evaluate(findShots(origin), this.config.shotAngles);
-    if (!allowMove || bestScore >= config.stayScore) return best;
+      new BotShotSearch(this.controls, config, trajectorySegments, position, target, origin);
+    const current = findShots(origin);
+    const evaluateCurrent = (solution: Shot) => {
+      const shot = this.quantize(solution);
+      if (this.shotSeconds(shot) > this.remaining) return;
+      const { damage, obstacle } = current.evaluate(shot);
+      if (damage > (plan.attack?.score ?? 0)) plan.attack = { shot, score: damage, obstacle: false };
+      if (obstacle > (plan.obstacle?.score ?? 0)) plan.obstacle = { shot, score: obstacle, obstacle: true };
+    };
+    for (const solution of current.solutions(shotAngles)) {
+      if (solution) evaluateCurrent(solution);
+      yield;
+    }
+    if ((plan.attack?.score ?? 0) >= config.stayScore) return;
+
+    // Target-derived speeds can be unavailable behind tall terrain.
+    if (!plan.attack && !plan.obstacle) {
+      for (const angle of shotAngles) {
+        for (const power of obstaclePowers) {
+          evaluateCurrent({ angle, power });
+          yield;
+        }
+      }
+    }
+    if (this.moved || (plan.attack?.score ?? 0) >= config.stayScore) return;
 
     const toward = target.x < origin.x ? -1 : 1;
     const away = toward === 1 ? -1 : 1;
-    // Evaluate only every other angle at hypothetical positions. Replan after moving.
-    let advance: BotMove | undefined;
-    const coarseAngles = this.config.shotAngles.filter((_, i) => i % 2 === 0);
+    const coarseAngles = shotAngles.filter((_, i) => i % 2 === 0);
+    let bestScore = plan.attack?.score ?? 0;
     for (const kind of config.moves) {
-      for (const direction of [toward, away] as const) {
+      for (const direction of [away, toward] as const) {
+        if (!this.moveFits(this.remaining)) return;
         const destination = this.controls.destination(direction, kind);
         yield;
         if (!destination) continue;
-        advance ??= { kind, direction, destination };
-        yield* evaluate(findShots(destination), coarseAngles, { kind, direction, destination });
+        const move = { kind, direction, destination };
+        plan.advance ??= move;
+        const search = findShots(destination);
+        for (const solution of search.solutions(coarseAngles)) {
+          if (!this.moveFits(this.remaining)) return;
+          if (solution) {
+            const score = search.evaluate(this.quantize(solution)).damage - config.movementCost;
+            if (score > bestScore) {
+              bestScore = score;
+              plan.move = move;
+            }
+          }
+          yield;
+        }
       }
     }
-    return best.shot || !advance ? best : { move: advance };
   }
 
   private startMove(move: BotMove): CharacterCommand {
     this.moved = true;
     this.move = move;
     this.phase = 'relocate';
-    this.walkUntil = this.elapsed + 1.5;
+    this.walkUntil = this.elapsed + moveSeconds;
     if (move.kind === 'walk') return this.relocate();
     return this.jumpCommand(move);
   }
@@ -258,52 +342,16 @@ export class BotController {
     if (this.elapsed < this.walkUntil) {
       if (move.kind === 'walk' && (move.destination.x - controls.position.x) * move.direction > 2 &&
           controls.canWalk(move.direction)) return { direction: move.direction };
-      if (move.kind !== 'walk' && (!controls.grounded || this.walkUntil - this.elapsed > 1.3)) return idle;
+      if (move.kind !== 'walk' && (!controls.grounded || this.walkUntil - this.elapsed > moveSeconds - 0.2)) return idle;
     }
     this.move = undefined;
-    this.phase = 'wait';
-    return idle;
-  }
-
-  private safeToFire(shot: Shot, power: number) {
-    const controls = this.controls;
-    const search = new BotShotSearch(controls, this.config.search!, this.config.trajectorySegments,
-      controls.position, controls.target, controls.position, controls.facing);
-    return search.isSafe({ angle: shot.angle, power });
-  }
-
-  private planShot(facing: Facing): Shot | undefined {
-    const { position, target, weapon, gravity, wind } = this.controls;
-    const maxError = weapon.explosion.damageRadius * 0.65;
-    let best: Shot | undefined;
-    let bestError = maxError;
-    for (const angle of this.config.shotAngles) {
-      if (angle < minAimAngle || angle > maxAimAngle) continue;
-      const { muzzle, direction } = this.controls.ray(angle * radians, facing);
-      if (this.controls.terrainHit(position, muzzle)) continue;
-      const dx = target.x - muzzle.x;
-      const dy = target.y - muzzle.y;
-      if (dx * direction.x <= 0 || Math.abs(direction.x) < 0.05) continue;
-      const solution = speedForTarget(dx, dy, direction, wind, gravity, weapon.projectile.lifetime);
-      if (solution === undefined) continue;
-      const speed = clamp(solution, weapon.minSpeed, weapon.maxSpeed);
-      const duration = timeToReach(dx * facing, direction.x * speed * facing, wind * facing, weapon.projectile.lifetime);
-      let previous = muzzle;
-      let end = muzzle;
-      for (let segment = 1; segment <= this.config.trajectorySegments; segment++) {
-        const t = duration * segment / this.config.trajectorySegments;
-        const next = rocketPosition(muzzle, direction.x * speed, direction.y * speed, wind, gravity, t);
-        const hit = this.controls.terrainHit(previous, next);
-        end = hit ?? next;
-        if (hit) break;
-        previous = next;
-      }
-      const error = Math.hypot(end.x - target.x, end.y - target.y);
-      if (error < bestError) {
-        bestError = error;
-        best = { angle, power: (speed - weapon.minSpeed) / (weapon.maxSpeed - weapon.minSpeed) };
-      }
+    if (this.plan && distance(this.plan.origin, controls.position) <= 8) {
+      // Keep the stationary result after a blocked move, with a fresh check before firing.
+      this.plan.move = this.plan.advance = undefined;
+    } else {
+      this.plan = undefined;
     }
-    return best;
+    this.phase = 'search';
+    return idle;
   }
 }

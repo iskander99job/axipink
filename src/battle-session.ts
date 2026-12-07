@@ -88,7 +88,7 @@ export class BattleSession extends DuelRules {
   botInput(seconds: number) {
     if (!this.botTurn || !this.bot) return;
     if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining);
-    if (this.canAct) return this.bot.step(seconds);
+    if (this.canAct) return this.bot.step(seconds, this.core.turn.remaining);
   }
   private onPhase(phase: TurnPhase) {
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
