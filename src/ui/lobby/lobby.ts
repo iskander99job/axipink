@@ -131,7 +131,7 @@ function selectTab(tab: HTMLButtonElement) {
     const active = candidate === tab;
     candidate.setAttribute('aria-selected', String(active));
     candidate.tabIndex = active ? 0 : -1;
-    document.getElementById(candidate.getAttribute('aria-controls')!)!.hidden = !active;
+    document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
 }
 

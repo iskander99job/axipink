@@ -59,7 +59,6 @@
   min-height: 44px;
   border-radius: 8px;
   color: #626c83;
-  -webkit-tap-highlight-color: transparent;
 }
 .game-modes-close::before, .game-modes-close::after {
   position: absolute;
@@ -73,19 +72,24 @@
   transform: rotate(45deg);
 }
 .game-modes-close::after { transform: rotate(-45deg); }
-#main-menu .game-modes button:focus-visible { outline-offset: -3px; }
-#main-menu .game-modes .game-modes-close:focus { outline: none; }
 
 .game-mode-panels {
+  display: grid;
+  grid-template: max-content / minmax(0, 1fr);
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
-.game-mode-panel:not([hidden]) {
+/* Both panels size the same row, keeping the header in place when tabs switch. */
+.game-mode-panel {
   display: grid;
+  grid-area: 1 / 1;
+  align-self: start;
   gap: var(--panel-gap);
   padding: var(--panel-padding);
 }
+.game-mode-panel[inert] { visibility: hidden; }
+
 .game-mode-panel h2 {
   margin: 0;
   font-size: clamp(18px, 5.5cqh, 25px);

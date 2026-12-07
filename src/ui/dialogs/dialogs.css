@@ -67,7 +67,6 @@
   cursor: pointer;
 }
 
-.game-popup button:focus-visible { outline: 2px solid #164679; outline-offset: 2px; }
 .game-popup button.popup-cancel,
 #main-menu .game-popup button.popup-cancel { background: #e8ebf3; color: #46516b; }
 #main-menu #lan-invite-share:not([hidden]) { display: grid; width: 100%; gap: 6px; }

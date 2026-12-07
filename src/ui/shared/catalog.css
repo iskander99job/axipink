@@ -21,7 +21,6 @@
   box-shadow: 0 calc(4 * var(--unit)) #8492b744;
 }
 .players-back img { width: 42%; height: 57%; }
-.players-back:focus-visible { outline: 2px solid #164679; outline-offset: 3px; }
 .players .coin-balance {
   position: absolute;
   top: calc(28 * var(--unit));

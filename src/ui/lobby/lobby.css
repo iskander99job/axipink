@@ -34,7 +34,6 @@
   font: inherit;
 }
 #main-menu button:enabled:active { filter: brightness(.9); }
-#main-menu :is(button, a):focus-visible { outline: 3px solid #164679; outline-offset: 3px; }
 #main-menu button:disabled { cursor: default; opacity: .65; }
 .lobby {
   -webkit-user-select: none;
@@ -405,7 +404,6 @@
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 #startup-reload span {
@@ -418,8 +416,6 @@
   box-shadow: inset 0 -3px #47537f, 0 3px #1f294a18;
 }
 
-#startup-reload:active { outline: none; }
-#startup-reload:focus-visible:not(:active) { outline: 3px solid #164679; outline-offset: 3px; }
 
 #startup .game-popup-spinner {
   box-sizing: border-box;

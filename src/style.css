@@ -20,7 +20,10 @@ body { margin: 0; overflow: hidden; }
   width: var(--game-width);
   height: var(--game-height);
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
+
+#game-shell :focus { outline: none; }
 
 #game-shell[data-rotated="true"] {
   --safe-top: env(safe-area-inset-right, 0px);
