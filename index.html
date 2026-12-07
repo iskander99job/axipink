@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Wormix</title>
+    <title>Axipink</title>
   </head>
   <body>
     <div id="game-shell" class="menu-open">
@@ -11,7 +11,7 @@
       <div id="ui-overlay">
         <section id="startup" role="status" aria-label="Загрузка игры">
           <div class="startup-inner">
-            <h1>Wormix</h1>
+            <h1>Axipink</h1>
             <span class="game-popup-spinner" aria-hidden="true"></span>
           </div>
         </section>
@@ -76,7 +76,7 @@
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <h1 id="players-title">Бойцы</h1>
             </header>
@@ -95,10 +95,10 @@
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
               <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <button class="character-arrow next" type="button" aria-label="Следующий боец">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <div class="power" aria-label="Сила">
                 <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
@@ -121,11 +121,11 @@
               <section class="character-stats">
                 <h2>Характеристики</h2>
                 <dl>
-                  <div class="stat critical" data-stat="critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt=""><span></span></dt><dd></dd></div>
-                  <div class="stat attack" data-stat="attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt=""><span></span></dt><dd></dd></div>
-                  <div class="stat defense" data-stat="defense"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Defense.png" alt=""><span></span></dt><dd></dd></div>
-                  <div class="stat health" data-stat="health"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Life.png" alt=""><span></span></dt><dd></dd></div>
-                  <div class="stat speed" data-stat="speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat critical" data-stat="critical"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Critical.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat attack" data-stat="attack"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Attack.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat defense" data-stat="defense"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Defense.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat health" data-stat="health"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Life.png" alt=""><span></span></dt><dd></dd></div>
+                  <div class="stat speed" data-stat="speed"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Speed.png" alt=""><span></span></dt><dd></dd></div>
                 </dl>
               </section>
             </aside>
@@ -135,7 +135,7 @@
 
             <header class="players-header">
               <button class="players-back" type="button" aria-label="Вернуться в лобби">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <h1 id="arsenal-title">Арсенал</h1>
             </header>
@@ -164,12 +164,12 @@
                 </div>
               </section>
               <div class="preview-shadow" aria-hidden="true"></div>
-              <img draggable="false" class="bear weapon-preview" id="weapon-preview" src="/src/assets/weapons/bazooka/level1/icon.webp" alt="">
+              <img draggable="false" class="bear weapon-preview" id="weapon-preview" alt="">
               <button class="character-arrow previous" type="button" aria-label="Предыдущее оружие">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <button class="character-arrow next" type="button" aria-label="Следующее оружие">
-                <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
+                <img draggable="false" data-catalog-image="Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <div class="upgrade" id="arsenal-upgrade" hidden>
                 <p id="arsenal-upgrade-requirement" role="status" hidden></p>
@@ -188,9 +188,9 @@
               <section class="character-stats">
                 <h2>Характеристики</h2>
                 <dl>
-                  <div class="stat attack"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Attack.png" alt=""><span>Максимальный урон</span></dt><dd id="weapon-damage"></dd></div>
-                  <div class="stat speed"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Speed.png" alt=""><span>Максимальная скорость</span></dt><dd id="weapon-speed"></dd></div>
-                  <div class="stat critical"><dt><img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Critical.png" alt=""><span>Радиус разрушения</span></dt><dd id="weapon-radius"></dd></div>
+                  <div class="stat attack"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Attack.png" alt=""><span>Максимальный урон</span></dt><dd id="weapon-damage"></dd></div>
+                  <div class="stat speed"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Speed.png" alt=""><span>Максимальная скорость</span></dt><dd id="weapon-speed"></dd></div>
+                  <div class="stat critical"><dt><img draggable="false" data-catalog-image="IconGroup_StatsIcon_Critical.png" alt=""><span>Радиус разрушения</span></dt><dd id="weapon-radius"></dd></div>
                 </dl>
               </section>
             </aside>
