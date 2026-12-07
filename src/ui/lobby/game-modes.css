@@ -90,19 +90,17 @@
 }
 .game-mode-panel[inert] { visibility: hidden; }
 
-.game-mode-panel h2 {
-  margin: 0;
-  font-size: clamp(18px, 5.5cqh, 25px);
-  font-weight: 800;
-  line-height: 1.15;
+#mode-friend {
+  align-self: stretch;
+  align-content: center;
 }
 .game-mode-description {
   margin: 0;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: #e0e4fa;
+  padding-inline: 8px;
+  text-align: center;
   font-size: clamp(13px, 3.8cqh, 16px);
-  line-height: 1.25;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
 .game-mode-rewards, .game-modes .game-mode-mission {
@@ -117,7 +115,7 @@
   font-size: clamp(13px, 4.2cqh, 17px);
   font-weight: 800;
 }
-.game-mode-rewards { min-height: 36px; }
+.game-mode-rewards { min-height: clamp(40px, 12cqh, 56px); }
 .game-mode-reward {
   display: flex;
   align-items: center;
@@ -150,7 +148,7 @@
   border-radius: 12px;
   background: #12dc70;
   box-shadow: inset 0 -3px #07975a44;
-  color: #063e2c;
+  color: var(--play-label-color);
   font-size: clamp(15px, 4.5cqh, 18px);
   font-weight: 800;
 }
@@ -160,6 +158,5 @@
     --panel-padding: 7px;
     --panel-gap: 5px;
   }
-  .game-mode-description { padding-block: 4px; }
   .game-mode-rewards { min-height: 30px; }
 }

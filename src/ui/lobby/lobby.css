@@ -3,6 +3,7 @@
 .menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error) { display: none; }
 
 #main-menu:not([hidden]) {
+  --play-label-color: #007f68;
   --safe-width: calc(100cqw - var(--safe-left) - var(--safe-right));
   --safe-height: calc(100cqh - var(--safe-top) - var(--safe-bottom));
   --unit: min(calc(var(--safe-width) / 2560), calc(var(--safe-height) / 1476));
@@ -326,7 +327,7 @@
   transform: translateX(-50%);
   width: calc(450 * var(--play-unit));
   height: calc(138 * var(--play-unit));
-  color: #007f68;
+  color: var(--play-label-color);
   font-size: calc(65 * var(--play-unit));
   font-weight: 800;
   line-height: 1;
