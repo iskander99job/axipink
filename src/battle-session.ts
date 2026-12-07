@@ -20,8 +20,10 @@ export class BattleSession extends DuelRules {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
-      : duelConfig, () => String(++serial), ({ damage, dead }, actor) => {
+      : duelConfig, () => String(++serial), ({ id, damage, dead }, actor, blast) => {
         if (damage) {
+          const { players, fighters } = this.core.participants;
+          if (this.bot && blast?.attackerId === players[0].id && id === fighters[1].id) this.bot.rememberHit(blast);
           emit({ type: 'damage' });
           this.hud.damage(damage, actor.position.x, actor.position.y);
         }
@@ -87,8 +89,8 @@ export class BattleSession extends DuelRules {
 
   botInput(seconds: number) {
     if (!this.botTurn || !this.bot) return;
-    if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining);
-    if (this.canAct) return this.bot.step(seconds);
+    if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining, seconds);
+    if (this.canAct) return this.bot.step(seconds, this.core.turn.remaining);
   }
   private onPhase(phase: TurnPhase) {
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
