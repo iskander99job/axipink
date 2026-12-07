@@ -1,6 +1,14 @@
 export interface DamagePoint { x: number; y: number }
 export interface DamageProfile { maxDamage: number; damageRadius: number }
 
+export interface Blast { origin: DamagePoint; profile: DamageProfile }
+
+export function blastDamage(position: DamagePoint, origin: DamagePoint, profile: DamageProfile) {
+  const distance = Math.hypot(position.x - origin.x, position.y - origin.y);
+  if (distance >= profile.damageRadius) return 0;
+  return Math.round(profile.maxDamage * (1 - distance / profile.damageRadius));
+}
+
 export class DamageSystem {
   private readonly processed = new Set<string>();
 
@@ -10,9 +18,7 @@ export class DamageSystem {
     this.processed.add(id);
     const hits: { id: string; amount: number }[] = [];
     for (const target of targets) {
-      const distance = Math.hypot(target.position.x - origin.x, target.position.y - origin.y);
-      if (distance >= profile.damageRadius) continue;
-      const amount = Math.round(profile.maxDamage * (1 - distance / profile.damageRadius));
+      const amount = blastDamage(target.position, origin, profile);
       if (amount > 0) hits.push({ id: target.id, amount });
     }
     return hits;
