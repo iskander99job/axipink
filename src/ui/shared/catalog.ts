@@ -1,10 +1,5 @@
 import './catalog.css';
 
-const images = import.meta.glob<string>([
-  '../../assets/ui/Icon_WhiteIcon_Arrow_Back.png',
-  '../../assets/ui/IconGroup_StatsIcon_{Critical,Attack,Defense,Life,Speed}.png',
-], { eager: true, query: '?url', import: 'default' });
-
 interface Card {
   name: string;
   image: string;
@@ -15,9 +10,6 @@ interface Card {
 export function mountCatalog<T extends Card>(
   screen: HTMLElement, items: readonly T[], initial: number, renderDetails: (item: T) => void,
 ) {
-  for (const image of screen.querySelectorAll<HTMLImageElement>('[data-catalog-image]')) {
-    image.src = images[`../../assets/ui/${image.dataset.catalogImage}`];
-  }
   const grid = screen.querySelector<HTMLElement>('.character-grid')!;
   const previous = screen.querySelector<HTMLButtonElement>('.character-arrow.previous')!;
   const next = screen.querySelector<HTMLButtonElement>('.character-arrow.next')!;

@@ -8,7 +8,8 @@ import '../../style.css';
 import './lobby.css';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
-import type { RequestArsenal } from '../arsenal/arsenal';
+import { mountPlayers } from '../players/players';
+import { mountArsenal, type RequestArsenal } from '../arsenal/arsenal';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -58,53 +59,23 @@ const arsenalScreen = menu.querySelector<HTMLElement>('#arsenal-catalog')!;
 const arsenalBack = arsenalScreen.querySelector<HTMLButtonElement>('.players-back')!;
 
 let fightersMounted = false;
-let fightersLoad: AbortController | undefined;
-
-function closeFighters() {
-  if (fightersLoad) {
-    fightersLoad.abort();
-    fightersLoad = undefined;
-    dialogs.hide(false);
+fightersTrigger.addEventListener('click', () => {
+  home.hidden = true;
+  fightersScreen.hidden = false;
+  if (!fightersMounted) {
+    mountPlayers(fightersScreen);
+    fightersMounted = true;
   }
+  fightersBack.focus({ preventScroll: true });
+});
+
+fightersBack.addEventListener('click', () => {
   fightersScreen.hidden = true;
   home.hidden = false;
   fightersTrigger.focus({ preventScroll: true });
-}
+});
 
-async function openFighters() {
-  if (home.hidden) return;
-  home.hidden = true;
-  if (!fightersMounted) {
-    const attempt = fightersLoad = new AbortController();
-    dialogs.loading('Загрузка бойцов…', closeFighters);
-    try {
-      const { mountPlayers } = await import('../players/players');
-      if (attempt.signal.aborted) return;
-      fightersScreen.hidden = false;
-      mountPlayers(fightersScreen);
-      fightersMounted = true;
-    } catch (error) {
-      if (!attempt.signal.aborted) {
-        closeFighters();
-        dialogs.error('Не удалось открыть список бойцов.');
-        console.error(error);
-      }
-      return;
-    } finally {
-      if (fightersLoad === attempt) {
-        fightersLoad = undefined;
-        dialogs.hide(false);
-      }
-    }
-  }
-  fightersScreen.hidden = false;
-  fightersBack.focus({ preventScroll: true });
-}
-
-fightersTrigger.addEventListener('click', () => void openFighters());
-fightersBack.addEventListener('click', closeFighters);
-
-let arsenal: ReturnType<typeof import('../arsenal/arsenal')['mountArsenal']> | undefined;
+let arsenal: ReturnType<typeof mountArsenal> | undefined;
 let arsenalSession: Promise<RequestArsenal | undefined> | undefined;
 let arsenalLoad: AbortController | undefined;
 
@@ -121,38 +92,27 @@ function closeArsenal() {
 }
 
 async function openArsenal() {
-  if (home.hidden && arsenalScreen.hidden) return;
+  const view = arsenal ??= mountArsenal(arsenalScreen, showCoinBalance);
   arsenalLoad?.abort();
-  const attempt = arsenalLoad = new AbortController();
+  view.prepare();
   home.hidden = true;
+  arsenalScreen.hidden = false;
+  if (!arsenalSession) {
+    view.showGuest();
+    arsenalBack.focus({ preventScroll: true });
+    return;
+  }
+
+  const attempt = arsenalLoad = new AbortController();
   arsenalScreen.inert = true;
   dialogs.loading('Загрузка арсенала…', closeArsenal);
   try {
-    if (!arsenal) {
-      const { mountArsenal } = await import('../arsenal/arsenal');
-      if (attempt.signal.aborted) return;
-      arsenal = mountArsenal(arsenalScreen, showCoinBalance);
-    }
-    const view = arsenal;
-    view.prepare();
-    arsenalScreen.hidden = false;
-    if (!arsenalSession) {
-      view.showGuest();
-      return;
-    }
     const request = await arsenalSession;
     attempt.signal.throwIfAborted();
     if (!request) throw Error();
     await view.load(request, attempt.signal);
   } catch {
-    if (arsenalLoad === attempt) {
-      if (arsenal) {
-        arsenal.showError();
-      } else {
-        closeArsenal();
-        dialogs.error('Не удалось открыть арсенал.');
-      }
-    }
+    if (arsenalLoad === attempt) view.showError();
   } finally {
     if (arsenalLoad === attempt) {
       arsenalLoad = undefined;
@@ -163,9 +123,7 @@ async function openArsenal() {
   }
 }
 
-arsenalTrigger.addEventListener('click', () => {
-  if (!home.hidden) void openArsenal();
-});
+arsenalTrigger.addEventListener('click', () => void openArsenal());
 arsenalBack.addEventListener('click', closeArsenal);
 
 function selectTab(tab: HTMLButtonElement) {
