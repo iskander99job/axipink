@@ -82,6 +82,8 @@ export class BotController {
   private cover?: RetreatPlan;
   private coverAttempts = 0;
   private retreatDirection?: Facing;
+  private retreatRevision?: number;
+  private retreatReversed = false;
   private lastPlayerHit?: Blast;
   private chargeLevels: number[] = [];
   private stepSeconds = 0;
@@ -105,6 +107,8 @@ export class BotController {
     this.cover = undefined;
     this.coverAttempts = 0;
     this.retreatDirection = undefined;
+    this.retreatRevision = undefined;
+    this.retreatReversed = false;
   }
 
   rememberHit({ origin, profile }: Blast) {
@@ -276,8 +280,11 @@ export class BotController {
       if (remaining < 0.4 || this.coverAttempts >= 3) return idle;
       const origin = { ...controls.position };
       const target = { ...controls.target };
+      const allowReverse = this.retreatRevision !== undefined &&
+        this.retreatRevision !== controls.terrainRevision && !this.retreatReversed;
       plan = { origin, target, revision: controls.terrainRevision,
-        search: findCover(controls, tactic, origin, target, seconds, this.random, this.lastPlayerHit, this.retreatDirection) };
+        search: findCover(controls, tactic, origin, target, seconds, this.random, this.lastPlayerHit,
+          this.retreatDirection, allowReverse) };
       this.cover = plan;
       this.coverAttempts++;
     }
@@ -291,7 +298,7 @@ export class BotController {
         return idle;
       }
       if (move.kind !== 'walk') {
-        this.retreatDirection = move.direction;
+        this.commitRetreatDirection(move.direction);
         plan.jumpUntil = remaining - 0.2;
         return this.jumpCommand(move);
       }
@@ -301,11 +308,17 @@ export class BotController {
     const move = plan.move;
     if (move && (move.destination.x - controls.position.x) * move.direction > 2 &&
         controls.canWalk(move.direction)) {
-      this.retreatDirection = move.direction;
+      this.commitRetreatDirection(move.direction);
       return { direction: move.direction };
     }
     plan.move = undefined;
     return idle;
+  }
+
+  private commitRetreatDirection(direction: Facing) {
+    if (this.retreatDirection !== undefined && this.retreatDirection !== direction) this.retreatReversed = true;
+    this.retreatDirection = direction;
+    this.retreatRevision = this.controls.terrainRevision;
   }
 
   private *planPositions(plan: SearchPlan): Generator<void> {

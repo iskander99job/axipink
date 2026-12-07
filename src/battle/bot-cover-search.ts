@@ -17,6 +17,7 @@ export interface CoverWorld extends Omit<ShotWorld, 'ray' | 'wind'> {
 
 const coveredDamage = 10;
 const safetyTolerance = 4;
+const walkProbeDistance = 16;
 const walkSpeed = characterConfig.walkSpeed * 0.8;
 const jumpBudget = 1.1;
 
@@ -25,7 +26,7 @@ export function retreatMoveSeconds(kind: MoveKind, distance: number) {
 }
 
 export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], origin: Point, opponent: Point,
-  seconds: number, random: () => number, lastHit?: Blast, committedDirection?: Facing):
+  seconds: number, random: () => number, lastHit?: Blast, preferredDirection?: Facing, allowReverse = false):
   Generator<void, BotMove | undefined, number> {
   // Let Rapier refresh its queries after a terrain rebuild.
   let remaining = yield;
@@ -34,7 +35,8 @@ export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], orig
   const repeatDamage = (position: Point) => lastHit ? blastDamage(position, lastHit.origin, lastHit.profile) : 0;
   const currentRepeat = repeatDamage(origin);
   const away: Facing = opponent.x < origin.x ? 1 : -1;
-  const directions: readonly Facing[] = committedDirection ? [committedDirection] : [away, away === 1 ? -1 : 1];
+  const first = preferredDirection ?? away;
+  const directions: readonly Facing[] = preferredDirection && !allowReverse ? [first] : [first, first === 1 ? -1 : 1];
   const walkDistances = tactic === 'simple' ? [1, 3] : thorough ? [2, 5, 8] : [1, 2, 3, 4, 6, 8];
   const probes: { kind: MoveKind; steps: number }[] = walkDistances.map((steps) => ({ kind: 'walk', steps }));
   if (tactic !== 'simple') probes.push({ kind: 'jump', steps: 0 });
@@ -46,7 +48,7 @@ export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], orig
     for (const direction of directions) {
       // Allow the remaining queries to finish before committing to this move.
       const budget = remaining - (ticksLeft-- + 2) * seconds;
-      const minimumTime = retreatMoveSeconds(kind, 16);
+      const minimumTime = retreatMoveSeconds(kind, walkProbeDistance);
       const destination = budget >= minimumTime ? world.destination(direction, kind, steps) : undefined;
       if (destination) {
         const shift = (destination.x - origin.x) * direction;
@@ -58,9 +60,9 @@ export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], orig
           const safe = keepsCover && next.footing <= current.footing && next.score <= current.score + safetyTolerance;
           const improves = next.score + repeat < current.score + currentRepeat - 1;
           const avoidsRepeat = repeat < currentRepeat && next.score <= current.score + 2;
-          const coveredTie = currentRepeat === 0 && repeat === 0 && next.direct <= coveredDamage &&
-            next.score <= current.score + 1;
-          if (safe && (improves || avoidsRepeat || coveredTie)) {
+          const comparablePosition = shift >= walkProbeDistance && repeat <= currentRepeat &&
+            next.direct <= current.direct + safetyTolerance && next.score <= current.score + 1;
+          if (safe && (improves || avoidsRepeat || comparablePosition)) {
             candidates.push({ move: { kind, direction, destination }, score: next.score + repeat + time, repeat });
           }
         }
@@ -70,8 +72,10 @@ export function* findCover(world: CoverWorld, tactic: BotConfig['retreat'], orig
   }
 
   if (candidates.length === 0) return;
-  const best = Math.min(...candidates.map(({ score }) => score));
-  const comparable = candidates.filter(({ score }) => score <= best + 2);
+  const continuing = candidates.filter(({ move }) => move.direction === preferredDirection);
+  const eligible = continuing.length > 0 ? continuing : candidates;
+  const best = Math.min(...eligible.map(({ score }) => score));
+  const comparable = eligible.filter(({ score }) => score <= best + 2);
   const leastRepeat = Math.min(...comparable.map(({ repeat }) => repeat));
   const choices = comparable.filter(({ repeat }) => repeat === leastRepeat);
   return choices[Math.floor(random() * choices.length)].move;
