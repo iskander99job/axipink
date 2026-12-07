@@ -33,7 +33,7 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
     modes.inert = false;
     onDismiss = undefined;
     if (restoreFocus && modes.open) {
-      const fallback = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
+      const fallback = modes.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
       (previousFocus?.matches(':disabled') ? fallback : previousFocus ?? fallback).focus({ preventScroll: true });
     }
     previousFocus = null;

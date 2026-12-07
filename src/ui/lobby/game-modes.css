@@ -59,6 +59,7 @@
   min-height: 44px;
   border-radius: 8px;
   color: #626c83;
+  -webkit-tap-highlight-color: transparent;
 }
 .game-modes-close::before, .game-modes-close::after {
   position: absolute;
@@ -73,6 +74,7 @@
 }
 .game-modes-close::after { transform: rotate(-45deg); }
 #main-menu .game-modes button:focus-visible { outline-offset: -3px; }
+#main-menu .game-modes .game-modes-close:focus { outline: none; }
 
 .game-mode-panels {
   min-height: 0;
@@ -96,12 +98,6 @@
   border-radius: 10px;
   background: #e0e4fa;
   font-size: clamp(13px, 3.8cqh, 16px);
-  line-height: 1.25;
-}
-.game-mode-status {
-  margin: 0;
-  color: #46516d;
-  font-size: 12px;
   line-height: 1.25;
 }
 

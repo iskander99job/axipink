@@ -140,7 +140,6 @@ function openModes() {
   if (modes.open) return;
   home.inert = true;
   modes.show();
-  close.focus({ preventScroll: true });
 }
 
 function closeModes(restoreFocus = true) {
@@ -346,11 +345,10 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
 }
 
 const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
-const invite = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
 
 async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   if (pending || close.disabled) return;
-  close.disabled = invite.disabled = true;
+  close.disabled = true;
   for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
@@ -366,7 +364,6 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   } finally {
     close.disabled = false;
     for (const button of missions) button.disabled = false;
-    invite.disabled = !import.meta.env.DEV;
   }
 }
 
@@ -379,9 +376,6 @@ if (import.meta.env.DEV) {
   const link = menu.querySelector<HTMLInputElement>('#lan-invite-link')!;
   const copy = menu.querySelector<HTMLButtonElement>('#lan-copy-invite')!;
   const copyStatus = menu.querySelector<HTMLElement>('#lan-copy-status')!;
-  invite.disabled = false;
-  invite.removeAttribute('aria-describedby');
-  modes.querySelector<HTMLElement>('#lan-soon')!.hidden = true;
   function clearInviteUrl() {
     const url = new URL(location.href);
     if (!url.searchParams.has('invite')) return;
@@ -420,7 +414,6 @@ if (import.meta.env.DEV) {
     const joining = selection.type === 'invite';
     if (!joining) clearInviteUrl();
     for (const button of missions) button.disabled = true;
-    invite.disabled = true;
     const cancel = () => attempt.abort();
     dialogs.loading(creating ? 'Создание приглашения…' : 'Подключение к локальному серверу…', cancel);
     let network: Awaited<ReturnType<typeof import('../../network/lan-client')['joinLan']>> | undefined;
@@ -452,7 +445,6 @@ if (import.meta.env.DEV) {
     } finally {
       if (signal.aborted) clearInviteUrl();
       pending = undefined;
-      invite.disabled = false;
       for (const button of missions) button.disabled = false;
       share.hidden = true;
       link.value = '';
@@ -466,8 +458,6 @@ if (import.meta.env.DEV) {
       return !!token && (roomId === undefined || token.startsWith(`${roomId}:`));
     } catch { return false; }
   }
-
-  invite.addEventListener('click', () => void playLan({ type: 'create' }));
 
   void lobbyReady.then(() => {
     const roomId = new URL(location.href).searchParams.get('invite');
