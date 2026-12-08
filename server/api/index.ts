@@ -35,8 +35,9 @@ export async function createApi(pool: Pool) {
     if (!api.jwt) return reply.code(503).send({ error: 'unavailable' });
     const claims = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
-      `SELECT id, nickname, avatar_url AS "avatarUrl", level, xp, coins, banned
-       FROM players WHERE id = $1`,
+      `SELECT p.id, p.nickname, p.avatar_url AS "avatarUrl", p.xp, p.coins, p.banned,
+         (SELECT r.id FROM ranks r WHERE r.min_xp <= p.xp ORDER BY r.min_xp DESC LIMIT 1) AS level
+       FROM players p WHERE p.id = $1`,
       [claims.sub],
     );
     const player = rows[0];

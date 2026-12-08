@@ -4,6 +4,8 @@ import { loadEnvFile } from 'node:process';
 import pg from 'pg';
 
 const migrationsDir = new URL('./migrations/', import.meta.url);
+// The published rewrite of 002 already created ranks and omitted players.level.
+const rewrittenPlayersChecksum = '3d0ed75da2a6ddcadaa1035e01170a778b9d50265a638ae9835f7847b6c86d9b';
 
 class SchemaError extends Error {}
 
@@ -55,7 +57,12 @@ async function applied(client: pg.Pool | pg.PoolClient) {
 }
 
 function verifyPrefix(files: Awaited<ReturnType<typeof migrations>>, rows: Awaited<ReturnType<typeof applied>>) {
-  if (rows.some(({ name, checksum }, i) => files[i]?.name !== name || files[i].checksum !== checksum)) {
+  if (rows.some(({ name, checksum }, i) => {
+    const file = files[i];
+    if (file?.name !== name) return true;
+    if (name === '002_players.sql' && checksum === rewrittenPlayersChecksum) return false;
+    return file.checksum !== checksum;
+  })) {
     throw new SchemaError('Список или контрольные суммы применённых миграций не совпадают с репозиторием.');
   }
 }
