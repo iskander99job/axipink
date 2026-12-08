@@ -1,3 +1,4 @@
+import { DuelInvites } from '../../network/duel-invites';
 import { InviteError, inviteLifetimeMs, lanResumeKey } from '../../network/protocol';
 import type { LanMatch } from '../../network/lan-client';
 import type { BotDifficulty } from '../../battle/bot-config';
@@ -235,6 +236,7 @@ function showProfile(profile: UserProfile) {
   photo.src = profile.photoUrl;
 }
 
+let duelInvites: DuelInvites | undefined;
 let requestedInitData: string | undefined;
 
 const orientation = new OrientationManager(
@@ -259,6 +261,7 @@ const orientation = new OrientationManager(
     }
 
     requestedInitData = initData;
+    duelInvites = undefined;
     showProfileStatus();
     const session = arsenalSession = loadPlayer(initData, apiUrl);
     void session.then(() => {
@@ -270,15 +273,57 @@ const orientation = new OrientationManager(
 orientation.bridge.ready();
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
+let preparedInvite: string | undefined;
+function resetInviteButton() {
+  preparedInvite = undefined;
+  inviteFriend.textContent = 'Пригласить друга';
+}
+modes.addEventListener('close', resetInviteButton);
+
+function retrySharedInvites() {
+  void duelInvites?.retryPending().catch(error => {
+    dialogs.error(error instanceof Error ? error.message : 'Не удалось сохранить приглашение.');
+  });
+}
+window.addEventListener('online', retrySharedInvites);
+
 inviteFriend.addEventListener('click', async () => {
   if (inviteFriend.disabled) return;
+  const invites = duelInvites;
+  if (!invites) {
+    dialogs.error('Для приглашения друга войдите в игру через MAX.');
+    return;
+  }
   inviteFriend.disabled = true;
   try {
-    const share = orientation.bridge.shareDuelInvite();
-    if (share) await share;
-    else dialogs.error('Чтобы пригласить друга, откройте игру в приложении MAX с поддержкой отправки в чат.');
-  } catch {
-    dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+    const directClick = Boolean(preparedInvite);
+    if (!preparedInvite) {
+      await invites.checkCapacity();
+      if (!modes.open || invites !== duelInvites) return;
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      preparedInvite = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      if (navigator.userActivation && !navigator.userActivation.isActive) {
+        inviteFriend.textContent = 'Отправить в MAX';
+        return;
+      }
+    }
+    const code = preparedInvite;
+    resetInviteButton();
+    const share = orientation.bridge.shareDuelInvite(code);
+    if (!share) throw Error('Отправка приглашений недоступна в этой версии MAX.');
+    let status;
+    try {
+      ({ status } = await share);
+    } catch {
+      if (directClick) throw Error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+      preparedInvite = code;
+      inviteFriend.textContent = 'Отправить в MAX';
+      return;
+    }
+    if (status === 'shared') await invites.recordShared(code);
+  } catch (error) {
+    dialogs.error(error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)
+      ? error.message : 'Не удалось связаться с сервисом приглашений. Проверьте соединение.');
   } finally {
     inviteFriend.disabled = false;
   }
@@ -329,9 +374,11 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       showProfileStatus(`${failure} (HTTP ${response.status})`);
       return;
     }
-    const player = await response.json() as { nickname: string; avatarUrl: string | null;
+    const player = await response.json() as { id: string; nickname: string; avatarUrl: string | null;
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
+    duelInvites = new DuelInvites(apiUrl, headers, player.id);
+    retrySharedInvites();
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
     rank.hidden = typeof player.rank !== 'number';

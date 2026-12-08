@@ -77,10 +77,10 @@ export class MaxBridge {
     this.onChange();
   }
 
-  shareDuelInvite() {
+  shareDuelInvite(code: string) {
     return this.app?.shareMaxContent?.({
       text: 'Приглашаю тебя на дуэль!',
-      link: 'https://max.ru/se15169209_bot',
+      link: `https://max.ru/se15169209_bot?start=${code}`,
     });
   }
 

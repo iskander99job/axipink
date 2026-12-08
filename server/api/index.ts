@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
+import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
 import { registerMaxAuth } from './max-auth';
 
@@ -30,6 +31,7 @@ export async function createApi(pool: Pool) {
 
   registerMaxAuth(api, pool, botToken);
   registerArsenal(api, pool);
+  registerDuelInvites(api, pool);
   api.get('/api/player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send({ error: 'unavailable' });
