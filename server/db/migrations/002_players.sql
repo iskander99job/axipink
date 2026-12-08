@@ -4,7 +4,6 @@ CREATE TABLE players (
   provider_user_id text NOT NULL,
   nickname text NOT NULL,
   avatar_url text,
-  level integer NOT NULL DEFAULT 1 CHECK (level >= 1),
   xp integer NOT NULL DEFAULT 0 CHECK (xp >= 0),
   coins integer NOT NULL DEFAULT 0 CHECK (coins >= 0),
   banned boolean NOT NULL DEFAULT false,
