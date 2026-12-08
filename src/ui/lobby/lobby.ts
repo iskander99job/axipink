@@ -315,12 +315,15 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       return;
     }
     const player = await response.json() as { nickname: string; avatarUrl: string | null;
-      level: number; xp: number; coins: number };
+      rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
-    const level = menu.querySelector<HTMLElement>('.profile .level')!;
-    level.textContent = String(player.level);
-    level.setAttribute('aria-label', `Уровень ${player.level}`);
+    const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
+    rank.hidden = typeof player.rank !== 'number';
+    if (typeof player.rank === 'number') {
+      rank.textContent = String(player.rank);
+      rank.setAttribute('aria-label', `Ранг ${player.rank}`);
+    }
     const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
     const goal = Number(experience.getAttribute('aria-valuemax'));
     experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));

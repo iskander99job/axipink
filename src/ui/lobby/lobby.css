@@ -108,7 +108,7 @@
               url('../../assets/ui/SliderGroup_UserInfo_Icon01_1.png') center / contain no-repeat;
 }
 .portrait img { width: 52%; }
-.level {
+.rank:not([hidden]) {
   position: absolute;
   right: -9%;
   top: 46%;
