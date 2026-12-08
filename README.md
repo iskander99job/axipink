@@ -160,4 +160,4 @@ MAX Bridge загружается асинхронно. Во время неза
 
 ## Публикация
 
-Workflow `pages.yml` проверяет типы, собирает и публикует клиент при push в `main`. В настройках Pages выбран источник GitHub Actions. Production base — `/wormix-client-v2/`.
+Workflow `pages.yml` проверяет типы, собирает и публикует клиент при push в `main`. Для публикации в настройках Pages требуется источник GitHub Actions. Vite получает имя репозитория из переменной `GITHUB_REPOSITORY`, которую GitHub Actions задаёт автоматически. Текущий базовый путь сайта — `/axipink/`.
