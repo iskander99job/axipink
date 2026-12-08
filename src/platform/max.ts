@@ -12,6 +12,7 @@ interface MaxWebApp {
   readonly deviceName: string | null;
   readonly version: string | null;
   getViewportSize?(): Promise<{ width: string; height: string }>;
+  shareMaxContent?(params: { text: string; link: string }): Promise<{ status: 'shared' | 'cancelled' }>;
   ready?(): void;
   enableClosingConfirmation?(): void;
   disableClosingConfirmation?(): void;
@@ -74,6 +75,13 @@ export class MaxBridge {
     window.clearTimeout(this.timer);
     this.status = 'unavailable';
     this.onChange();
+  }
+
+  shareDuelInvite() {
+    return this.app?.shareMaxContent?.({
+      text: 'Приглашаю тебя на дуэль!',
+      link: 'https://max.ru/se15169209_bot',
+    });
   }
 
   async viewport(): Promise<ViewportSize | undefined> {

@@ -269,6 +269,21 @@ const orientation = new OrientationManager(
 );
 orientation.bridge.ready();
 
+const inviteFriend = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
+inviteFriend.addEventListener('click', async () => {
+  if (inviteFriend.disabled) return;
+  inviteFriend.disabled = true;
+  try {
+    const share = orientation.bridge.shareDuelInvite();
+    if (share) await share;
+    else dialogs.error('Чтобы пригласить друга, откройте игру в приложении MAX с поддержкой отправки в чат.');
+  } catch {
+    dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+  } finally {
+    inviteFriend.disabled = false;
+  }
+});
+
 async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
   showCoinBalance();
   let failure = 'Не удалось войти через MAX';
