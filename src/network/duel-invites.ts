@@ -1,21 +1,11 @@
 import { duelConfig } from './duel-config';
 
-export const inviteLimitMessage = `Достигнут лимит приглашений: ${duelConfig.maxPendingInvitesPerPlayer}. Дождитесь освобождения места.`;
-
 export class DuelInvites {
   private readonly prefix: string;
   private readonly inFlight = new Map<string, Promise<void>>();
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
     this.prefix = `duel-invite:${apiUrl}:${playerId}:`;
-  }
-
-  async checkCapacity() {
-    const response = await fetch(new URL('/api/duel-invites/capacity', this.apiUrl), {
-      headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) throw Error('Не удалось проверить приглашения. Откройте игру заново или попробуйте позже.');
-    if (!(await response.json()).available) throw Error(inviteLimitMessage);
   }
 
   async recordShared(code: string) {
@@ -52,8 +42,7 @@ export class DuelInvites {
       try { localStorage.removeItem(this.prefix + code); } catch { /* Storage may be unavailable. */ }
     }
     if (response.status === 409) {
-      const { error } = await response.json();
-      throw Error(error === 'limit' ? inviteLimitMessage : 'Код приглашения уже занят. Создайте новое приглашение.');
+      throw Error('Код приглашения уже занят. Создайте новое приглашение.');
     }
     if (!response.ok) throw Error('Не удалось сохранить отправленное приглашение. Повторите вход в игру.');
   }

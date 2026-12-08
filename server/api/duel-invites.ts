@@ -1,23 +1,26 @@
 import type { FastifyInstance } from 'fastify';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import { duelConfig } from '../../src/network/duel-config';
 
-async function hasCapacity(db: Pool | PoolClient, player: string) {
-  const { rows } = await db.query(
-    'SELECT count(*) < $2::integer AS available FROM duel_invites WHERE creator_id = $1 AND expires_at > now()',
-    [player, duelConfig.maxPendingInvitesPerPlayer],
-  );
-  return rows[0].available as boolean;
-}
-
 export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
-  api.get('/api/duel-invites/capacity', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!api.jwt) return reply.code(503).send();
-    const { sub } = await request.jwtVerify<{ sub: string }>();
-    const { rows: [player] } = await pool.query('SELECT banned FROM players WHERE id = $1', [sub]);
-    if (!player || player.banned) return reply.code(403).send();
-    return { available: await hasCapacity(pool, sub) };
+  // The API owns this timer so shutdown finishes cleanup before closing the pool.
+  let timer: NodeJS.Timeout;
+  let running: Promise<void> | undefined;
+  function cleanExpired() {
+    running ??= pool.query('DELETE FROM duel_invites WHERE expires_at <= now()')
+      .then(() => {})
+      .catch(error => console.error('Ошибка очистки просроченных приглашений', error))
+      .finally(() => { running = undefined; });
+    return running;
+  }
+  api.addHook('onReady', async () => {
+    await cleanExpired();
+    timer = setInterval(cleanExpired, 15 * 60_000);
+    timer.unref();
+  });
+  api.addHook('onClose', async () => {
+    clearInterval(timer);
+    await running;
   });
 
   api.post<{ Body: { code: string } }>('/api/duel-invites', async (request, reply) => {
@@ -35,7 +38,6 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
         'SELECT battle_id FROM duel_invites WHERE creator_id = $1 AND code = $2', [sub, code],
       );
       if (existing) return existing;
-      if (!await hasCapacity(db, sub)) return reply.code(409).send({ error: 'limit' });
       const { rows: [invite] } = await db.query(
         `INSERT INTO duel_invites (creator_id, code, expires_at)
          VALUES ($1, $2, now() + make_interval(hours => $3))

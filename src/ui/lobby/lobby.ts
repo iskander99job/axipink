@@ -273,13 +273,6 @@ const orientation = new OrientationManager(
 orientation.bridge.ready();
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
-let preparedInvite: string | undefined;
-function resetInviteButton() {
-  preparedInvite = undefined;
-  inviteFriend.textContent = 'Пригласить друга';
-}
-modes.addEventListener('close', resetInviteButton);
-
 function retrySharedInvites() {
   void duelInvites?.retryPending().catch(error => {
     dialogs.error(error instanceof Error ? error.message : 'Не удалось сохранить приглашение.');
@@ -296,30 +289,13 @@ inviteFriend.addEventListener('click', async () => {
   }
   inviteFriend.disabled = true;
   try {
-    const directClick = Boolean(preparedInvite);
-    if (!preparedInvite) {
-      await invites.checkCapacity();
-      if (!modes.open || invites !== duelInvites) return;
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      preparedInvite = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-      if (navigator.userActivation && !navigator.userActivation.isActive) {
-        inviteFriend.textContent = 'Отправить в MAX';
-        return;
-      }
-    }
-    const code = preparedInvite;
-    resetInviteButton();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
     const share = orientation.bridge.shareDuelInvite(code);
     if (!share) throw Error('Отправка приглашений недоступна в этой версии MAX.');
-    let status;
-    try {
-      ({ status } = await share);
-    } catch {
-      if (directClick) throw Error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
-      preparedInvite = code;
-      inviteFriend.textContent = 'Отправить в MAX';
-      return;
-    }
+    const { status } = await share.catch(() => {
+      throw Error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+    });
     if (status === 'shared') await invites.recordShared(code);
   } catch (error) {
     dialogs.error(error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)
