@@ -22,7 +22,13 @@ import {
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
+import type { Pool } from 'pg';
+import { creatorRoom, loadCreatorDuel, releaseCreatorRoom, type FirstTurn } from './creator-duel';
+import { duelConfig as onlineConfig } from '../src/network/duel-config';
+
 interface RoomOptions {
+  pool?: Pool;
+  inviteId?: string;
   arenas: ReadonlyMap<MapId, { source: SolidSource; version: string }>;
   polygons: TerrainPolygons;
   metrics?: ServerMetrics;
@@ -36,6 +42,10 @@ const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
 export class DuelRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 80;
+  private inviteId?: string;
+  private pool?: Pool;
+  private profiles?: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
+  private saved?: FirstTurn;
   private readonly seats = new Map<string, Seat>();
   private readonly cues: PresentationCue[] = [];
   private terrain!: TerrainState;
@@ -63,14 +73,24 @@ export class DuelRoom extends Room {
   private metrics?: ServerMetrics;
   onUncaughtException?: Room['onUncaughtException'];
 
-  async onCreate({ arenas, polygons, metrics, checkpoints }: RoomOptions) {
+  async onCreate({ arenas, polygons, metrics, checkpoints, inviteId, pool }: RoomOptions) {
+    if (this.roomName === creatorRoom) {
+      if (!inviteId || !pool) throw Error('Нет приглашения.');
+      this.inviteId = inviteId;
+      this.pool = pool;
+      this.maxClients = 1;
+      await this.setPrivate();
+      const duel = await loadCreatorDuel(pool, inviteId);
+      this.profiles = duel.profiles;
+      this.saved = duel.saved ?? undefined;
+    }
     if (this.roomName === privateDuelRoom) {
       this.roomId = `invite-${randomBytes(16).toString('hex')}`;
       await this.setPrivate();
     }
     this.metrics = metrics;
     this.checkpoints = checkpoints;
-    this.mapId = randomMapId();
+    this.mapId = this.saved?.info.mapId ?? randomMapId();
     const arena = arenas.get(this.mapId);
     if (!arena) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
     const { source, version } = arena;
@@ -90,7 +110,8 @@ export class DuelRoom extends Room {
         if (cue.type === 'rocket-shot') metrics?.shot();
         this.cues.push(cue);
       }, (...args) => new CharacterController(...args));
-    this.rules = new DuelRules(this.physics, duelConfig, randomUUID, (event) => {
+    this.rules = new DuelRules(this.physics, this.inviteId
+      ? { ...duelConfig, firstPlayerSlot: 0, turnSeconds: onlineConfig.liveTurnSeconds } : duelConfig, randomUUID, (event) => {
       if (event.damage) this.cues.push({ type: 'damage' });
       if (event.dead) this.cues.push({ type: 'death' });
     }, (phase) => {
@@ -120,6 +141,7 @@ export class DuelRoom extends Room {
   }
 
   onDrop(client: Client) {
+    if (this.inviteId) return;
     const seat = this.seats.get(client.sessionId);
     if (!this.started || this.ended || !seat || seat.expired) return;
     const now = performance.now();
@@ -144,6 +166,12 @@ export class DuelRoom extends Room {
   }
 
   onLeave(client: Client) {
+    if (this.inviteId) {
+      this.seats.delete(client.sessionId);
+      this.input = idle;
+      this.physics.weapon.cancel();
+      return;
+    }
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
     if (!this.started || this.ended) {
@@ -176,13 +204,19 @@ export class DuelRoom extends Room {
     }
   }
 
-  private get paused() { return [...this.seats.values()].some((seat) => !seat.ready); }
+  private get paused() { return !this.inviteId && [...this.seats.values()].some((seat) => !seat.ready); }
 
   private sendInfo(client: Client) {
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
-    const { players, fighters } = this.rules.core.participants;
-    client.send('info', { mapId: this.mapId, slot: seat.slot, players, fighters, maxHp: duelConfig.maxHp } satisfies MatchInfo);
+    client.send('info', this.matchInfo(seat.slot));
+  }
+
+  private matchInfo(slot: number): MatchInfo {
+    const { players, fighters } = this.saved?.info ?? this.rules.core.participants;
+    return { mapId: this.mapId, slot, players: this.profiles
+      ? players.map((player, index) => ({ ...player, ...this.profiles![index] })) : players,
+      fighters, maxHp: duelConfig.maxHp };
   }
 
   private sendTerrain(client: Client) {
@@ -190,24 +224,31 @@ export class DuelRoom extends Room {
     const now = performance.now();
     if (!seat || now - seat.lastSync < 1000) return;
     seat.lastSync = now;
-    client.send('terrain', { revision: this.revision, hash: this.hash, full: true,
+    client.send('terrain', this.saved?.terrain ?? { revision: this.revision, hash: this.hash, full: true,
       chunks: Array.from(this.terrain.solidChunks(), encodeChunk) } satisfies TerrainUpdate);
   }
 
   private ready(client: Client) {
     const seat = this.seats.get(client.sessionId);
     if (!seat) return;
+    if (this.saved) {
+      this.sendTerrain(client);
+      client.send('snapshot', this.saved.snapshot);
+      return;
+    }
     if (this.started) {
+      if (this.inviteId) seat.ready = true;
       this.sendTerrain(client);
       client.send('snapshot', this.snapshot([]));
       return;
     }
     seat.ready = true;
-    if (this.seats.size !== 2 || [...this.seats.values()].some((entry) => !entry.ready)) return;
+    if (this.seats.size !== this.maxClients || [...this.seats.values()].some((entry) => !entry.ready)) return;
     this.started = true;
     this.inviteTimeout?.clear();
     this.metrics?.start(this.roomId);
-    void this.lock();
+    if (this.inviteId) this.autoDispose = false;
+    else void this.lock();
     this.physics.resetScenario(2, this.rules);
     this.physics.weapon.aim.setDegrees(12);
     this.publish();
@@ -234,12 +275,13 @@ export class DuelRoom extends Room {
   private receive(client: Client, payload: unknown) {
     if (!this.started || this.ended || this.paused || !payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
+    if (!seat?.ready) return;
     const command = payload as Record<string, unknown>;
     const { core } = this.rules;
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
     if (command.type === 'surrender') {
+      if (this.inviteId) return;
       if (this.rules.surrender(fighter.ownerId)) this.publish('surrender');
       return;
     }
@@ -291,6 +333,16 @@ export class DuelRoom extends Room {
       return input;
     });
     if (start !== undefined) this.metrics?.step(performance.now() - start);
+    if (this.inviteId && (this.rules.finished || turn.playerId === this.rules.core.participants.players[1].id)) {
+      this.ended = true;
+      const frame = {
+        info: this.matchInfo(0), snapshot: this.snapshot([]),
+        terrain: { revision: this.revision, hash: this.hash, full: true,
+          chunks: Array.from(this.terrain.solidChunks(), encodeChunk) },
+      };
+      void this.finishFirstTurn(frame);
+      return;
+    }
     if (previous !== turn.playerId) {
       this.input = idle;
       this.turn++;
@@ -301,6 +353,24 @@ export class DuelRoom extends Room {
       this.saveCheckpoint();
     }
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
+  }
+
+  private async finishFirstTurn(frame: FirstTurn) {
+    try {
+      const result = await this.pool!.query(`UPDATE duel_invites SET first_turn=$2,
+        expires_at=now()+make_interval(hours => $3)
+        WHERE battle_id=$1 AND first_turn IS NULL`,
+        [this.inviteId, frame, onlineConfig.unstartedDuelTimeoutHours]);
+      if (!result.rowCount) { await this.disconnect(); return; }
+    } catch (error) {
+      console.error('Ошибка сохранения первого хода', error);
+      this.clock.setTimeout(() => void this.finishFirstTurn(frame), 1500);
+      return;
+    }
+    this.saved = frame;
+    this.broadcast('snapshot', frame.snapshot);
+    this.autoDispose = true;
+    if (!this.clients.length) void this.disconnect();
   }
 
   private snapshot(cues: PresentationCue[]): BattleSnapshot {
@@ -325,6 +395,7 @@ export class DuelRoom extends Room {
   }
 
   private saveCheckpoint(finishReason?: FinishReason) {
+    if (this.inviteId) return;
     const revision = ++this.checkpointRevision;
     try {
       const { core } = this.rules;
@@ -379,9 +450,15 @@ export class DuelRoom extends Room {
   }
 
   onDispose() {
+    if (this.inviteId) releaseCreatorRoom(this.inviteId);
     this.unsubscribeTerrain?.();
     this.physics?.dispose();
     this.terrain?.dispose();
     this.metrics?.disposed(this.roomId);
   }
+}
+
+// Only the authenticated HTTP endpoint can issue a creator seat.
+export class CreatorRoom extends DuelRoom {
+  static async onAuth(): Promise<never> { throw Error('Откройте дуэль из игры.'); }
 }

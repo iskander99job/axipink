@@ -2,6 +2,9 @@ import { duelConfig } from './duel-config';
 
 export interface LobbyDuel {
   id: string;
+  isCreator: boolean;
+  played: boolean;
+  finished: boolean;
   nickname: string | null;
   avatarUrl: string | null;
   code: string | null;
@@ -10,10 +13,21 @@ export interface LobbyDuel {
 
 export class DuelInvites {
   private readonly prefix: string;
-  private readonly inFlight = new Map<string, Promise<void>>();
+  private readonly inFlight = new Map<string, Promise<string>>();
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
     this.prefix = `duel-invite:${apiUrl}:${playerId}:`;
+  }
+
+  async open(id: string, signal: AbortSignal) {
+    const { connectCreatorDuel } = await import('./lan-client');
+    const headers = new Headers(this.headers);
+    headers.delete('Content-Type');
+    const response = await fetch(new URL(`/api/duel-invites/${id}/seat`, this.apiUrl), {
+      method: 'POST', headers, signal,
+    });
+    if (!response.ok) throw Error(response.status === 410 ? 'Матч уже недействителен.' : 'Не удалось открыть дуэль.');
+    return connectCreatorDuel(this.apiUrl, await response.json(), signal);
   }
 
   async list(): Promise<LobbyDuel[]> {
@@ -36,7 +50,7 @@ export class DuelInvites {
   async recordShared(code: string) {
     // MAX has confirmed delivery. Keep the same code across retries and restarts.
     try { localStorage.setItem(this.prefix + code, String(Date.now())); } catch { /* Still try the API. */ }
-    await this.submit(code);
+    return this.submit(code);
   }
 
   async retryPending() {
@@ -70,5 +84,6 @@ export class DuelInvites {
       throw Error('Код приглашения уже занят. Создайте новое приглашение.');
     }
     if (!response.ok) throw Error('Не удалось сохранить отправленное приглашение. Повторите вход в игру.');
+    return (await response.json()).battle_id as string;
   }
 }

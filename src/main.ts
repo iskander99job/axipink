@@ -67,7 +67,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   try {
     lan?.signal.throwIfAborted();
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
-    if (import.meta.env.DEV && lan) {
+    if (lan) {
       const { RemoteBattle } = await import('./network/remote-battle');
       remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
     } else {
@@ -347,6 +347,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
+    document.querySelector<HTMLButtonElement>('#leave-duel')!.hidden = true;
     cancelAnimationFrame(frameId);
     resetGestures();
     characterInput.dispose();
@@ -375,6 +376,15 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     delete document.body.dataset.mode;
   }
 
+  const leaveDuel = document.querySelector<HTMLButtonElement>('#leave-duel')!;
+  leaveDuel.hidden = !lan?.network.creatorDuel;
+  if (!leaveDuel.hidden) {
+    document.querySelector<HTMLButtonElement>('#surrender-open')!.hidden = true;
+    leaveDuel.addEventListener('click', () => {
+      dispose();
+      returnToMenu();
+    }, { signal: presentationInput.signal });
+  }
   menuButton.onclick = () => {
     if (!(remote ?? battle)?.finished) return;
     dispose();

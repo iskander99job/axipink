@@ -28,7 +28,7 @@ export class BattleManager {
   constructor(private readonly config: BattleConfig, createId: () => string, random = Math.random) {
     this.participants = new PlayerManager(config.participants, createId);
     const { players } = this.participants;
-    this.firstPlayerId = players[Math.floor(random() * players.length)]?.id;
+    this.firstPlayerId = players[config.firstPlayerSlot ?? Math.floor(random() * players.length)]?.id;
     this.health = new HealthSystem(this.participants.fighters.map(({ id }) => id), config.maxHp);
     this.turn = new TurnManager(config, random);
   }

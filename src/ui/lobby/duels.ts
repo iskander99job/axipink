@@ -1,7 +1,7 @@
 import type { LobbyDuel } from '../../network/duel-invites';
 import { keepDialogFocus } from '../dialogs/focus';
 
-export function mountDuels(home: HTMLElement, share: (code: string) => Promise<void>) {
+export function mountDuels(home: HTMLElement, share: (code: string) => Promise<void>, open: (id: string) => Promise<void>) {
   const block = home.querySelector<HTMLElement>('#my-duels')!;
   const all = block.querySelector<HTMLButtonElement>('#show-all-duels')!;
   const dialog = document.querySelector<HTMLDialogElement>('#all-duels')!;
@@ -28,7 +28,7 @@ export function mountDuels(home: HTMLElement, share: (code: string) => Promise<v
   };
 
   function row(duel: LobbyDuel, minutes: number, full: boolean) {
-    const entry = document.createElement(duel.code ? 'button' : 'div');
+    const entry = document.createElement('div');
     entry.className = 'duel-row';
     const portrait = document.createElement('span');
     portrait.className = 'duel-portrait';
@@ -44,15 +44,29 @@ export function mountDuels(home: HTMLElement, share: (code: string) => Promise<v
     const name = document.createElement('strong');
     name.textContent = duel.nickname ?? 'Приглашение';
     const status = document.createElement('small');
-    status.textContent = duel.code ? 'Ждём принятия' : 'Вызов принят';
+    status.textContent = duel.isCreator ? (duel.played ? 'Ход соперника' : 'Твой ход') : 'Вызов принят';
+    if (duel.finished) status.textContent = 'Бой завершён';
     if (duel.code && full) status.textContent += ` · Осталось ${minutes} мин`;
     label.append(name, status);
-    entry.append(portrait, label);
-    if (entry instanceof HTMLButtonElement && duel.code) {
+    if (duel.isCreator) {
+      const button = document.createElement('button');
+      button.className = 'duel-open';
+      button.append(portrait, label);
+      button.onclick = () => {
+        if (dialog.open) dismiss();
+        void open(duel.id);
+      };
+      entry.append(button);
+    } else entry.append(portrait, label);
+    if (duel.code) {
+      const button = document.createElement('button');
+      button.className = 'duel-share';
+      button.textContent = '↗';
+      entry.append(button);
       const code = duel.code;
-      entry.type = 'button';
-      entry.setAttribute('aria-label', 'Отправить приглашение повторно. ' + status.textContent);
-      entry.onclick = async () => {
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Отправить приглашение повторно. ' + status.textContent);
+      button.onclick = async () => {
         if (sharing) return;
         sharing = true;
         try { await share(code); } finally { sharing = false; }

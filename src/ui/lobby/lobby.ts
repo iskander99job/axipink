@@ -247,7 +247,7 @@ const renderDuels = mountDuels(home, async code => {
   } catch {
     dialogs.error('Не удалось отправить приглашение через MAX.');
   }
-});
+}, openCreatorDuel);
 
 let listRequest = 0;
 async function refreshDuels() {
@@ -304,6 +304,28 @@ const orientation = new OrientationManager(
 );
 orientation.bridge.ready();
 
+async function openCreatorDuel(id: string) {
+  if (pending || !duelInvites) return;
+  const attempt = pending = new AbortController();
+  const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
+  dialogs.loading('Загрузка дуэли…', () => attempt.abort());
+  let network;
+  try {
+    network = await duelInvites.open(id, signal);
+    const { startLanBattle } = await import('../../main');
+    await startLanBattle(orientation, network, signal, () => showLobby());
+    hideLobby();
+  } catch (error) {
+    network?.dispose();
+    if (attempt.signal.aborted) dialogs.hide();
+    else dialogs.error(error instanceof Error && error.message === 'Матч уже недействителен.'
+      ? error.message : 'Не удалось открыть дуэль. Попробуйте ещё раз из списка дуэлей.');
+  } finally {
+    pending = undefined;
+    void refreshDuels();
+  }
+}
+
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#lan-invite')!;
 function retrySharedInvites() {
   void duelInvites?.retryPending().catch(error => {
@@ -329,8 +351,8 @@ inviteFriend.addEventListener('click', async () => {
       throw Error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
     });
     if (status === 'shared') {
-      await invites.recordShared(code);
-      void refreshDuels();
+      const id = await invites.recordShared(code);
+      await openCreatorDuel(id);
     }
   } catch (error) {
     dialogs.error(error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)

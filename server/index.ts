@@ -8,7 +8,8 @@ import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../src/terrain-polygons';
 import { duelRoom, lanPort, privateDuelRoom } from '../src/network/protocol';
-import { DuelRoom } from './duel-room';
+import { creatorRoom } from './creator-duel';
+import { CreatorRoom, DuelRoom } from './duel-room';
 import { CheckpointStore } from './db/checkpoints';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
 import { maps } from '../src/maps';
@@ -48,6 +49,7 @@ server.onShutdown(async () => {
 const roomOptions = { arenas, polygons: new TerrainPolygons(clipper), metrics, checkpoints };
 server.define(duelRoom, DuelRoom, roomOptions);
 server.define(privateDuelRoom, DuelRoom, roomOptions);
+server.define(creatorRoom, CreatorRoom, { ...roomOptions, pool });
 try {
   await server.listen(metrics ? 0 : lanPort, metrics ? '127.0.0.1' : '0.0.0.0');
   // Dispatch each HTTP request once. WebSocket upgrades stay with Colyseus.

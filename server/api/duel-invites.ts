@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { duelConfig } from '../../src/network/duel-config';
 
+import { reserveCreatorRoom } from '../creator-duel';
+
 export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   // The API owns this timer so shutdown finishes cleanup before closing the pool.
   let timer: NodeJS.Timeout;
@@ -28,7 +30,8 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
-      `SELECT i.battle_id AS id, rival.nickname, rival.avatar_url AS "avatarUrl",
+      `SELECT i.battle_id AS id, me.id=i.creator_id AS "isCreator", i.first_turn IS NOT NULL AS "played",
+         (i.first_turn->'snapshot'->'result') IS NOT NULL AS finished, rival.nickname, rival.avatar_url AS "avatarUrl",
          CASE WHEN i.opponent_id IS NULL THEN i.code END AS code,
          i.expires_at AS "expiresAt"
        FROM players me JOIN duel_invites i ON me.id IN (i.creator_id, i.opponent_id)
@@ -36,6 +39,17 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
        WHERE me.id=$1 AND NOT me.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())
        ORDER BY (i.opponent_id IS NOT NULL) DESC, i.created_at DESC, i.battle_id`, [sub]);
     return rows;
+  });
+
+  api.post<{ Params: { id: string } }>('/api/duel-invites/:id/seat', async (request, reply) => {
+    if (!api.jwt) return reply.code(503).send();
+    const { sub } = await request.jwtVerify<{ sub: string }>();
+    const { id } = request.params;
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
+    const valid = await pool.query(`SELECT 1 FROM duel_invites i JOIN players p ON p.id=i.creator_id
+      WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())`, [id, sub]);
+    if (!valid.rowCount) return reply.code(410).send();
+    return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id));
   });
 
   api.post<{ Body: { code: string } }>('/api/duel-invites', async (request, reply) => {

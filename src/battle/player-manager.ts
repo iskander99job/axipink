@@ -1,4 +1,4 @@
-export interface Player { readonly id: string; readonly name: string }
+export interface Player { readonly id: string; readonly name: string; readonly xp?: number; readonly avatarUrl?: string }
 export interface Fighter { readonly id: string; readonly ownerId: string }
 
 export class PlayerManager {

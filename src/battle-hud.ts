@@ -13,6 +13,7 @@ interface HudState {
   result?: BattleResult;
   disconnected?: boolean;
   pauseStatus?: string;
+  awaitingOpponent?: boolean;
 }
 
 const phaseLabels = {
@@ -91,7 +92,14 @@ export class BattleHud {
       health.append(bar, value);
       const nickname = document.createElement('div');
       nickname.className = 'nickname';
-      nickname.textContent = player.name;
+      nickname.textContent = player.xp === undefined ? player.name : `${player.name} · ${player.xp} XP`;
+      if (player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl)) {
+        const image = document.createElement('img');
+        image.src = player.avatarUrl;
+        image.alt = '';
+        image.onerror = () => image.remove();
+        avatar.append(image);
+      }
       stats.append(health, nickname);
       score.append(avatar, stats);
       this.scoreboard.append(score);
@@ -181,7 +189,7 @@ export class BattleHud {
     if (this.status.textContent !== status) this.status.textContent = status;
 
     const seconds = Math.max(0, Math.ceil(state.remaining - 1e-9));
-    const timer = String(seconds);
+    const timer = state.awaitingOpponent ? '—' : String(seconds);
     if (this.timer.textContent !== timer) {
       this.timer.textContent = timer;
       this.timer.classList.toggle('urgent', seconds <= 5);

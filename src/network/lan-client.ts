@@ -48,7 +48,7 @@ export class LanClient {
   private storedToken?: string;
   private readonly unsubscribers: (() => void)[];
 
-  constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean) {
+  constructor(private readonly room: Room, readonly info: MatchInfo, resumed: boolean, readonly creatorDuel = false) {
     this.restoring = resumed;
     if (resumed) this.storedToken = room.reconnectionToken;
     Object.assign(room.reconnection, { enabled: resumed, minUptime: 0, minDelay: 1000, maxDelay: 1000,
@@ -61,7 +61,7 @@ export class LanClient {
         }
         this.received.push({ state, at: performance.now() });
         if (this.received.length > 8) this.received.shift();
-        this.room.reconnection.enabled = !state.result;
+        this.room.reconnection.enabled = !this.creatorDuel && !state.result;
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
         this.checkTerrain();
         this.finishSync();
@@ -79,6 +79,7 @@ export class LanClient {
   get reconnecting() { return this.restoring; }
   get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
+    if (this.creatorDuel && this.latest?.activeSlot === 1 && !this.latest.result) return 'Ход соперника';
     if (this.closed || this.latest?.result || !this.paused) return;
     const received = this.received.at(-1);
     const deadline = this.restoring ? this.localDeadline :
@@ -114,7 +115,7 @@ export class LanClient {
   }
 
   private saveToken(token?: string) {
-    if (token === this.storedToken) return;
+    if (this.creatorDuel || token === this.storedToken) return;
     this.storedToken = token;
     storeToken(token);
   }
@@ -271,8 +272,17 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
     }
     throw error;
   }
-  room.reconnection.enabled = false;
   if (token) storeToken(room.reconnectionToken);
+  return connectRoom(room, connectSignal, !!token);
+}
+
+export async function connectCreatorDuel(endpoint: string, seat: Parameters<Client['consumeSeatReservation']>[0], signal: AbortSignal) {
+  const room = await new Client(new URL(endpoint).origin).consumeSeatReservation(seat);
+  return connectRoom(room, signal, false, true);
+}
+
+async function connectRoom(room: Room, connectSignal: AbortSignal, resumed: boolean, creator = false) {
+  room.reconnection.enabled = false;
   try {
     connectSignal.throwIfAborted();
     const info = await new Promise<MatchInfo>((resolve, reject) => {
@@ -288,7 +298,7 @@ export async function joinLan(signal: AbortSignal, match: LanMatch) {
       room.onLeave(left);
       room.send('info');
     });
-    return new LanClient(room, info, !!token);
+    return new LanClient(room, info, resumed, creator);
   } catch (error) {
     void room.leave();
     throw error;

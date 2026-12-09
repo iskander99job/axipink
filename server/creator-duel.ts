@@ -1,0 +1,43 @@
+import { matchMaker } from '@colyseus/core';
+import type { Pool } from 'pg';
+import type { BattleSnapshot, MatchInfo, TerrainUpdate } from '../src/network/protocol';
+
+export interface FirstTurn {
+  info: MatchInfo;
+  snapshot: BattleSnapshot;
+  terrain: TerrainUpdate;
+}
+
+export const creatorRoom = 'creator-duel';
+const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();
+
+export function releaseCreatorRoom(id: string) { rooms.delete(id); }
+
+export async function reserveCreatorRoom(id: string) {
+  let room = rooms.get(id);
+  if (!room) {
+    room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
+      rooms.delete(id);
+      throw error;
+    });
+    rooms.set(id, room);
+  }
+  return matchMaker.reserveSeatFor(await room, {}, { creator: true });
+}
+
+export async function loadCreatorDuel(pool: Pool, id: string) {
+  const { rows: [row] } = await pool.query(
+    `SELECT i.first_turn, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
+      r.xp AS rival_xp, r.avatar_url AS rival_avatar
+     FROM duel_invites i JOIN players p ON p.id=i.creator_id
+     LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1
+     AND (i.opponent_id IS NOT NULL OR i.expires_at>now())`, [id]);
+  if (!row) throw Error('Матч уже недействителен.');
+  return {
+    saved: row.first_turn as FirstTurn | null,
+    profiles: [
+      { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url },
+      { name: row.rival ?? 'Соперник', xp: row.rival_xp ?? 100, avatarUrl: row.rival_avatar },
+    ],
+  };
+}
