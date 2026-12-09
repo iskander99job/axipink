@@ -8,6 +8,15 @@ export class DuelInvites {
     this.prefix = `duel-invite:${apiUrl}:${playerId}:`;
   }
 
+  async accept(token: string) {
+    const headers = new Headers(this.headers);
+    headers.set('Content-Type', 'application/json');
+    const response = await fetch(new URL('/api/duel-invites/accept', this.apiUrl), {
+      method: 'POST', headers, body: JSON.stringify({ token }), signal: AbortSignal.timeout(8000),
+    });
+    return response.status;
+  }
+
   async recordShared(code: string) {
     // MAX has confirmed delivery. Keep the same code across retries and restarts.
     try { localStorage.setItem(this.prefix + code, String(Date.now())); } catch { /* Still try the API. */ }

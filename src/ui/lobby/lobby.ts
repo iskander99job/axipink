@@ -354,6 +354,22 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
+    const start = new URLSearchParams(initData).get('start_param') ?? orientation.bridge.startParam;
+    if (start?.startsWith('accept_')) {
+      const invites = duelInvites;
+      void lobbyReady.then(async () => {
+        if (invites !== duelInvites) return;
+        dialogs.loading('Проверяем приглашение…');
+        try {
+          const status = await invites.accept(start.slice(7));
+          if (status === 410 || status === 400) dialogs.error('Матч уже недействителен');
+          else if (status === 200) dialogs.error('Вызов принят', 'Дуэль');
+          else dialogs.error('Не удалось принять вызов. Откройте приглашение ещё раз.');
+        } catch {
+          dialogs.error('Не удалось связаться с сервером. Откройте приглашение ещё раз.');
+        }
+      });
+    }
     retrySharedInvites();
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     const rank = menu.querySelector<HTMLElement>('.profile .rank')!;

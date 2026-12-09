@@ -8,7 +8,7 @@ export interface ViewportSize { width: number; height: number }
 interface MaxWebApp {
   readonly platform: MaxPlatform | null;
   readonly initData?: string;
-  readonly initDataUnsafe?: { readonly user?: unknown } | null;
+  readonly initDataUnsafe?: { readonly user?: unknown; readonly start_param?: string } | null;
   readonly deviceName: string | null;
   readonly version: string | null;
   getViewportSize?(): Promise<{ width: string; height: string }>;
@@ -55,6 +55,7 @@ export class MaxBridge {
   }
 
   get initData() { return this.app?.initData; }
+  get startParam() { return this.app?.initDataUnsafe?.start_param; }
   get profile() { return readMaxProfile(this.app?.initDataUnsafe?.user); }
   get platform() { return this.app?.platform ?? null; }
   get deviceName() { return this.app?.deviceName ?? null; }

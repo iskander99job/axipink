@@ -161,3 +161,17 @@ MAX Bridge загружается асинхронно. Во время неза
 ## Публикация
 
 Workflow `pages.yml` проверяет типы, собирает и публикует клиент при push в `main`. Для публикации в настройках Pages требуется источник GitHub Actions. Vite получает имя репозитория из переменной `GITHUB_REPOSITORY`, которую GitHub Actions задаёт автоматически. Текущий базовый путь сайта — `/axipink/`.
+
+### Приглашения в чате MAX
+
+На сервере API задайте `MAX_BOT_TOKEN` и `MAX_WEBHOOK_SECRET` (для секрета подойдёт результат `openssl rand -hex 32`). Примените миграции командой `npm run db:migrate` и перезапустите API. Внешний HTTPS-адрес API должен принимать POST на `/api/max/webhook`.
+
+Зарегистрируйте webhook у MAX. Пример для Bash, где `PUBLIC_API_URL` — внешний адрес API без завершающего слеша, а токен и секрет заданы в окружении:
+
+```bash
+node -e 'console.log(JSON.stringify({url:process.env.PUBLIC_API_URL+"/api/max/webhook",update_types:["bot_started","message_callback"],secret:process.env.MAX_WEBHOOK_SECRET}))' |
+  curl --fail-with-body -X POST 'https://platform-api2.max.ru/subscriptions' \
+    -H "Authorization: $MAX_BOT_TOKEN" -H 'Content-Type: application/json' --data-binary @-
+```
+
+Бот отправляет приглашение после запуска с кодом дуэли. Кнопка «Принять и играть» открывает Mini App, где сервер проверяет аккаунт, срок и свободное место. «Не принять» отменяет открытый вызов в чате. Решение и сообщения обоим игрокам сохраняются вместе. Временные сбои доставки повторно обрабатываются в течение суток.

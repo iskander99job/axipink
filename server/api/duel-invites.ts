@@ -7,7 +7,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   let timer: NodeJS.Timeout;
   let running: Promise<void> | undefined;
   function cleanExpired() {
-    running ??= pool.query('DELETE FROM duel_invites WHERE expires_at <= now()')
+    running ??= pool.query('DELETE FROM duel_invites WHERE opponent_id IS NULL AND expires_at <= now()')
       .then(() => {})
       .catch(error => console.error('Ошибка очистки просроченных приглашений', error))
       .finally(() => { running = undefined; });

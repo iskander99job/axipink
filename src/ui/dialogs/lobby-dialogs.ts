@@ -60,7 +60,9 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       search.querySelector<HTMLElement>('#lan-status')!.textContent = message;
       show(search, searchCancel, cancel);
     },
-    error(message: string) {
+    error(message: string, title = 'Ошибка') {
+      error.querySelector<HTMLElement>('#error-title')!.textContent = title;
+      error.querySelector<SVGElement>('.error-art')!.style.display = title === 'Ошибка' ? '' : 'none';
       errorMessage.textContent = message;
       show(error, acknowledge, () => hide());
     },
