@@ -23,6 +23,21 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await running;
   });
 
+  api.get('/api/duel-invites', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!api.jwt) return reply.code(503).send();
+    const { sub } = await request.jwtVerify<{ sub: string }>();
+    const { rows } = await pool.query(
+      `SELECT i.battle_id AS id, rival.nickname, rival.avatar_url AS "avatarUrl",
+         CASE WHEN i.opponent_id IS NULL THEN i.code END AS code,
+         i.expires_at AS "expiresAt"
+       FROM players me JOIN duel_invites i ON me.id IN (i.creator_id, i.opponent_id)
+       LEFT JOIN players rival ON rival.id = CASE WHEN i.creator_id = me.id THEN i.opponent_id ELSE i.creator_id END
+       WHERE me.id=$1 AND NOT me.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())
+       ORDER BY (i.opponent_id IS NOT NULL) DESC, i.created_at DESC, i.battle_id`, [sub]);
+    return rows;
+  });
+
   api.post<{ Body: { code: string } }>('/api/duel-invites', async (request, reply) => {
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();

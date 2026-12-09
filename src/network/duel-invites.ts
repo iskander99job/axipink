@@ -1,11 +1,27 @@
 import { duelConfig } from './duel-config';
 
+export interface LobbyDuel {
+  id: string;
+  nickname: string | null;
+  avatarUrl: string | null;
+  code: string | null;
+  expiresAt: string;
+}
+
 export class DuelInvites {
   private readonly prefix: string;
   private readonly inFlight = new Map<string, Promise<void>>();
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
     this.prefix = `duel-invite:${apiUrl}:${playerId}:`;
+  }
+
+  async list(): Promise<LobbyDuel[]> {
+    const response = await fetch(new URL('/api/duel-invites', this.apiUrl), {
+      headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw Error('Не удалось загрузить список дуэлей.');
+    return response.json();
   }
 
   async accept(token: string) {
