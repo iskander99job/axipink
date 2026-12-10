@@ -25,17 +25,6 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await running;
   });
 
-  api.get('/api/duel-invites/accepted', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!api.jwt) return reply.code(503).send();
-    const { sub } = await request.jwtVerify<{ sub: string }>();
-    const { rows } = await pool.query(`SELECT i.battle_id AS id, p.nickname AS name
-      FROM duel_invites i JOIN players p ON p.id=i.opponent_id
-      WHERE i.creator_id=$1 AND i.started_at IS NULL AND i.expires_at>now()
-      ORDER BY i.created_at DESC`, [sub]);
-    return rows;
-  });
-
   api.get<{ Querystring: { last?: string } }>('/api/duel-invites/resume', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send();

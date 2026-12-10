@@ -153,6 +153,7 @@ function closeModes(restoreFocus = true) {
 function showLobby(online = false) {
   shell.classList.add('menu-open');
   menu.hidden = false;
+  queueMicrotask(showPlayRequest);
   if (online) openModes();
   else play.focus({ preventScroll: true });
 }
@@ -243,11 +244,29 @@ function currentLaunch() {
 }
 
 let lastLaunch: string | undefined;
-let activation = 0;
+let playRequest: { id: string; name: string } | null = null;
+function showPlayRequest() {
+  if (!playRequest || menu.hidden || pending) return;
+  const link = playRequest;
+  playRequest = null;
+  dialogs.acceptedDuels([link], id => void openCreatorDuel(id));
+}
+
+async function listenForPlay(invites: DuelInvites) {
+  while (invites === duelInvites) {
+    try {
+      const link = await invites.nextPlayEvent();
+      if (link && invites === duelInvites) {
+        playRequest = link;
+        showPlayRequest();
+      }
+    } catch { await new Promise(resolve => setTimeout(resolve, 2000)); }
+  }
+}
 async function activateLobby() {
   const invites = duelInvites;
   if (!invites || document.hidden || menu.hidden || pending) return;
-  const version = ++activation;
+
   const start = currentLaunch();
   try {
     if (start && start !== lastLaunch && /^(play_|accept_)/.test(start)) {
@@ -256,10 +275,7 @@ async function activateLobby() {
       if (invites === duelInvites && !menu.hidden) await openCreatorDuel(id);
       return;
     }
-    const accepted = await invites.accepted();
-    if (version === activation && invites === duelInvites && !pending && !menu.hidden && !document.hidden && accepted.length) {
-      dialogs.acceptedDuels(accepted, id => void openCreatorDuel(id));
-    }
+    showPlayRequest();
   } catch {
     // Refocusing the window can also happen offline. Keep the current lobby available.
   }
@@ -457,6 +473,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
     const start = currentLaunch() ?? new URLSearchParams(initData).get('start_param') ?? undefined;
     lastLaunch = start;
     const invites = duelInvites;
+    void lobbyReady.then(() => listenForPlay(invites));
     void lobbyReady.then(async () => {
       if (invites !== duelInvites) return;
       try {
