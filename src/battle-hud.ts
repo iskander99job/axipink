@@ -181,6 +181,7 @@ export class BattleHud {
 
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
+    this.surrenderButton.hidden = state.phase === 'BATTLE_START' || !!state.result || !!state.disconnected;
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
     const canOpenInventory = localId !== undefined && state.playerId === localId &&

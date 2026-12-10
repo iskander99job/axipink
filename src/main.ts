@@ -379,7 +379,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const leaveDuel = document.querySelector<HTMLButtonElement>('#leave-duel')!;
   leaveDuel.hidden = !lan?.network.creatorDuel;
   if (!leaveDuel.hidden) {
-    document.querySelector<HTMLButtonElement>('#surrender-open')!.hidden = true;
     leaveDuel.addEventListener('click', () => {
       dispose();
       returnToMenu();

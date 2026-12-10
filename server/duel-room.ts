@@ -392,8 +392,12 @@ export class DuelRoom extends Room {
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
     if (command.type === 'surrender') {
-      if (this.inviteId) return;
-      if (this.rules.surrender(fighter.ownerId)) this.publish('surrender');
+      if (core.turn.phase === 'BATTLE_START' || !this.rules.surrender(fighter.ownerId)) return;
+      if (this.inviteId) {
+        this.ended = true;
+        this.tick++;
+        this.persistOnline();
+      } else this.publish('surrender');
       return;
     }
     if (command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
