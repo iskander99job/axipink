@@ -1,3 +1,4 @@
+import { rewardText, type DuelReward } from './network/duel-config';
 import { weapons } from './weapon-config';
 import { keepDialogFocus } from './ui/dialogs/focus';
 import type { Container } from 'pixi.js';
@@ -6,6 +7,7 @@ import type { BattleResult } from './battle/battle-manager';
 import type { TurnPhase } from './battle/turn-manager';
 
 interface HudState {
+  rewards?: readonly DuelReward[];
   playerId?: string;
   phase: TurnPhase;
   remaining: number;
@@ -259,6 +261,8 @@ export class BattleHud {
       }
       this.winArt.hidden = this.resultText.textContent !== 'Победа';
       this.loseArt.hidden = this.resultText.textContent !== 'Поражение';
+      const reward = state.rewards?.[players.findIndex(player => player.id === this.localPlayerId)];
+      if (reward) this.resultText.textContent += ' · ' + rewardText(reward);
       this.result.hidden = false;
       this.result.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
     }

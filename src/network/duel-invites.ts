@@ -28,6 +28,14 @@ export class DuelInvites {
     return connectCreatorDuel(this.apiUrl, seat, signal);
   }
 
+  async progress(): Promise<{ rank: number | null; xp: number; coins: number }> {
+    const response = await fetch(new URL('/api/player', this.apiUrl), {
+      headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw Error('Не удалось обновить профиль.');
+    return response.json();
+  }
+
   async resume(): Promise<string | null> {
     const url = new URL('/api/duel-invites/resume', this.apiUrl);
     try { url.searchParams.set('last', localStorage.getItem('last-' + this.prefix) ?? ''); } catch { /* Storage unavailable. */ }

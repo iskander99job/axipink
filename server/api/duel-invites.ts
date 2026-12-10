@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { duelConfig } from '../../src/network/duel-config';
+import { duelConfig, rewardText } from '../../src/network/duel-config';
 
 import { canReturn, reserveCreatorRoom } from '../creator-duel';
 
@@ -43,13 +43,15 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { id } = request.params;
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
     const valid = await pool.query(`SELECT i.battle_snapshot->'snapshot'->'result' AS result,
+      i.battle_snapshot->'snapshot'->'rewards' AS rewards,
       i.battle_snapshot->'info'->'players'->(CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END)->>'id' AS fighter_owner,
       CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
       WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
     if (!valid.rowCount) return reply.code(410).send();
-    const { result, fighter_owner } = valid.rows[0];
+    const { result, fighter_owner, rewards, slot } = valid.rows[0];
     if (result) return reply.header('Cache-Control', 'no-store').send({
-      outcome: result.draw ? 'Ничья' : result.winnerId === fighter_owner ? 'Победа' : 'Поражение',
+      outcome: [result.draw ? 'Ничья' : result.winnerId === fighter_owner ? 'Победа' : 'Поражение',
+        rewards?.[slot] && rewardText(rewards[slot])].filter(Boolean).join(' · '),
     });
     return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });

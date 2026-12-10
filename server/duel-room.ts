@@ -499,9 +499,25 @@ export class DuelRoom extends Room {
 
   private async saveBattleSnapshot(frame: DuelCheckpoint) {
     try {
-      const result = await this.pool!.query(`UPDATE duel_invites SET battle_snapshot=$2
-        WHERE battle_id=$1 AND COALESCE((battle_snapshot->'snapshot'->>'tick')::bigint,-1)<$3`,
-        [this.inviteId, frame, frame.snapshot.tick]);
+      const outcome = frame.snapshot.result;
+      if (outcome && 'winnerId' in outcome) {
+        frame.snapshot.rewards = frame.info.players.map(player => player.id === outcome.winnerId
+          ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
+      }
+      const rewards = frame.snapshot.rewards;
+      const result = await this.pool!.query(`WITH saved AS (
+        UPDATE duel_invites SET battle_snapshot=$2
+        WHERE battle_id=$1 AND battle_snapshot->'snapshot'->'result' IS NULL
+          AND COALESCE((battle_snapshot->'snapshot'->>'tick')::bigint,-1)<$3
+        RETURNING creator_id, opponent_id
+      ), credited AS (
+        UPDATE players p SET
+          xp=p.xp+CASE WHEN p.id=s.creator_id THEN $4::int ELSE $6::int END,
+          coins=p.coins+CASE WHEN p.id=s.creator_id THEN $5::int ELSE $7::int END
+        FROM saved s WHERE $4::int IS NOT NULL AND p.id IN (s.creator_id,s.opponent_id)
+      ) SELECT creator_id FROM saved`,
+        [this.inviteId, frame, frame.snapshot.tick, rewards?.[0].xp, rewards?.[0].coins,
+          rewards?.[1].xp, rewards?.[1].coins]);
       if (!result.rowCount) { await this.disconnect(); return; }
     } catch (error) {
       console.error('Ошибка сохранения состояния дуэли', error);

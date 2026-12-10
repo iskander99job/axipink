@@ -274,6 +274,21 @@ const orientation = new OrientationManager(
 );
 orientation.bridge.ready();
 
+function showProgress(player: { rank?: number | null; xp: number; coins: number }) {
+  const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
+  rank.hidden = typeof player.rank !== 'number';
+  if (typeof player.rank === 'number') {
+    rank.textContent = String(player.rank);
+    rank.setAttribute('aria-label', `Ранг ${player.rank}`);
+  }
+  const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
+  const goal = Number(experience.getAttribute('aria-valuemax'));
+  experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
+  experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
+  experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
+  showCoinBalance(player.coins);
+}
+
 async function openCreatorDuel(id: string) {
   if (pending || !duelInvites) return;
   const attempt = pending = new AbortController();
@@ -292,7 +307,12 @@ async function openCreatorDuel(id: string) {
     invites.rememberBattle(id);
     const { startLanBattle } = await import('../../main');
     await startLanBattle(orientation, network, signal, () => {
-      if (opened.latest?.result) invites.rememberBattle();
+      if (opened.latest?.result) {
+        invites.rememberBattle();
+        void invites.progress().then(player => {
+          if (invites === duelInvites) showProgress(player);
+        }).catch(() => dialogs.error('Не удалось обновить профиль. Откройте игру ещё раз.'));
+      }
       showLobby();
     });
     hideLobby();
@@ -409,18 +429,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
     });
     retrySharedInvites();
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
-    const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
-    rank.hidden = typeof player.rank !== 'number';
-    if (typeof player.rank === 'number') {
-      rank.textContent = String(player.rank);
-      rank.setAttribute('aria-label', `Ранг ${player.rank}`);
-    }
-    const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
-    const goal = Number(experience.getAttribute('aria-valuemax'));
-    experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
-    experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
-    experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
-    showCoinBalance(player.coins);
+    showProgress(player);
     return (purchase, signal) => {
       const requestHeaders = new Headers(headers);
       if (purchase) requestHeaders.set('Content-Type', 'application/json');

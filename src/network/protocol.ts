@@ -51,6 +51,7 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
 };
 
 export interface BattleSnapshot {
+  rewards?: readonly import('./duel-config').DuelReward[];
   sequence: number;
   tick: number;
   turn: number;
