@@ -52,8 +52,15 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   };
 
   return {
+    busyDuel(open: () => void) {
+      this.error('У вас уже идёт бой.', 'Дуэль');
+      openDuel.textContent = 'Вернуться в текущий бой';
+      openDuel.hidden = false;
+      openDuel.onclick = () => { hide(false); open(); };
+    },
     inviteSent(open: () => void, close: () => void) {
       this.error('Когда игрок примет или не примет приглашение, бот отправит вам сообщение.', 'Приглашение отправлено');
+      openDuel.textContent = 'Открыть дуэль';
       acknowledge.textContent = 'Закрыть';
       openDuel.hidden = false;
       openDuel.onclick = () => { hide(false); open(); };

@@ -79,3 +79,33 @@ export async function loadCreatorDuel(pool: Pool, id: string) {
     ],
   };
 }
+
+export async function inspectDuelStart(pool: Pool, id: string, ready: () => boolean) {
+  const db = await pool.connect();
+  let committed = false;
+  try {
+    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    const { rows: [invite] } = await db.query(`SELECT creator_id, opponent_id FROM duel_invites
+      WHERE battle_id=$1 AND battle_result IS NULL AND expires_at>clock_timestamp() FOR UPDATE`, [id]);
+    if (!invite) return { expired: true };
+    const participants = [invite.creator_id, invite.opponent_id];
+    // Shared participants serialize starts regardless of their slot in either duel.
+    await db.query('SELECT id FROM players WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [participants]);
+    const { rows } = await db.query(`SELECT battle_id, creator_id, opponent_id FROM duel_invites
+      WHERE battle_id<>$1 AND started_at IS NOT NULL AND battle_result IS NULL
+      AND (creator_id=ANY($2::uuid[]) OR opponent_id=ANY($2::uuid[]))`, [id, participants]);
+    const busy = participants.map(player => player && rows.find(row =>
+      row.creator_id === player || row.opponent_id === player)?.battle_id);
+    const start = invite.opponent_id && !busy.some(Boolean) && ready();
+    if (start) {
+      const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
+      if (!updated.rowCount) return { expired: true };
+    }
+    await db.query('COMMIT');
+    committed = true;
+    return { busy, start };
+  } finally {
+    try { if (!committed) await db.query('ROLLBACK'); }
+    finally { db.release(); }
+  }
+}

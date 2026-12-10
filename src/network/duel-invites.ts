@@ -22,6 +22,7 @@ export class DuelInvites {
     const response = await fetch(new URL(`/api/duel-invites/${id}/seat`, this.apiUrl), {
       method: 'POST', headers, signal,
     });
+    if (response.status === 409) return await response.json() as { current: string };
     if (!response.ok) throw Error(response.status === 410 ? 'Матч уже недействителен.' : 'Не удалось открыть дуэль.');
     const seat = await response.json();
     if (typeof seat.outcome === 'string') return seat.outcome as string;

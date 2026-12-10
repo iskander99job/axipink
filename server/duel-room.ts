@@ -23,7 +23,7 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
 import type { Pool } from 'pg';
-import { returnDeadline, rememberDisconnect, clearReturn, creatorRoom, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint } from './creator-duel';
+import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, creatorRoom, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint } from './creator-duel';
 import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -176,6 +176,7 @@ export class DuelRoom extends Room {
         else if (!seat.ready) this.ready(client);
       });
       this.clock.setInterval(() => {
+        if (this.expiresAt !== undefined && this.clients.length) void this.resumeOnline();
         for (const seat of this.seats.values()) {
           if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= 8000) this.markAway(seat);
         }
@@ -343,20 +344,31 @@ export class DuelRoom extends Room {
   private async resumeOnline() {
     if (this.saving || (this.started && !this.saved) || this.saved?.snapshot.result) return;
     const bothReady = () => this.seats.size === 2 && [...this.seats.values()].every(seat => seat.ready);
-    if (!bothReady() || this.markingStart) return;
+    if (this.markingStart || (!bothReady() && this.expiresAt === undefined)) return;
     if (this.expiresAt !== undefined) {
       this.markingStart = true;
       try {
-        const updated = await this.pool!.query(`UPDATE duel_invites SET started_at=now()
-          WHERE battle_id=$1 AND opponent_id IS NOT NULL AND expires_at>clock_timestamp() RETURNING battle_id`, [this.inviteId]);
-        if (!updated.rowCount) { await this.disconnect(inviteExpiredCloseCode); return; }
+        const status = await inspectDuelStart(this.pool!, this.inviteId!, bothReady);
+        if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
+        for (const client of this.clients) {
+          const slot = this.seats.get(client.sessionId)?.slot;
+          if (slot !== undefined) client.send('duel-busy', {
+            current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
+          });
+        }
+        if (!status.start) return;
         this.expiresAt = undefined;
         this.inviteTimeout?.clear();
       } catch {
         void this.disconnect();
         return;
       } finally { this.markingStart = false; }
-      if (!bothReady()) return;
+      // A client can leave while PostgreSQL is committing the start.
+      for (const slot of [0, 1]) {
+        if (![...this.seats.values()].some(seat => seat.slot === slot && seat.ready)) {
+          rememberDisconnect(this.inviteId!, slot);
+        }
+      }
     }
     this.saved = undefined;
     this.started = true;

@@ -303,6 +303,10 @@ async function openCreatorDuel(id: string) {
       dialogs.error(opened, 'Результат дуэли');
       return;
     }
+    if ('current' in opened) {
+      dialogs.busyDuel(() => void openCreatorDuel(opened.current));
+      return;
+    }
     network = opened;
     invites.rememberBattle(id);
     const { startLanBattle } = await import('../../main');
@@ -314,6 +318,7 @@ async function openCreatorDuel(id: string) {
         }).catch(() => dialogs.error('Не удалось обновить профиль. Откройте игру ещё раз.'));
       }
       showLobby();
+      if (opened.currentBattle) dialogs.busyDuel(() => void openCreatorDuel(opened.currentBattle!));
     });
     hideLobby();
   } catch (error) {

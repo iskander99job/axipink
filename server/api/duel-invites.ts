@@ -51,6 +51,9 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
       outcome: [result.winnerSlot === null ? 'Ничья' : result.winnerSlot === slot ? 'Победа' : 'Поражение',
         result.rewards?.[slot] && rewardText(result.rewards[slot])].filter(Boolean).join(' · '),
     });
+    const active = await pool.query(`SELECT battle_id FROM duel_invites WHERE battle_id<>$1
+      AND $2 IN (creator_id,opponent_id) AND started_at IS NOT NULL AND battle_result IS NULL LIMIT 1`, [id, sub]);
+    if (active.rowCount) return reply.code(409).send({ current: active.rows[0].battle_id });
     return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });
 

@@ -69,6 +69,10 @@ export class LanClient {
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
     if (creatorDuel) {
+      this.unsubscribers.push(room.onMessage('duel-busy', (state: { current: string | null; opponent: boolean }) => {
+        this.currentBattle = state.current ?? undefined;
+        this.opponentBusy = state.opponent;
+      }));
       const presence = () => {
         if (!this.closed && this.latest && !this.latest.result && room.connection.isOpen) room.send('presence', !document.hidden);
       };
@@ -84,13 +88,19 @@ export class LanClient {
     room.onReconnect(this.onReconnect);
   }
 
+  currentBattle?: string;
+  private opponentBusy = false;
+
   get roomId() { return this.room.roomId; }
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
   get reconnecting() { return this.restoring; }
   get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
-    if (this.creatorDuel && this.latest?.phase === 'BATTLE_START') return 'Ждём соперника';
+    if (this.creatorDuel && this.latest?.phase === 'BATTLE_START') {
+      if (this.currentBattle) return 'У вас уже идёт бой. Вернитесь в меню';
+      return this.opponentBusy ? 'Соперник сейчас в другом бою' : 'Ждём соперника';
+    }
     if (this.creatorDuel && !this.paused && this.latest && this.latest.activeSlot !== this.info.slot && !this.latest.result) return 'Ход соперника';
     if (this.closed || this.latest?.result || !this.paused) return;
     const received = this.received.at(-1);
