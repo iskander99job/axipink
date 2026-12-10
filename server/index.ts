@@ -8,7 +8,7 @@ import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../src/terrain-polygons';
 import { duelRoom, lanPort, privateDuelRoom } from '../src/network/protocol';
-import { creatorRoom } from './creator-duel';
+import { creatorRoom, markDuelsForRestart, restoreRestartedDuels } from './creator-duel';
 import { CreatorRoom, DuelRoom } from './duel-room';
 import { CheckpointStore } from './db/checkpoints';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
@@ -27,6 +27,7 @@ const arenas = new Map(Array.from(sources, ([id, source]) => [id, {
 const pool = createPool();
 try {
   await assertSchema(pool);
+  await restoreRestartedDuels(pool);
 } catch (error) {
   await pool.end();
   throw Error(`PostgreSQL недоступен или схема не актуальна. ${schemaErrorDescription(error)} Проверьте подключение и выполните npm run db:migrate.`);
@@ -41,7 +42,10 @@ const metrics = process.env.WORMIX_LOAD_METRICS === '1' && process.send ? new Se
 const server = new Server({
   transport: new WebSocketTransport({ server: http, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2 }),
 });
-server.onBeforeShutdown(() => { checkpoints.stopAccepting(); });
+server.onBeforeShutdown(async () => {
+  checkpoints.stopAccepting();
+  await markDuelsForRestart(pool);
+});
 server.onShutdown(async () => {
   await api.close();
   await checkpoints.shutdown();

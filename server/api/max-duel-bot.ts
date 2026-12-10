@@ -90,7 +90,7 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       RETURNING i.battle_id, creator.provider_user_id AS creator`, [token, sub]);
     if (!invite) {
       const existing = await pool.query(`SELECT battle_id FROM duel_invites WHERE code=$1 AND opponent_id=$2
-        AND (started_at IS NOT NULL OR expires_at>now()) AND first_turn->'snapshot'->'result' IS NULL`, [token, sub]);
+        AND (started_at IS NOT NULL OR expires_at>now()) AND battle_snapshot->'snapshot'->'result' IS NULL`, [token, sub]);
       return existing.rows[0] ?? reply.code(410).send();
     }
     await send(invite.creator, { text: 'Игрок принял приглашение на дуэль', attachments: [

@@ -32,7 +32,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { rows } = await pool.query(
       `SELECT battle_id, CASE WHEN creator_id=$1 THEN 0 ELSE 1 END AS slot FROM duel_invites
        WHERE $1 IN (creator_id,opponent_id) AND started_at IS NOT NULL
-       AND first_turn->'snapshot'->'result' IS NULL ORDER BY started_at DESC`, [sub]);
+       AND battle_snapshot->'snapshot'->'result' IS NULL ORDER BY started_at DESC`, [sub]);
     return { battle_id: rows.find(row => canReturn(row.battle_id, row.slot))?.battle_id ?? null };
   });
 
@@ -42,7 +42,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { id } = request.params;
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
     const valid = await pool.query(`SELECT CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
-      WHERE i.first_turn->'snapshot'->'result' IS NULL AND i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
+      WHERE i.battle_snapshot->'snapshot'->'result' IS NULL AND i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
     if (!valid.rowCount) return reply.code(410).send();
     return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });

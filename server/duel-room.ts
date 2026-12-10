@@ -23,7 +23,7 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
 import type { Pool } from 'pg';
-import { rememberDisconnect, clearReturn, creatorRoom, loadCreatorDuel, releaseCreatorRoom, type FirstTurn } from './creator-duel';
+import { rememberDisconnect, clearReturn, creatorRoom, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint } from './creator-duel';
 import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -47,7 +47,7 @@ export class DuelRoom extends Room {
   private inviteId?: string;
   private pool?: Pool;
   private profiles?: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
-  private saved?: FirstTurn;
+  private saved?: DuelCheckpoint;
   private readonly seats = new Map<string, Seat>();
   private readonly cues: PresentationCue[] = [];
   private terrain!: TerrainState;
@@ -408,7 +408,7 @@ export class DuelRoom extends Room {
       return input;
     });
     if (start !== undefined) this.metrics?.step(performance.now() - start);
-    if (this.inviteId && (this.rules.finished || previous && previous !== turn.playerId)) {
+    if (this.inviteId && (this.rules.finished || previous !== turn.playerId)) {
       this.ended = true;
       this.turn++;
       this.input = idle;
@@ -417,7 +417,7 @@ export class DuelRoom extends Room {
         terrain: { revision: this.revision, hash: this.hash, full: true,
           chunks: Array.from(this.terrain.solidChunks(), encodeChunk) },
       };
-      void this.finishFirstTurn(frame);
+      void this.saveBattleSnapshot(frame);
       return;
     }
     if (previous !== turn.playerId) {
@@ -432,15 +432,15 @@ export class DuelRoom extends Room {
     if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
   }
 
-  private async finishFirstTurn(frame: FirstTurn) {
+  private async saveBattleSnapshot(frame: DuelCheckpoint) {
     try {
-      const result = await this.pool!.query(`UPDATE duel_invites SET first_turn=$2
-        WHERE battle_id=$1 AND COALESCE((first_turn->'snapshot'->>'tick')::bigint,-1)<$3`,
+      const result = await this.pool!.query(`UPDATE duel_invites SET battle_snapshot=$2
+        WHERE battle_id=$1 AND COALESCE((battle_snapshot->'snapshot'->>'tick')::bigint,-1)<$3`,
         [this.inviteId, frame, frame.snapshot.tick]);
       if (!result.rowCount) { await this.disconnect(); return; }
     } catch (error) {
-      console.error('Ошибка сохранения первого хода', error);
-      this.clock.setTimeout(() => void this.finishFirstTurn(frame), 1500);
+      console.error('Ошибка сохранения состояния дуэли', error);
+      this.clock.setTimeout(() => void this.saveBattleSnapshot(frame), 1500);
       return;
     }
     this.saved = frame;
