@@ -37,7 +37,7 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       const finished = await pool.query(`SELECT i.battle_id FROM duel_invites i JOIN players p
         ON p.id IN (i.creator_id, i.opponent_id) WHERE i.code=$1 AND p.provider='max'
         AND p.provider_user_id=$2 AND NOT p.banned AND i.started_at IS NOT NULL
-        AND i.battle_snapshot->'snapshot'->'result' IS NOT NULL`, [code, user]);
+        AND i.battle_result IS NOT NULL`, [code, user]);
       if (finished.rowCount) {
         await send(user, { text: 'Бой завершён', attachments: [
           { type: 'inline_keyboard', payload: { buttons: [[

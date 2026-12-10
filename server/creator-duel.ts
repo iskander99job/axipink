@@ -29,12 +29,12 @@ export function clearReturn(id: string, slot: number) { returns.delete(id + ':' 
 export async function markDuelsForRestart(pool: Pool) {
   await pool.query(`UPDATE duel_invites SET resume_after_restart=true
     WHERE battle_id=ANY($1::uuid[]) AND started_at IS NOT NULL
-    AND battle_snapshot->'snapshot'->'result' IS NULL`, [[...rooms.keys()]]);
+    AND battle_result IS NULL`, [[...rooms.keys()]]);
 }
 
 export async function restoreRestartedDuels(pool: Pool) {
   const { rows } = await pool.query(`UPDATE duel_invites SET resume_after_restart=false
-    WHERE resume_after_restart AND battle_snapshot->'snapshot'->'result' IS NULL RETURNING battle_id`);
+    WHERE resume_after_restart AND battle_result IS NULL RETURNING battle_id`);
   for (const { battle_id } of rows) {
     rememberDisconnect(battle_id, 0);
     rememberDisconnect(battle_id, 1);
@@ -67,7 +67,7 @@ export async function loadCreatorDuel(pool: Pool, id: string) {
     `SELECT i.expires_at, i.started_at, i.battle_snapshot, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
      FROM duel_invites i JOIN players p ON p.id=i.creator_id
-     LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1
+     LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1 AND i.battle_result IS NULL
      AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id]);
   if (!row) throw Error('Матч уже недействителен.');
   return {
