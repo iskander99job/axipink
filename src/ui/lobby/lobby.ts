@@ -281,15 +281,26 @@ async function openCreatorDuel(id: string) {
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network;
   try {
-    network = await duelInvites.open(id, signal);
+    const invites = duelInvites;
+    const opened = await invites.open(id, signal);
+    if (typeof opened === 'string') {
+      invites.rememberBattle();
+      dialogs.error(opened, 'Результат дуэли');
+      return;
+    }
+    network = opened;
+    invites.rememberBattle(id);
     const { startLanBattle } = await import('../../main');
-    await startLanBattle(orientation, network, signal, () => showLobby());
+    await startLanBattle(orientation, network, signal, () => {
+      if (opened.latest?.result) invites.rememberBattle();
+      showLobby();
+    });
     hideLobby();
   } catch (error) {
     network?.dispose();
     if (attempt.signal.aborted) dialogs.hide();
     else dialogs.error(error instanceof Error && error.message === 'Матч уже недействителен.'
-      ? error.message : 'Не удалось открыть дуэль. Попробуйте ещё раз из списка дуэлей.');
+      ? error.message : 'Не удалось открыть дуэль. Откройте игру ещё раз.');
   } finally {
     pending = undefined;
   }

@@ -25,15 +25,16 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await running;
   });
 
-  api.get('/api/duel-invites/resume', async (request, reply) => {
+  api.get<{ Querystring: { last?: string } }>('/api/duel-invites/resume', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
-      `SELECT battle_id, CASE WHEN creator_id=$1 THEN 0 ELSE 1 END AS slot FROM duel_invites
+      `SELECT battle_id, battle_snapshot->'snapshot'->'result' AS result, CASE WHEN creator_id=$1 THEN 0 ELSE 1 END AS slot FROM duel_invites
        WHERE $1 IN (creator_id,opponent_id) AND started_at IS NOT NULL
-       AND battle_snapshot->'snapshot'->'result' IS NULL ORDER BY started_at DESC`, [sub]);
-    return { battle_id: rows.find(row => canReturn(row.battle_id, row.slot))?.battle_id ?? null };
+       AND (battle_snapshot->'snapshot'->'result' IS NULL OR battle_id::text=$2)
+       ORDER BY started_at DESC`, [sub, request.query.last ?? '']);
+    return { battle_id: rows.find(row => canReturn(row.battle_id, row.slot))?.battle_id ?? rows.find(row => row.result)?.battle_id ?? null };
   });
 
   api.post<{ Params: { id: string } }>('/api/duel-invites/:id/seat', async (request, reply) => {
@@ -41,9 +42,15 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { id } = request.params;
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
-    const valid = await pool.query(`SELECT CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
-      WHERE i.battle_snapshot->'snapshot'->'result' IS NULL AND i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
+    const valid = await pool.query(`SELECT i.battle_snapshot->'snapshot'->'result' AS result,
+      i.battle_snapshot->'info'->'players'->(CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END)->>'id' AS fighter_owner,
+      CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
+      WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
     if (!valid.rowCount) return reply.code(410).send();
+    const { result, fighter_owner } = valid.rows[0];
+    if (result) return reply.header('Cache-Control', 'no-store').send({
+      outcome: result.draw ? 'Ничья' : result.winnerId === fighter_owner ? 'Победа' : 'Поражение',
+    });
     return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });
 

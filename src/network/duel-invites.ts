@@ -8,6 +8,13 @@ export class DuelInvites {
     this.prefix = `duel-invite:${apiUrl}:${playerId}:`;
   }
 
+  rememberBattle(id?: string) {
+    try {
+      if (id) localStorage.setItem('last-' + this.prefix, id);
+      else localStorage.removeItem('last-' + this.prefix);
+    } catch { /* Storage may be unavailable. */ }
+  }
+
   async open(id: string, signal: AbortSignal) {
     const { connectCreatorDuel } = await import('./lan-client');
     const headers = new Headers(this.headers);
@@ -16,11 +23,15 @@ export class DuelInvites {
       method: 'POST', headers, signal,
     });
     if (!response.ok) throw Error(response.status === 410 ? 'Матч уже недействителен.' : 'Не удалось открыть дуэль.');
-    return connectCreatorDuel(this.apiUrl, await response.json(), signal);
+    const seat = await response.json();
+    if (typeof seat.outcome === 'string') return seat.outcome as string;
+    return connectCreatorDuel(this.apiUrl, seat, signal);
   }
 
   async resume(): Promise<string | null> {
-    const response = await fetch(new URL('/api/duel-invites/resume', this.apiUrl), {
+    const url = new URL('/api/duel-invites/resume', this.apiUrl);
+    try { url.searchParams.set('last', localStorage.getItem('last-' + this.prefix) ?? ''); } catch { /* Storage unavailable. */ }
+    const response = await fetch(url, {
       headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw Error('Не удалось загрузить список дуэлей.');

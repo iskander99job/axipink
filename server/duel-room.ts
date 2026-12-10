@@ -34,7 +34,7 @@ interface RoomOptions {
   metrics?: ServerMetrics;
   checkpoints: CheckpointStore;
 }
-interface Seat { slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
+interface Seat { lastPresence?: number; slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
@@ -167,6 +167,20 @@ export class DuelRoom extends Room {
         chunks: chunks.map(encodeChunk) } satisfies TerrainUpdate);
     });
     this.onMessage('info', (client) => this.sendInfo(client));
+    if (this.inviteId) {
+      this.onMessage('presence', (client, visible) => {
+        const seat = this.seats.get(client.sessionId);
+        if (!seat || seat.lastPresence === undefined || typeof visible !== 'boolean' || this.rules.finished) return;
+        seat.lastPresence = Date.now();
+        if (!visible) this.markAway(seat);
+        else if (!seat.ready) this.ready(client);
+      });
+      this.clock.setInterval(() => {
+        for (const seat of this.seats.values()) {
+          if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= 8000) this.markAway(seat);
+        }
+      }, 1000);
+    }
     this.onMessage('ready', (client) => this.ready(client));
     this.onMessage('restored', (client, state) => this.restored(client, state));
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
@@ -186,7 +200,11 @@ export class DuelRoom extends Room {
   }
 
   onDrop(client: Client) {
-    if (this.inviteId) return;
+    if (this.inviteId) {
+      const dropped = this.seats.get(client.sessionId);
+      if (dropped) this.markAway(dropped);
+      return;
+    }
     const seat = this.seats.get(client.sessionId);
     if (!this.started || this.ended || !seat || seat.expired) return;
     const now = performance.now();
@@ -213,13 +231,8 @@ export class DuelRoom extends Room {
   onLeave(client: Client) {
     if (this.inviteId) {
       const seat = this.seats.get(client.sessionId);
-      if (seat && this.started && !this.rules.finished && !this.saved?.snapshot.result) rememberDisconnect(this.inviteId, seat.slot);
+      if (seat) this.markAway(seat);
       this.seats.delete(client.sessionId);
-      if (seat && this.started && !this.rules.finished) this.broadcast('snapshot', this.snapshot([]));
-      if (seat && this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
-        this.input = idle;
-        this.physics.weapon.cancel();
-      }
       return;
     }
     const seat = this.seats.get(client.sessionId);
@@ -235,6 +248,18 @@ export class DuelRoom extends Room {
     seat.expired = true;
     this.resolveAbsences();
     if (!this.ended) this.publish();
+  }
+
+  private markAway(seat: Seat) {
+    if (!seat.ready || !this.inviteId || this.rules.finished) return;
+    seat.ready = false;
+    if (!this.started) return;
+    rememberDisconnect(this.inviteId, seat.slot);
+    if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
+      this.input = idle;
+      this.physics.weapon.cancel();
+    }
+    this.broadcast('snapshot', this.snapshot([]));
   }
 
   private resolveAbsences() {
@@ -284,6 +309,7 @@ export class DuelRoom extends Room {
     if (this.inviteId) {
       const deadline = returnDeadline(this.inviteId, seat.slot);
       if (deadline !== undefined && Date.now() >= deadline) { client.leave(); return; }
+      seat.lastPresence = Date.now();
       clearReturn(this.inviteId, seat.slot);
       seat.ready = true;
       this.sendTerrain(client);

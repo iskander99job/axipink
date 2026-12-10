@@ -13,7 +13,6 @@ interface HudState {
   result?: BattleResult;
   disconnected?: boolean;
   pauseStatus?: string;
-  awaitingOpponent?: boolean;
 }
 
 const phaseLabels = {
@@ -191,7 +190,7 @@ export class BattleHud {
     if (this.status.textContent !== status) this.status.textContent = status;
 
     const seconds = Math.max(0, Math.ceil(state.remaining - 1e-9));
-    const timer = state.awaitingOpponent ? '—' : String(seconds);
+    const timer = String(seconds);
     if (this.timer.textContent !== timer) {
       this.timer.textContent = timer;
       this.timer.classList.toggle('urgent', seconds <= 5);

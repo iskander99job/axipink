@@ -34,6 +34,18 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       && inviteCode.test(update.payload) && Number.isSafeInteger(update.user?.user_id)) {
       const user = String(update.user!.user_id);
       const code = update.payload;
+      const finished = await pool.query(`SELECT i.battle_id FROM duel_invites i JOIN players p
+        ON p.id IN (i.creator_id, i.opponent_id) WHERE i.code=$1 AND p.provider='max'
+        AND p.provider_user_id=$2 AND NOT p.banned AND i.started_at IS NOT NULL
+        AND i.battle_snapshot->'snapshot'->'result' IS NOT NULL`, [code, user]);
+      if (finished.rowCount) {
+        await send(user, { text: 'Бой завершён', attachments: [
+          { type: 'inline_keyboard', payload: { buttons: [[
+            { type: 'link', text: 'Результат боя', url: botUrl + '?startapp=play_' + finished.rows[0].battle_id },
+          ]] } },
+        ] });
+        return { success: true };
+      }
       for (let attempt = 0; attempt < 4; attempt++) {
         const { rows: [invite] } = await pool.query(`SELECT p.nickname FROM duel_invites i
           JOIN players p ON p.id=i.creator_id WHERE i.code=$1 AND i.expires_at>now() AND i.opponent_id IS NULL
@@ -90,7 +102,7 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       RETURNING i.battle_id, creator.provider_user_id AS creator`, [token, sub]);
     if (!invite) {
       const existing = await pool.query(`SELECT battle_id FROM duel_invites WHERE code=$1 AND opponent_id=$2
-        AND (started_at IS NOT NULL OR expires_at>now()) AND battle_snapshot->'snapshot'->'result' IS NULL`, [token, sub]);
+        AND (started_at IS NOT NULL OR expires_at>now())`, [token, sub]);
       return existing.rows[0] ?? reply.code(410).send();
     }
     await send(invite.creator, { text: 'Игрок принял приглашение на дуэль', attachments: [

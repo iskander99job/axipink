@@ -68,6 +68,17 @@ export class LanClient {
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
+    if (creatorDuel) {
+      const presence = () => {
+        if (!this.closed && this.latest && !this.latest.result && room.connection.isOpen) room.send('presence', !document.hidden);
+      };
+      const timer = window.setInterval(() => { if (!document.hidden) presence(); }, 2000);
+      document.addEventListener('visibilitychange', presence);
+      this.unsubscribers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', presence);
+      });
+    }
     room.onLeave(this.disconnect);
     room.onDrop(this.onDrop);
     room.onReconnect(this.onReconnect);
