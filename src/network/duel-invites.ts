@@ -1,17 +1,5 @@
 import { duelConfig } from './duel-config';
 
-export interface LobbyDuel {
-  id: string;
-  isCreator: boolean;
-  started: boolean;
-  played: boolean;
-  finished: boolean;
-  nickname: string | null;
-  avatarUrl: string | null;
-  code: string | null;
-  expiresAt: string;
-}
-
 export class DuelInvites {
   private readonly prefix: string;
   private readonly inFlight = new Map<string, Promise<string>>();
@@ -31,12 +19,12 @@ export class DuelInvites {
     return connectCreatorDuel(this.apiUrl, await response.json(), signal);
   }
 
-  async list(): Promise<LobbyDuel[]> {
-    const response = await fetch(new URL('/api/duel-invites', this.apiUrl), {
+  async resume(): Promise<string | null> {
+    const response = await fetch(new URL('/api/duel-invites/resume', this.apiUrl), {
       headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw Error('Не удалось загрузить список дуэлей.');
-    return response.json();
+    return (await response.json()).battle_id;
   }
 
   async accept(token: string) {
@@ -45,7 +33,9 @@ export class DuelInvites {
     const response = await fetch(new URL('/api/duel-invites/accept', this.apiUrl), {
       method: 'POST', headers, body: JSON.stringify({ token }), signal: AbortSignal.timeout(8000),
     });
-    return response.status;
+    if (response.status === 410 || response.status === 400) throw Error('Матч уже недействителен');
+    if (!response.ok) throw Error('Не удалось принять приглашение.');
+    return (await response.json()).battle_id as string;
   }
 
   async recordShared(code: string) {

@@ -2,6 +2,8 @@ import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
 import type { BattleSnapshot, MatchInfo, TerrainUpdate } from '../src/network/protocol';
 
+import { duelConfig } from '../src/network/duel-config';
+
 export interface FirstTurn {
   info: MatchInfo;
   snapshot: BattleSnapshot;
@@ -10,6 +12,17 @@ export interface FirstTurn {
 
 export const creatorRoom = 'creator-duel';
 const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();
+
+const returns = new Map<string, number>();
+export function rememberDisconnect(id: string, slot: number) {
+  const key = id + ':' + slot;
+  const timeout = duelConfig.reconnectSeconds * 1000;
+  const deadline = Date.now() + timeout;
+  returns.set(key, deadline);
+  setTimeout(() => { if (returns.get(key) === deadline) returns.delete(key); }, timeout).unref();
+}
+export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
+export function clearReturn(id: string, slot: number) { returns.delete(id + ':' + slot); }
 
 export function releaseCreatorRoom(id: string) { rooms.delete(id); }
 

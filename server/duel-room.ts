@@ -23,7 +23,7 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
 
 import type { Pool } from 'pg';
-import { creatorRoom, loadCreatorDuel, releaseCreatorRoom, type FirstTurn } from './creator-duel';
+import { rememberDisconnect, clearReturn, creatorRoom, loadCreatorDuel, releaseCreatorRoom, type FirstTurn } from './creator-duel';
 import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -175,6 +175,7 @@ export class DuelRoom extends Room {
     client.reconnectionToken = randomBytes(32).toString('base64url');
     const slot = this.inviteId ? client.auth.slot : Array.from(this.seats.values()).some((seat) => seat.slot === 0) ? 1 : 0;
     if ([...this.seats.values()].some(entry => entry.slot === slot)) throw Error('Дуэль уже открыта.');
+    if (this.inviteId) clearReturn(this.inviteId, slot);
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
   }
 
@@ -206,6 +207,7 @@ export class DuelRoom extends Room {
   onLeave(client: Client) {
     if (this.inviteId) {
       const seat = this.seats.get(client.sessionId);
+      if (seat && this.started && !this.rules.finished && !this.saved?.snapshot.result) rememberDisconnect(this.inviteId, seat.slot);
       this.seats.delete(client.sessionId);
       if (seat && this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
         this.input = idle;

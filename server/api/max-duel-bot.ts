@@ -7,6 +7,7 @@ const expired = 'Матч уже недействителен';
 const inviteCode = /^duel_[0-9a-f]{32}$/;
 type Update = {
   update_type?: string; timestamp?: number; payload?: string; user?: { user_id?: number };
+  message?: { body?: { mid?: string } };
   callback?: { callback_id?: string; payload?: string; user?: { user_id?: number } };
 };
 
@@ -41,8 +42,8 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
           await send(user, {
             text: invite.nickname + ' приглашает вас на дуэль',
             attachments: [{ type: 'inline_keyboard', payload: { buttons: [[
-              { type: 'link', text: 'Принять и играть', url: botUrl + '?startapp=accept_' + code },
-              { type: 'callback', text: 'Не принять', payload: 'decline_' + code },
+              { type: 'link', text: 'Сразиться', url: botUrl + '?startapp=accept_' + code },
+              { type: 'callback', text: 'Отказать', payload: 'decline_' + code },
             ]] } }],
           });
           break;
@@ -60,8 +61,14 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
             AND i.opponent_id IS NULL AND i.expires_at>clock_timestamp()
           RETURNING p.provider_user_id AS creator`, [token, user]);
         if (invite) {
-          const body = { text: 'Вызов не принят. Матч отменён' };
-          await Promise.all([send(user, body), send(invite.creator, body)]);
+          await send(invite.creator, { text: 'Игрок отказался от дуэли' });
+          const mid = update.message?.body?.mid;
+          if (mid) {
+            const response = await fetch('https://platform-api2.max.ru/messages?message_id=' + encodeURIComponent(mid), {
+              method: 'DELETE', headers: { Authorization: botToken }, signal: AbortSignal.timeout(6000),
+            });
+            if (!response.ok) console.error('MAX delete HTTP', response.status);
+          }
         } else await send(user, { text: expired });
       }
     }
@@ -80,10 +87,17 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       FROM players guest, players creator
       WHERE i.code=$1 AND guest.id=$2 AND NOT guest.banned AND creator.id=i.creator_id
         AND guest.id<>creator.id AND i.opponent_id IS NULL AND i.expires_at>clock_timestamp()
-      RETURNING creator.provider_user_id AS creator`, [token, sub]);
-    if (!invite) return reply.code(410).send();
-    const body = { text: 'Вызов принят' };
-    await Promise.all([send(player.provider_user_id, body), send(invite.creator, body)]);
-    return { accepted: true };
+      RETURNING i.battle_id, creator.provider_user_id AS creator`, [token, sub]);
+    if (!invite) {
+      const existing = await pool.query(`SELECT battle_id FROM duel_invites WHERE code=$1 AND opponent_id=$2
+        AND (started_at IS NOT NULL OR expires_at>now()) AND first_turn->'snapshot'->'result' IS NULL`, [token, sub]);
+      return existing.rows[0] ?? reply.code(410).send();
+    }
+    await send(invite.creator, { text: 'Игрок принял приглашение на дуэль', attachments: [
+      { type: 'inline_keyboard', payload: { buttons: [[
+        { type: 'link', text: 'Играть', url: botUrl + '?startapp=play_' + invite.battle_id },
+      ]] } },
+    ] });
+    return { battle_id: invite.battle_id };
   });
 }
