@@ -96,7 +96,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (!this.battle) this.resizeRoster(count);
   }
 
-  resetScenario(count: number, battle?: BattlePort) {
+  resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
     this.resetExtras();
     this.resizeRoster(0);
@@ -105,12 +105,12 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
     // Refresh Rapier's queries after rebuilding terrain and before adding the fighters.
     if (battle && count === 2) this.world.step();
-    const spawns = battle && count === 2 ? this.planDuelSpawns() : undefined;
+    const spawns = battle && count === 2 ? this.planDuelSpawns(random) : undefined;
     this.resizeRoster(count);
     spawns?.forEach((spawn, slot) => this.characters[slot].spawnAt(spawn, spawn.facing));
   }
 
-  private planDuelSpawns() {
+  private planDuelSpawns(random: () => number) {
     const { radius, halfSegment, spawnClearance, collisionOffset, groundReach, maxSlopeDegrees } = characterConfig;
     const height = halfSegment + radius;
     const { waterY } = this.mapConfig;
@@ -138,7 +138,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
     return chooseDuelSpawns(this.mapConfig.spawnPoints, this.width, resolve, (left, right) =>
       Math.hypot(right.x - left.x, Math.max(0, Math.abs(right.y - left.y) - 2 * halfSegment)) >
-        2 * radius + collisionOffset, Math.random);
+        2 * radius + collisionOffset, random);
   }
 
   get arenaWidth() { return this.width; }

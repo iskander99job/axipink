@@ -9,7 +9,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   let timer: NodeJS.Timeout;
   let running: Promise<void> | undefined;
   function cleanExpired() {
-    running ??= pool.query('DELETE FROM duel_invites WHERE opponent_id IS NULL AND expires_at <= now()')
+    running ??= pool.query('DELETE FROM duel_invites WHERE started_at IS NULL AND expires_at <= now()')
       .then(() => {})
       .catch(error => console.error('Ошибка очистки просроченных приглашений', error))
       .finally(() => { running = undefined; });
@@ -30,14 +30,14 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
-      `SELECT i.battle_id AS id, me.id=i.creator_id AS "isCreator", COALESCE((i.first_turn->'snapshot'->>'activeSlot')::int,0) <>
+      `SELECT i.battle_id AS id, me.id=i.creator_id AS "isCreator", i.started_at IS NOT NULL AS started, COALESCE((i.first_turn->'snapshot'->>'activeSlot')::int,0) <>
            CASE WHEN i.creator_id=me.id THEN 0 ELSE 1 END AS "played" ,
          (i.first_turn->'snapshot'->'result') IS NOT NULL AS finished, rival.nickname, rival.avatar_url AS "avatarUrl",
          CASE WHEN i.opponent_id IS NULL THEN i.code END AS code,
          i.expires_at AS "expiresAt"
        FROM players me JOIN duel_invites i ON me.id IN (i.creator_id, i.opponent_id)
        LEFT JOIN players rival ON rival.id = CASE WHEN i.creator_id = me.id THEN i.opponent_id ELSE i.creator_id END
-       WHERE me.id=$1 AND NOT me.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())
+       WHERE me.id=$1 AND NOT me.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())
        ORDER BY (i.opponent_id IS NOT NULL) DESC, i.created_at DESC, i.battle_id`, [sub]);
     return rows;
   });
@@ -48,7 +48,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { id } = request.params;
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
     const valid = await pool.query(`SELECT CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
-      WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())`, [id, sub]);
+      WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, sub]);
     if (!valid.rowCount) return reply.code(410).send();
     return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });

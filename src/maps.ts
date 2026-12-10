@@ -19,6 +19,6 @@ export const maps = {
 export type MapId = keyof typeof maps;
 export const mapIds = Object.keys(maps) as MapId[];
 
-export function randomMapId(): MapId {
-  return mapIds[Math.floor(Math.random() * mapIds.length)];
+export function randomMapId(random = Math.random): MapId {
+  return mapIds[Math.floor(random() * mapIds.length)];
 }

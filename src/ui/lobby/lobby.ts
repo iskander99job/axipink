@@ -352,7 +352,8 @@ inviteFriend.addEventListener('click', async () => {
     });
     if (status === 'shared') {
       const id = await invites.recordShared(code);
-      await openCreatorDuel(id);
+      void refreshDuels();
+      dialogs.inviteSent(() => void openCreatorDuel(id), () => closeModes());
     }
   } catch (error) {
     dialogs.error(error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)

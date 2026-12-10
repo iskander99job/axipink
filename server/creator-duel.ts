@@ -27,13 +27,14 @@ export async function reserveCreatorRoom(id: string, slot: number) {
 
 export async function loadCreatorDuel(pool: Pool, id: string) {
   const { rows: [row] } = await pool.query(
-    `SELECT i.first_turn, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
+    `SELECT i.expires_at, i.started_at, i.first_turn, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
      FROM duel_invites i JOIN players p ON p.id=i.creator_id
      LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1
-     AND (i.opponent_id IS NOT NULL OR i.expires_at>now())`, [id]);
+     AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id]);
   if (!row) throw Error('Матч уже недействителен.');
   return {
+    expiresAt: row.started_at ? undefined : Number(row.expires_at),
     saved: row.first_turn as FirstTurn | null,
     profiles: [
       { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url },

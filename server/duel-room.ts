@@ -42,6 +42,8 @@ const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
 export class DuelRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 80;
+  private markingStart = false;
+  private expiresAt?: number;
   private inviteId?: string;
   private pool?: Pool;
   private profiles?: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
@@ -81,6 +83,10 @@ export class DuelRoom extends Room {
       this.maxClients = 2;
       await this.setPrivate();
       const duel = await loadCreatorDuel(pool, inviteId);
+      this.expiresAt = duel.expiresAt;
+      if (duel.expiresAt) this.inviteTimeout = this.clock.setTimeout(() => {
+        if (!this.started) void this.disconnect(inviteExpiredCloseCode);
+      }, Math.max(0, duel.expiresAt - Date.now()));
       this.profiles = duel.profiles;
       this.saved = duel.saved ?? undefined;
     }
@@ -90,7 +96,13 @@ export class DuelRoom extends Room {
     }
     this.metrics = metrics;
     this.checkpoints = checkpoints;
-    this.mapId = this.saved?.info.mapId ?? randomMapId();
+    // The invite UUID fixes the map and spawn draw across room disposal and restarts.
+    let seed = parseInt(this.inviteId?.slice(0, 8) ?? '0', 16);
+    const random = this.inviteId ? () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    } : Math.random;
+    this.mapId = this.saved?.info.mapId ?? randomMapId(random);
     const arena = arenas.get(this.mapId);
     if (!arena) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
     const { source, version } = arena;
@@ -112,14 +124,14 @@ export class DuelRoom extends Room {
       }, (...args) => new CharacterController(...args));
     const ids = this.saved && [...this.saved.info.players, ...this.saved.info.fighters].map(item => item.id);
     this.rules = new DuelRules(this.physics, this.inviteId
-      ? { ...duelConfig, firstPlayerSlot: 0, turnSeconds: onlineConfig.liveTurnSeconds } : duelConfig, () => ids?.shift() ?? randomUUID(), (event) => {
+      ? { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds } : duelConfig, () => ids?.shift() ?? randomUUID(), (event) => {
       if (event.damage) this.cues.push({ type: 'damage' });
       if (event.dead) this.cues.push({ type: 'death' });
     }, (phase) => {
       if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
     });
     if (this.inviteId) {
-      this.physics.resetScenario(2, this.rules);
+      this.physics.resetScenario(2, this.rules, random);
       this.physics.weapon.aim.setDegrees(12);
       if (this.saved) {
         const { snapshot, terrain } = this.saved;
@@ -290,10 +302,24 @@ export class DuelRoom extends Room {
     this.publish();
   }
 
-  private resumeOnline() {
+  private async resumeOnline() {
     if ((this.started && !this.saved) || this.saved?.snapshot.result) return;
-    const slot = this.saved?.snapshot.activeSlot ?? 0;
-    if (![...this.seats.values()].some(seat => seat.ready && seat.slot === slot)) return;
+    const bothReady = () => this.seats.size === 2 && [...this.seats.values()].every(seat => seat.ready);
+    if (!bothReady() || this.markingStart) return;
+    if (this.expiresAt !== undefined) {
+      this.markingStart = true;
+      try {
+        const updated = await this.pool!.query(`UPDATE duel_invites SET started_at=now()
+          WHERE battle_id=$1 AND opponent_id IS NOT NULL AND expires_at>clock_timestamp() RETURNING battle_id`, [this.inviteId]);
+        if (!updated.rowCount) { await this.disconnect(inviteExpiredCloseCode); return; }
+        this.expiresAt = undefined;
+        this.inviteTimeout?.clear();
+      } catch {
+        void this.disconnect();
+        return;
+      } finally { this.markingStart = false; }
+      if (!bothReady()) return;
+    }
     this.saved = undefined;
     this.started = true;
     this.ended = false;
@@ -406,10 +432,9 @@ export class DuelRoom extends Room {
 
   private async finishFirstTurn(frame: FirstTurn) {
     try {
-      const result = await this.pool!.query(`UPDATE duel_invites SET first_turn=$2,
-        expires_at=now()+make_interval(hours => $3)
-        WHERE battle_id=$1 AND COALESCE((first_turn->'snapshot'->>'tick')::bigint,-1)<$4`,
-        [this.inviteId, frame, onlineConfig.unstartedDuelTimeoutHours, frame.snapshot.tick]);
+      const result = await this.pool!.query(`UPDATE duel_invites SET first_turn=$2
+        WHERE battle_id=$1 AND COALESCE((first_turn->'snapshot'->>'tick')::bigint,-1)<$3`,
+        [this.inviteId, frame, frame.snapshot.tick]);
       if (!result.rowCount) { await this.disconnect(); return; }
     } catch (error) {
       console.error('Ошибка сохранения первого хода', error);

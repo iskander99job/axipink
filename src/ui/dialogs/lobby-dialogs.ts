@@ -12,6 +12,7 @@ const searchCancel = search.querySelector<HTMLButtonElement>('.popup-cancel')!;
 const acknowledge = error.querySelector<HTMLButtonElement>('button')!;
 
 export function createLobbyDialogs(modes: HTMLDialogElement) {
+  const openDuel = error.querySelector<HTMLButtonElement>('#popup-open-duel')!;
   let onDismiss: (() => void) | undefined;
   let previousFocus: HTMLElement | null = null;
 
@@ -51,6 +52,13 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   };
 
   return {
+    inviteSent(open: () => void, close: () => void) {
+      this.error('Когда игрок примет или не примет приглашение, бот отправит вам сообщение.', 'Приглашение отправлено');
+      acknowledge.textContent = 'Закрыть';
+      openDuel.hidden = false;
+      openDuel.onclick = () => { hide(false); open(); };
+      onDismiss = () => { hide(false); close(); };
+    },
     loading(message: string, cancel?: () => void) {
       loadingStatus.textContent = message;
       loadingCancel.hidden = !cancel;
@@ -63,6 +71,9 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
     error(message: string, title = 'Ошибка') {
       error.querySelector<HTMLElement>('#error-title')!.textContent = title;
       error.querySelector<SVGElement>('.error-art')!.style.display = title === 'Ошибка' ? '' : 'none';
+      acknowledge.textContent = 'Понятно';
+      openDuel.hidden = true;
+      openDuel.onclick = null;
       errorMessage.textContent = message;
       show(error, acknowledge, () => hide());
     },

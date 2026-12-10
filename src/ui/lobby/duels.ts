@@ -45,6 +45,7 @@ export function mountDuels(home: HTMLElement, share: (code: string) => Promise<v
     name.textContent = duel.nickname ?? 'Приглашение';
     const status = document.createElement('small');
     status.textContent = duel.played ? 'Ход соперника' : 'Твой ход';
+    if (!duel.started) status.textContent = duel.code ? 'Ждём принятия' : 'Ожидание на карте';
     if (duel.finished) status.textContent = 'Бой завершён';
     if (duel.code && full) status.textContent += ` · Осталось ${minutes} мин`;
     label.append(name, status);

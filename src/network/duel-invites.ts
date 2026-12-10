@@ -3,6 +3,7 @@ import { duelConfig } from './duel-config';
 export interface LobbyDuel {
   id: string;
   isCreator: boolean;
+  started: boolean;
   played: boolean;
   finished: boolean;
   nickname: string | null;
