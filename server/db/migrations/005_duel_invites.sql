@@ -3,7 +3,8 @@ CREATE TABLE duel_invites (
   creator_id uuid NOT NULL REFERENCES players(id),
   opponent_id uuid REFERENCES players(id) CHECK (opponent_id <> creator_id),
   started_at timestamptz,
-  first_turn jsonb,
+  battle_snapshot jsonb,
+  resume_after_restart boolean NOT NULL DEFAULT false,
   code text NOT NULL UNIQUE CHECK (code ~ '^duel_[0-9a-f]{32}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL
