@@ -29,6 +29,14 @@ export class DuelInvites {
     return connectCreatorDuel(this.apiUrl, seat, signal);
   }
 
+  async accepted(): Promise<{ id: string; name: string }[]> {
+    const response = await fetch(new URL('/api/duel-invites/accepted', this.apiUrl), {
+      headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return [];
+    return response.json();
+  }
+
   async progress(): Promise<{ rank: number | null; xp: number; coins: number }> {
     const response = await fetch(new URL('/api/player', this.apiUrl), {
       headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),
