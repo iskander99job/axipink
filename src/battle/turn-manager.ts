@@ -11,6 +11,7 @@ export class TurnManager {
   private windLevel = 0;
 
   get wind() { return this.windLevel; }
+  restoreWind(level: number) { this.windLevel = level; }
   private settleElapsed = 0;
   private quietElapsed = 0;
   private shotTaken = false;

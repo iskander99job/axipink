@@ -44,11 +44,11 @@ export function mountDuels(home: HTMLElement, share: (code: string) => Promise<v
     const name = document.createElement('strong');
     name.textContent = duel.nickname ?? 'Приглашение';
     const status = document.createElement('small');
-    status.textContent = duel.isCreator ? (duel.played ? 'Ход соперника' : 'Твой ход') : 'Вызов принят';
+    status.textContent = duel.played ? 'Ход соперника' : 'Твой ход';
     if (duel.finished) status.textContent = 'Бой завершён';
     if (duel.code && full) status.textContent += ` · Осталось ${minutes} мин`;
     label.append(name, status);
-    if (duel.isCreator) {
+    {
       const button = document.createElement('button');
       button.className = 'duel-open';
       button.append(portrait, label);
@@ -57,7 +57,7 @@ export function mountDuels(home: HTMLElement, share: (code: string) => Promise<v
         void open(duel.id);
       };
       entry.append(button);
-    } else entry.append(portrait, label);
+    }
     if (duel.code) {
       const button = document.createElement('button');
       button.className = 'duel-share';

@@ -13,7 +13,7 @@ const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.creat
 
 export function releaseCreatorRoom(id: string) { rooms.delete(id); }
 
-export async function reserveCreatorRoom(id: string) {
+export async function reserveCreatorRoom(id: string, slot: number) {
   let room = rooms.get(id);
   if (!room) {
     room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
@@ -22,7 +22,7 @@ export async function reserveCreatorRoom(id: string) {
     });
     rooms.set(id, room);
   }
-  return matchMaker.reserveSeatFor(await room, {}, { creator: true });
+  return matchMaker.reserveSeatFor(await room, {}, { slot });
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string) {

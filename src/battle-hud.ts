@@ -75,9 +75,11 @@ export class BattleHud {
       this.overhead.append(tag);
       this.labels.push({ root: tag, number });
       const score = document.createElement('div');
-      score.className = this.scores.length === 0 ? 'fighter' : 'fighter fighter-right';
+      const local = player.id === (localPlayerId ?? players[0]?.id);
+      score.style.order = local ? '0' : '1';
+      score.className = local ? 'fighter' : 'fighter fighter-right';
       const avatar = document.createElement('span');
-      avatar.className = this.scores.length === 0 ? 'avatar avatar-player' : 'avatar avatar-opponent';
+      avatar.className = local ? 'avatar avatar-player' : 'avatar avatar-opponent';
       avatar.setAttribute('aria-hidden', 'true');
 
       const stats = document.createElement('div');

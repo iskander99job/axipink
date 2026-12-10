@@ -30,7 +30,8 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
-      `SELECT i.battle_id AS id, me.id=i.creator_id AS "isCreator", i.first_turn IS NOT NULL AS "played",
+      `SELECT i.battle_id AS id, me.id=i.creator_id AS "isCreator", COALESCE((i.first_turn->'snapshot'->>'activeSlot')::int,0) <>
+           CASE WHEN i.creator_id=me.id THEN 0 ELSE 1 END AS "played" ,
          (i.first_turn->'snapshot'->'result') IS NOT NULL AS finished, rival.nickname, rival.avatar_url AS "avatarUrl",
          CASE WHEN i.opponent_id IS NULL THEN i.code END AS code,
          i.expires_at AS "expiresAt"
@@ -46,10 +47,10 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { id } = request.params;
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return reply.code(400).send();
-    const valid = await pool.query(`SELECT 1 FROM duel_invites i JOIN players p ON p.id=i.creator_id
+    const valid = await pool.query(`SELECT CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
       WHERE i.battle_id=$1 AND p.id=$2 AND NOT p.banned AND (i.opponent_id IS NOT NULL OR i.expires_at>now())`, [id, sub]);
     if (!valid.rowCount) return reply.code(410).send();
-    return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id));
+    return reply.header('Cache-Control', 'no-store').send(await reserveCreatorRoom(id, valid.rows[0].slot));
   });
 
   api.post<{ Body: { code: string } }>('/api/duel-invites', async (request, reply) => {
