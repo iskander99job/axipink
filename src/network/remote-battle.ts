@@ -196,7 +196,7 @@ export class RemoteBattle implements WeaponInputPort {
       this.lastHp[slot] = hp;
     });
     const pauseMessage = this.network.reconnecting ? 'Переподключение к бою…' :
-      this.network.paused ? 'Соперник отключился. Ожидание переподключения…' : undefined;
+      this.network.paused ? `Соперник отключился. ${this.network.pauseStatus ?? 'Ждём переподключения'}` : undefined;
     this.notice.update(pauseMessage, this.finished, now);
     const playerId = this.network.info.players[state.activeSlot]?.id;
     this.hud.render(now, shake, { ...state, playerId, awaitingOpponent: this.network.creatorDuel && state.activeSlot !== this.network.info.slot,

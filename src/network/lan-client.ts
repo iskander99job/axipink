@@ -80,7 +80,7 @@ export class LanClient {
   get paused() { return this.restoring || this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
     if (this.creatorDuel && this.latest?.phase === 'BATTLE_START') return 'Ждём соперника';
-    if (this.creatorDuel && this.latest && this.latest.activeSlot !== this.info.slot && !this.latest.result) return 'Ход соперника';
+    if (this.creatorDuel && !this.paused && this.latest && this.latest.activeSlot !== this.info.slot && !this.latest.result) return 'Ход соперника';
     if (this.closed || this.latest?.result || !this.paused) return;
     const received = this.received.at(-1);
     const deadline = this.restoring ? this.localDeadline :

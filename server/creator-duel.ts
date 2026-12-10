@@ -16,11 +16,13 @@ const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.creat
 const returns = new Map<string, number>();
 export function rememberDisconnect(id: string, slot: number) {
   const key = id + ':' + slot;
+  if (returns.has(key)) return;
   const timeout = duelConfig.reconnectSeconds * 1000;
   const deadline = Date.now() + timeout;
   returns.set(key, deadline);
-  setTimeout(() => { if (returns.get(key) === deadline) returns.delete(key); }, timeout).unref();
+
 }
+export function returnDeadline(id: string, slot: number) { return returns.get(id + ':' + slot); }
 export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
 export function clearReturn(id: string, slot: number) { returns.delete(id + ':' + slot); }
 
@@ -36,12 +38,13 @@ export async function restoreRestartedDuels(pool: Pool) {
   for (const { battle_id } of rows) {
     rememberDisconnect(battle_id, 0);
     rememberDisconnect(battle_id, 1);
+    await getRoom(battle_id);
   }
 }
 
-export function releaseCreatorRoom(id: string) { rooms.delete(id); }
+export function releaseCreatorRoom(id: string) { rooms.delete(id); clearReturn(id, 0); clearReturn(id, 1); }
 
-export async function reserveCreatorRoom(id: string, slot: number) {
+function getRoom(id: string) {
   let room = rooms.get(id);
   if (!room) {
     room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
@@ -50,7 +53,13 @@ export async function reserveCreatorRoom(id: string, slot: number) {
     });
     rooms.set(id, room);
   }
-  return matchMaker.reserveSeatFor(await room, {}, { slot });
+  return room;
+}
+
+export async function reserveCreatorRoom(id: string, slot: number) {
+  const deadline = returnDeadline(id, slot);
+  if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
+  return matchMaker.reserveSeatFor(await getRoom(id), {}, { slot });
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string) {

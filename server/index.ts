@@ -27,7 +27,6 @@ const arenas = new Map(Array.from(sources, ([id, source]) => [id, {
 const pool = createPool();
 try {
   await assertSchema(pool);
-  await restoreRestartedDuels(pool);
 } catch (error) {
   await pool.end();
   throw Error(`PostgreSQL недоступен или схема не актуальна. ${schemaErrorDescription(error)} Проверьте подключение и выполните npm run db:migrate.`);
@@ -56,6 +55,7 @@ server.define(privateDuelRoom, DuelRoom, roomOptions);
 server.define(creatorRoom, CreatorRoom, { ...roomOptions, pool });
 try {
   await server.listen(metrics ? 0 : lanPort, metrics ? '127.0.0.1' : '0.0.0.0');
+  await restoreRestartedDuels(pool);
   // Dispatch each HTTP request once. WebSocket upgrades stay with Colyseus.
   const gameHandlers = http.listeners('request');
   http.removeAllListeners('request');
