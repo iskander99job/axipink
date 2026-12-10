@@ -29,14 +29,6 @@ export class DuelInvites {
     return connectCreatorDuel(this.apiUrl, seat, signal);
   }
 
-  async nextPlayEvent(): Promise<{ id: string; name: string } | null> {
-    const response = await fetch(new URL('/api/duel-invites/play-event', this.apiUrl), {
-      headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(26000),
-    });
-    if (!response.ok) throw Error('Соединение с ботом недоступно.');
-    return (await response.json()).link;
-  }
-
   async progress(): Promise<{ rank: number | null; xp: number; coins: number }> {
     const response = await fetch(new URL('/api/player', this.apiUrl), {
       headers: this.headers, cache: 'no-store', signal: AbortSignal.timeout(8000),

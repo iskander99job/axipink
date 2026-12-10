@@ -153,7 +153,6 @@ function closeModes(restoreFocus = true) {
 function showLobby(online = false) {
   shell.classList.add('menu-open');
   menu.hidden = false;
-  queueMicrotask(showPlayRequest);
   if (online) openModes();
   else play.focus({ preventScroll: true });
 }
@@ -238,59 +237,6 @@ function showProfile(profile: UserProfile) {
 }
 
 let duelInvites: DuelInvites | undefined;
-function currentLaunch() {
-  const data = new URLSearchParams(location.hash.slice(1)).get('WebAppData');
-  return (data && new URLSearchParams(data).get('start_param')) || orientation.bridge.startParam;
-}
-
-let lastLaunch: string | undefined;
-let playRequest: { id: string; name: string } | null = null;
-function showPlayRequest() {
-  if (!playRequest || menu.hidden || pending) return;
-  const link = playRequest;
-  playRequest = null;
-  dialogs.acceptedDuels([link], id => void openCreatorDuel(id));
-}
-
-async function listenForPlay(invites: DuelInvites) {
-  while (invites === duelInvites) {
-    try {
-      const link = await invites.nextPlayEvent();
-      if (link && invites === duelInvites) {
-        playRequest = link;
-        showPlayRequest();
-      }
-    } catch { await new Promise(resolve => setTimeout(resolve, 2000)); }
-  }
-}
-async function activateLobby() {
-  const invites = duelInvites;
-  if (!invites || document.hidden || menu.hidden || pending) return;
-
-  const start = currentLaunch();
-  try {
-    if (start && start !== lastLaunch && /^(play_|accept_)/.test(start)) {
-      lastLaunch = start;
-      const id = start.startsWith('play_') ? start.slice(5) : await invites.accept(start.slice(7));
-      if (invites === duelInvites && !menu.hidden) await openCreatorDuel(id);
-      return;
-    }
-    showPlayRequest();
-  } catch {
-    // Refocusing the window can also happen offline. Keep the current lobby available.
-  }
-}
-
-let activationTimer: number;
-function scheduleActivation() {
-  window.clearTimeout(activationTimer);
-  activationTimer = window.setTimeout(() => void activateLobby(), 120);
-}
-window.addEventListener('focus', scheduleActivation);
-window.addEventListener('hashchange', scheduleActivation);
-window.addEventListener('pageshow', scheduleActivation);
-document.addEventListener('visibilitychange', scheduleActivation);
-
 let requestedInitData: string | undefined;
 
 const orientation = new OrientationManager(
@@ -470,10 +416,8 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
-    const start = currentLaunch() ?? new URLSearchParams(initData).get('start_param') ?? undefined;
-    lastLaunch = start;
+    const start = new URLSearchParams(initData).get('start_param') ?? orientation.bridge.startParam;
     const invites = duelInvites;
-    void lobbyReady.then(() => listenForPlay(invites));
     void lobbyReady.then(async () => {
       if (invites !== duelInvites) return;
       try {

@@ -52,18 +52,6 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   };
 
   return {
-    acceptedDuels(duels: { id: string; name: string }[], open: (id: string) => void) {
-      this.error(duels.length === 1 ? duels[0].name + ' принимает ваш вызов.' : 'Выберите соперника.', 'Приглашение принято');
-      acknowledge.textContent = 'Закрыть';
-      for (const duel of duels) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.acceptedDuel = '';
-        button.textContent = duels.length === 1 ? 'Открыть дуэль' : duel.name;
-        button.onclick = () => { hide(false); open(duel.id); };
-        openDuel.after(button);
-      }
-    },
     busyDuel(open: () => void) {
       this.error('У вас уже идёт бой.', 'Дуэль');
       openDuel.textContent = 'Вернуться в текущий бой';
@@ -91,7 +79,6 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       error.querySelector<HTMLElement>('#error-title')!.textContent = title;
       error.querySelector<SVGElement>('.error-art')!.style.display = title === 'Ошибка' ? '' : 'none';
       acknowledge.textContent = 'Понятно';
-      error.querySelectorAll('[data-accepted-duel]').forEach(button => button.remove());
       openDuel.hidden = true;
       openDuel.onclick = null;
       errorMessage.textContent = message;

@@ -14,29 +14,6 @@ type Update = {
 export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: string) {
   const secret = process.env.MAX_WEBHOOK_SECRET;
   const botUrl = 'https://max.ru/se15169209_bot';
-  type DuelLink = { id: string; name: string };
-  const listeners = new Map<string, Set<(link: DuelLink) => void>>();
-  api.get('/api/duel-invites/play-event', async (request, reply) => {
-    if (!api.jwt) return reply.code(503).send();
-    const { sub } = await request.jwtVerify<{ sub: string }>();
-    reply.header('Cache-Control', 'no-store');
-    const link = await new Promise<DuelLink | null>(resolve => {
-      const group = listeners.get(sub) ?? new Set();
-      const close = () => finish(null);
-      const finish = (value: DuelLink | null) => {
-        clearTimeout(timer);
-        reply.raw.off('close', close);
-        group.delete(finish);
-        if (!group.size) listeners.delete(sub);
-        resolve(value);
-      };
-      const timer = setTimeout(close, 20000);
-      group.add(finish);
-      listeners.set(sub, group);
-      reply.raw.once('close', close);
-    });
-    return { link };
-  });
   async function send(user: string, body: object) {
     try {
       const response = await fetch('https://platform-api2.max.ru/messages?user_id=' + encodeURIComponent(user), {
@@ -88,29 +65,6 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
       }
     } else if (update?.update_type === 'message_callback') {
       const cb = update.callback;
-      if (cb?.callback_id && Number.isSafeInteger(cb.user?.user_id) && /^play_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(cb.payload ?? '')) {
-        const user = String(cb.user!.user_id);
-        const id = cb.payload!.slice(5);
-        const { rows: [duel] } = await pool.query(`SELECT p.id, rival.nickname FROM duel_invites i
-          JOIN players p ON p.id=i.creator_id JOIN players rival ON rival.id=i.opponent_id
-          WHERE i.battle_id=$1 AND p.provider='max' AND p.provider_user_id=$2 AND NOT p.banned
-          AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id, user]);
-        const listener = duel && Array.from(listeners.get(duel.id) ?? []).at(-1);
-        if (listener) listener({ id, name: duel.nickname });
-        else if (duel) await send(user, { text: 'Откройте игру, чтобы перейти к дуэли.', attachments: [
-          { type: 'inline_keyboard', payload: { buttons: [[
-            { type: 'link', text: 'Открыть игру', url: botUrl + '?startapp=play_' + id },
-          ]] } },
-        ] });
-        else await send(user, { text: expired });
-        const answer = await fetch('https://platform-api2.max.ru/answers?callback_id=' + encodeURIComponent(cb.callback_id), {
-          method: 'POST', headers: { Authorization: botToken, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notification: listener ? 'Дуэль доступна в открытой игре' : duel ? 'Ссылка отправлена в чат' : expired }),
-          signal: AbortSignal.timeout(6000),
-        }).catch(() => undefined);
-        if (!answer?.ok) console.error('MAX callback answer failed', answer?.status);
-        return { success: true };
-      }
       const token = cb?.payload?.startsWith('decline_') ? cb.payload.slice(8) : '';
       if (cb?.callback_id && Number.isSafeInteger(cb.user?.user_id) && cb.payload?.startsWith('decline_')) {
         const user = String(cb.user!.user_id);
@@ -153,7 +107,7 @@ export function registerMaxDuelBot(api: FastifyInstance, pool: Pool, botToken?: 
     }
     await send(invite.creator, { text: 'Игрок принял приглашение на дуэль', attachments: [
       { type: 'inline_keyboard', payload: { buttons: [[
-        { type: 'callback', text: 'Играть', payload: 'play_' + invite.battle_id },
+        { type: 'link', text: 'Играть', url: botUrl + '?startapp=play_' + invite.battle_id },
       ]] } },
     ] });
     return { battle_id: invite.battle_id };
