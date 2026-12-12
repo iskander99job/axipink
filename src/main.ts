@@ -142,7 +142,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const session = () => remote ?? battle;
   const movementLocked = () => controlsLocked() || !(session()?.canMove ?? !physics?.weapon.projectiles.count);
   const weaponLocked = () => controlsLocked() || !(session()?.canControl ?? !physics?.weapon.projectiles.count);
-  const characterInput = bindCharacterInput(movementLocked);
+  const onlineBattle = remote;
+  const characterInput = bindCharacterInput(
+    () => movementLocked() || (!!onlineBattle && document.hidden),
+    onlineBattle && ((input) => onlineBattle.updateMovement(input)),
+  );
   const weaponInput = bindWeaponInput(weaponLocked, () => !battle?.botTurn);
   const controls = terrainControls(world, orientation, () => inputLocked() || !!(remote ?? battle), (message) => console.warn(message));
 
@@ -182,7 +186,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     mapInput?.reset();
     characterInput.clear();
     weaponInput.cancel();
-    remote?.stopInput();
+    remote?.cancel();
     resetVolume();
   }
 
@@ -248,10 +252,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   }
   if (remote) {
     weaponInput.enable(remote);
-    remote.bindInput(characterInput.read, () => {
-      characterInput.clear();
-      weaponInput.cancel();
-    });
+    remote.bindInput(characterInput.clear, weaponInput.cancel);
   }
   follow.disabled = false;
   mode.disabled = !!remote;
@@ -286,7 +287,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     physics?.frame(now, characterInput.read);
     const locked = movementLocked();
     if (locked !== wasMovementLocked) {
-      if (locked) characterInput.clear();
+      if (locked && !remote) characterInput.clear();
       characterInput.setEnabled(!locked);
       wasMovementLocked = locked;
     }

@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, online]
+    branches: [main, online, client-side-prediction]
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/online'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/online' || github.ref == 'refs/heads/client-side-prediction'
     needs: build
     runs-on: ubuntu-latest
     permissions:

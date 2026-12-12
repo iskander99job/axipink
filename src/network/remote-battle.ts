@@ -18,6 +18,8 @@ import type { LanClient } from './lan-client';
 import { snapshotIntervalMs } from './protocol';
 import type { FighterPose } from './protocol';
 
+const inputHeartbeatMs = 50;
+
 const mix = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
 
 class RemoteFighter {
@@ -61,6 +63,10 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
   private lastHp: number[];
   private interval?: number;
+  private inputHeartbeat?: number;
+  private direction: CharacterCommand['direction'] = 0;
+  private movementTurn?: number;
+  private clearMovement?: () => void;
   private unsubscribe?: () => void;
   private desiredAngle = 0;
   private desiredTurn = -1;
@@ -122,25 +128,63 @@ export class RemoteBattle implements WeaponInputPort {
     if (this.localTurn) this.network.send({ type: 'cancel' });
   }
 
-  stopInput() {
-    if (this.localTurn && this.network.latest?.canMove) this.network.send({ type: 'move', direction: 0 });
+  private stopInput() {
+    this.clearMovement?.();
     this.cancel();
   }
 
-  bindInput(readInput: () => CharacterCommand, clear: () => void) {
+  updateMovement({ direction, jump }: CharacterCommand) {
+    if (direction === 0 && !jump) {
+      this.stopMovement();
+      return;
+    }
+    if (!this.canMove || document.hidden || (direction === this.direction && !jump)) return;
+    if (!this.network.send({ type: 'move', direction, jump })) {
+      this.clearMovement?.();
+      return;
+    }
+    if (direction === this.direction) return;
+
+    window.clearInterval(this.inputHeartbeat);
+    this.direction = direction;
+    if (direction === 0) return;
+    this.movementTurn = this.network.latest?.turn;
+    this.inputHeartbeat = window.setInterval(() => {
+      if (!this.canMove || document.hidden || !this.network.send({ type: 'move', direction: this.direction })) {
+        this.clearMovement?.();
+      }
+    }, inputHeartbeatMs);
+  }
+
+  private stopMovement() {
+    if (this.direction === 0) return;
+    window.clearInterval(this.inputHeartbeat);
+    this.direction = 0;
+    if (this.localTurn && this.movementTurn === this.network.latest?.turn) {
+      this.network.send({ type: 'move', direction: 0 });
+    }
+  }
+
+  bindInput(clearMovement: () => void, cancelWeapon: () => void) {
+    this.clearMovement = clearMovement;
     let turn = this.network.latest?.turn;
     let paused = this.network.paused;
+    let canMove = this.canMove;
     this.unsubscribe = this.network.onChange(() => {
+      const nextCanMove = this.canMove;
       if (turn !== this.network.latest?.turn || paused !== this.network.paused) {
         turn = this.network.latest?.turn;
         paused = this.network.paused;
         this.desiredTurn = -1;
         this.aimChanged = false;
-        clear();
+        clearMovement();
+        cancelWeapon();
+      } else if (canMove && !nextCanMove) {
+        clearMovement();
       }
+      canMove = nextCanMove;
     });
     this.interval = window.setInterval(() => {
-      if (this.canMove && !document.hidden) this.network.send({ type: 'move', ...readInput() });
       if (this.aimChanged && this.canAim && this.desiredTurn === this.network.latest?.turn) {
         this.network.send({ type: 'aim', angle: this.angle });
       }
@@ -205,6 +249,8 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   dispose(preserve = false) {
+    this.clearMovement?.();
+    window.clearInterval(this.inputHeartbeat);
     window.clearInterval(this.interval);
     this.unsubscribe?.();
     this.network.dispose(preserve);

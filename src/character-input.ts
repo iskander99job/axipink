@@ -11,17 +11,46 @@ function keyAction(code: string): Action | undefined {
   }
 }
 
-export function bindCharacterInput(locked: () => boolean) {
+export function bindCharacterInput(locked: () => boolean, onChange?: (input: CharacterCommand) => void) {
   const keys = new Set<string>();
   const pointers = new Map<number, Action>();
   const buttons = document.querySelectorAll<HTMLButtonElement>('.hud-button[data-action]');
   const buttonKeys = new Map<string, Action>();
   let jump: Jump | undefined;
+  let direction: CharacterCommand['direction'] = 0;
   const abort = new AbortController();
   const options = { signal: abort.signal };
 
   function press(action: Action) {
-    if (action === 'jump' || action === 'backflip') jump = action;
+    if (action !== 'jump' && action !== 'backflip') return;
+    if (onChange) publish(action);
+    else jump = action;
+  }
+
+  function readDirection(): CharacterCommand['direction'] {
+    let left = false, right = false;
+    for (const key of keys) {
+      const action = keyAction(key);
+      left ||= action === 'left';
+      right ||= action === 'right';
+    }
+    for (const action of buttonKeys.values()) {
+      left ||= action === 'left';
+      right ||= action === 'right';
+    }
+    for (const action of pointers.values()) {
+      left ||= action === 'left';
+      right ||= action === 'right';
+    }
+    return left === right ? 0 : left ? -1 : 1;
+  }
+
+  function publish(action?: Jump) {
+    if (!onChange) return;
+    const next = locked() ? 0 : readDirection();
+    if (next === direction && !action) return;
+    direction = next;
+    onChange({ direction, jump: action });
   }
 
   function syncButtons() {
@@ -44,16 +73,18 @@ export function bindCharacterInput(locked: () => boolean) {
     }
     jump = undefined;
     syncButtons();
+    publish();
   }
 
   for (const button of buttons) {
     const action = button.dataset.action as Action;
     button.addEventListener('pointerdown', (event) => {
-      if (locked() || event.button !== 0) return;
+      if (locked() || event.button !== 0 || (onChange && pointers.has(event.pointerId))) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, action);
       syncButtons();
+      publish();
     }, options);
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       button.addEventListener(type, (event) => {
@@ -64,19 +95,25 @@ export function bindCharacterInput(locked: () => boolean) {
               event.clientY >= bounds.top && event.clientY <= bounds.bottom) press(action);
         }
         syncButtons();
+        publish();
       }, options);
     }
     button.addEventListener('keydown', (event) => {
-      if ((action !== 'left' && action !== 'right') || (event.code !== 'Space' && event.code !== 'Enter')) return;
+      if (event.code !== 'Space' && event.code !== 'Enter') return;
+      const movement = action === 'left' || action === 'right';
+      if (!movement && !onChange) return;
       event.preventDefault();
-      if (event.repeat || locked()) return;
+      if (event.repeat || locked() || (onChange && buttonKeys.has(event.code))) return;
       buttonKeys.set(event.code, action);
+      if (!movement) press(action);
       syncButtons();
+      publish();
     }, options);
     button.addEventListener('blur', () => {
-      if (action !== 'left' && action !== 'right') return;
+      if (!onChange && action !== 'left' && action !== 'right') return;
       buttonKeys.clear();
       syncButtons();
+      publish();
     }, options);
     button.addEventListener('click', (event) => {
       if (event.detail === 0 && !locked()) press(action);
@@ -93,12 +130,16 @@ export function bindCharacterInput(locked: () => boolean) {
     const action = keyAction(event.code);
     if (!action || (event.repeat && !keys.has(event.code))) return;
     event.preventDefault();
+    const alreadyHeld = keys.has(event.code);
     keys.add(event.code);
-    if (!event.repeat) press(action);
+    if (!event.repeat && (!onChange || !alreadyHeld)) press(action);
+    if (!alreadyHeld && (action === 'left' || action === 'right')) publish();
   }, options);
   window.addEventListener('keyup', (event) => {
-    keys.delete(event.code);
-    if (buttonKeys.delete(event.code)) syncButtons();
+    const released = keys.delete(event.code);
+    const buttonReleased = buttonKeys.delete(event.code);
+    if (buttonReleased) syncButtons();
+    if (released || buttonReleased) publish();
   }, options);
   window.addEventListener('blur', clear, options);
 
@@ -110,21 +151,7 @@ export function bindCharacterInput(locked: () => boolean) {
         jump = undefined;
         return { direction: 0 };
       }
-      let left = false, right = false;
-      for (const key of keys) {
-        const action = keyAction(key);
-        left ||= action === 'left';
-        right ||= action === 'right';
-      }
-      for (const action of buttonKeys.values()) {
-        left ||= action === 'left';
-        right ||= action === 'right';
-      }
-      for (const action of pointers.values()) {
-        left ||= action === 'left';
-        right ||= action === 'right';
-      }
-      const input: CharacterCommand = { direction: left === right ? 0 : left ? -1 : 1, jump };
+      const input: CharacterCommand = { direction: readDirection(), jump };
       jump = undefined;
       return input;
     },
