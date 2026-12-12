@@ -156,9 +156,17 @@ export class MovementPrediction {
     const seed = candidate.snapshot.movementPrediction!;
     if (!this.basis) this.startedAt = candidate.serverAt;
     const target = this.tickAt(now);
-    // A server tick can land between two local boundaries. Round to the nearest
-    // boundary so sub-millisecond delivery jitter does not add a replay step.
-    const anchor = Math.min(target, Math.round((candidate.serverAt - this.startedAt) / stepMs));
+    const wallAnchor = Math.min(target, Math.round((candidate.serverAt - this.startedAt) / stepMs));
+    let anchor = wallAnchor;
+    for (const command of pending) {
+      if (!this.matchesCommand(candidate, command, characterId)) continue;
+      if (command.direction !== seed.heldDirection || command.jump) {
+        // ACK, not snapshot time, determines which input is already in the seed.
+        // Leave room for every original tick after the first unresolved change.
+        anchor = Math.min(anchor, this.commandTick(command) - 1);
+        break;
+      }
+    }
     if (target - anchor > maxReplaySteps) {
       this.reset();
       return;
@@ -175,14 +183,31 @@ export class MovementPrediction {
     this.expires = anchor + seed.remainingTicks;
     this.fell = false;
     for (const command of pending) {
-      if (command.characterId === characterId) this.accept(candidate.session, command);
+      if (!this.matchesCommand(candidate, command, characterId)) continue;
+      const tick = this.commandTick(command);
+      if (tick <= anchor) {
+        // This direction is already held in the seed. An older heartbeat can
+        // supply its remaining lifetime without adding held movement ticks.
+        this.expires = Math.max(this.expires, tick - 1 + movementInputLifetimeTicks);
+        this.inputSeq = command.inputSeq;
+      } else {
+        this.accept(candidate.session, command);
+      }
     }
-    // Unacknowledged commands older than the anchor are due at its first successor.
     while (this.basis && this.tick < target) this.step(this.boundary(this.tick + 1), candidate.ack);
     if (this.basis) {
       this.lastTime = now;
       this.accumulator = now - this.boundary(this.tick);
     }
+  }
+
+  private matchesCommand(candidate: AuthoritativeMovement, command: PendingMove, characterId: string) {
+    return command.inputSeq > candidate.ack && command.turn === candidate.snapshot.turn && command.characterId === characterId;
+  }
+
+  private commandTick(command: PendingMove) {
+    const tick = this.tickAt(command.sentAt);
+    return this.boundary(tick) === command.sentAt ? tick : tick + 1;
   }
 
   private boundary(tick: number) { return this.startedAt + tick * stepMs; }

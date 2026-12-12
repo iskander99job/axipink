@@ -34,6 +34,32 @@ function connectionError(code?: number) {
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
 const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 5;
+const timingWindow = 5;
+const maxTimingAdjustmentMs = 4;
+const maxRoundTripSampleMs = 2000;
+
+class RecentTiming {
+  private readonly samples: number[] = [];
+  private readonly sorted: number[] = [];
+
+  add(value: number) {
+    if (this.samples.length === timingWindow) this.samples.shift();
+    this.samples.push(value);
+  }
+
+  median() {
+    this.sorted.length = this.samples.length;
+    if (!this.sorted.length) return 0;
+    for (let i = 0; i < this.samples.length; i++) this.sorted[i] = this.samples[i];
+    this.sorted.sort((a, b) => a - b);
+    const middle = Math.floor(this.sorted.length / 2);
+    return this.sorted.length % 2 ? this.sorted[middle] :
+      (this.sorted[middle - 1] + this.sorted[middle]) / 2;
+  }
+
+  clear() { this.samples.length = 0; }
+}
+
 
 function newerSnapshot(state: BattleSnapshot, previous: BattleSnapshot | undefined) {
   return Number.isSafeInteger(state.tick) && state.tick >= 0 &&
@@ -52,8 +78,9 @@ export class LanClient {
   private prediction?: MovementPrediction;
   private loadingPrediction = false;
   private retryPredictionAt = 0;
-  private predictionOffset = Infinity;
-  private predictionRoundTrip = Infinity;
+  private readonly predictionArrivals = new RecentTiming();
+  private readonly predictionRoundTrips = new RecentTiming();
+  private predictionOffset?: number;
   private revision = 0;
   private hash = '';
   private lastRequest = -Infinity;
@@ -149,19 +176,30 @@ export class LanClient {
     const slot = this.info.slot;
     const session = state.inputSessions?.[slot];
     const sameSession = !!session && session === previous?.inputSessions?.[slot];
-    if (!sameSession) this.predictionRoundTrip = Infinity;
-    if (!sameSession || state.turn !== previous?.turn || state.pauseMs !== undefined) this.predictionOffset = Infinity;
+    if (!sameSession) this.predictionRoundTrips.clear();
+    if (!sameSession || state.turn !== previous?.turn || state.pauseMs !== undefined) this.resetPredictionClock();
     if (state.pauseMs !== undefined || state.result || state.activeSlot !== slot || !state.canMove) return;
-    // Keep the lower envelope of arrivals for the turn; queued packets can only raise this sample.
-    this.predictionOffset = Math.min(this.predictionOffset, at - state.tick * tickMs);
-    if (!sameSession || state.turn !== previous?.turn) return;
-    const sentAt = this.inputHistory.sentAtForAck(state.lastProcessedInputSeq?.[slot]);
-    const processed = state.lastProcessedInputTick?.[slot];
-    if (sentAt === undefined || processed === undefined || !Number.isSafeInteger(processed) ||
-        processed < 0 || processed > state.tick) return;
-    // Exclude the server's wait between processing the input and publishing its ACK.
-    const roundTrip = at - sentAt - (state.tick - processed) * tickMs;
-    if (roundTrip >= 0) this.predictionRoundTrip = Math.min(this.predictionRoundTrip, roundTrip);
+    if (sameSession && state.turn === previous?.turn) {
+      const sentAt = this.inputHistory.sentAtForAck(state.lastProcessedInputSeq?.[slot]);
+      const processed = state.lastProcessedInputTick?.[slot];
+      if (sentAt !== undefined && processed !== undefined && Number.isSafeInteger(processed) &&
+          processed >= 0 && processed <= state.tick) {
+        // Exclude the wait between processing the input and publishing its ACK.
+        const roundTrip = at - sentAt - (state.tick - processed) * tickMs;
+        if (roundTrip >= 0 && roundTrip <= maxRoundTripSampleMs) this.predictionRoundTrips.add(roundTrip);
+      }
+    }
+    if (this.predictionOffset !== undefined && state.tick === previous?.tick) return;
+    this.predictionArrivals.add(at - state.tick * tickMs);
+    const offset = this.predictionArrivals.median() - this.predictionRoundTrips.median() / 2;
+    // Adjust only the projection of server ticks. The local 60 Hz clock keeps its epoch.
+    this.predictionOffset = this.predictionOffset === undefined ? offset : this.predictionOffset +
+      Math.max(-maxTimingAdjustmentMs, Math.min(maxTimingAdjustmentMs, offset - this.predictionOffset));
+  }
+
+  private resetPredictionClock() {
+    this.predictionArrivals.clear();
+    this.predictionOffset = undefined;
   }
 
   resetPrediction() {
@@ -200,8 +238,8 @@ export class LanClient {
     const received = this.received.at(-1)!;
     if (now - received.at > maxPredictionSnapshotAgeMs || now < this.retryPredictionAt) return;
     if (this.prediction) {
-      const downlink = Number.isFinite(this.predictionRoundTrip) ? this.predictionRoundTrip / 2 : 0;
-      const serverAt = Math.min(received.at, snapshot.tick * tickMs + this.predictionOffset - downlink);
+      const serverAt = this.predictionOffset === undefined ? received.at :
+        Math.min(received.at, snapshot.tick * tickMs + this.predictionOffset);
       try {
         this.prediction.sync(snapshot, session, ack, serverAt);
       } catch (error) {
@@ -227,7 +265,8 @@ export class LanClient {
   }
 
   private readonly onDrop = () => {
-    this.predictionOffset = this.predictionRoundTrip = Infinity;
+    this.resetPredictionClock();
+    this.predictionRoundTrips.clear();
     this.resetPrediction();
     this.inputHistory.clear();
     if (!this.room.reconnection.enabled) return;
