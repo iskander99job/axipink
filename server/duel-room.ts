@@ -41,10 +41,11 @@ interface InputSession {
   lastReceived: number;
   lastAccepted: number;
   lastProcessed: number;
+  lastProcessedTick: number;
 }
 
 function inputSession(): InputSession {
-  return { id: randomUUID(), lastReceived: 0, lastAccepted: 0, lastProcessed: 0 };
+  return { id: randomUUID(), lastReceived: 0, lastAccepted: 0, lastProcessed: 0, lastProcessedTick: 0 };
 }
 
 interface Seat {
@@ -167,6 +168,7 @@ export class DuelRoom extends Room {
         this.hash = terrain.hash;
         this.revision = terrain.revision;
         this.tick = snapshot.tick;
+        this.snapshotSequence = snapshot.sequence;
         this.turn = snapshot.turn;
         snapshot.fighters.forEach((pose, slot) => {
           const fighter = this.rules.core.participants.fighters[slot];
@@ -496,12 +498,14 @@ export class DuelRoom extends Room {
     } else if (input.lastAccepted <= input.lastProcessed) {
       // A rejected command can advance the ACK only if no earlier accepted command is pending.
       input.lastProcessed = input.lastReceived;
+      input.lastProcessedTick = this.tick;
     }
   }
 
   private finishPendingInput() {
     if (!this.pendingInput) return;
     this.pendingInput.lastProcessed = this.pendingInput.lastReceived;
+    this.pendingInput.lastProcessedTick = this.tick;
     this.pendingInput = undefined;
   }
 
@@ -627,11 +631,13 @@ export class DuelRoom extends Room {
   private withInputAck(snapshot: BattleSnapshot): BattleSnapshot {
     const inputSessions: [string | null, string | null] = [null, null];
     const lastProcessedInputSeq: [number, number] = [0, 0];
+    const lastProcessedInputTick: [number, number] = [0, 0];
     for (const { slot, input } of this.seats.values()) {
       inputSessions[slot] = input.id;
       lastProcessedInputSeq[slot] = input.lastProcessed;
+      lastProcessedInputTick[slot] = input.lastProcessedTick;
     }
-    return { ...snapshot, inputSequenceVersion, inputSessions, lastProcessedInputSeq, movementPredictionVersion };
+    return { ...snapshot, inputSequenceVersion, inputSessions, lastProcessedInputSeq, lastProcessedInputTick, movementPredictionVersion };
   }
 
   private liveSnapshot(cues: PresentationCue[]): BattleSnapshot {

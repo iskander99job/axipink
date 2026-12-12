@@ -65,6 +65,7 @@ export interface BattleSnapshot {
   inputSequenceVersion?: typeof inputSequenceVersion;
   inputSessions?: readonly [string | null, string | null];
   lastProcessedInputSeq?: readonly [number, number];
+  lastProcessedInputTick?: readonly [number, number];
   movementPredictionVersion?: typeof movementPredictionVersion;
   movementPrediction?: MovementPredictionSeed;
   sequence: number;

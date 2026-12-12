@@ -21,6 +21,20 @@ export class InputHistory {
   get pending(): readonly PendingMove[] { return this.commands; }
   get continuous() { return this.discardedThrough <= this.acknowledged; }
 
+  acceptsSnapshot(state: BattleSnapshot, slot: number) {
+    if (!this.supportsSequencing) return true;
+    const session = state.inputSessions?.[slot];
+    const ack = state.lastProcessedInputSeq?.[slot];
+    if (state.inputSequenceVersion !== inputSequenceVersion || !session ||
+        typeof ack !== 'number' || !Number.isSafeInteger(ack) || ack < 0) return false;
+    return this.awaitingSession ? session !== this.session : session === this.session && ack >= this.acknowledged;
+  }
+
+  sentAtForAck(ack: number | undefined) {
+    if (ack === undefined || ack <= this.acknowledged) return;
+    return this.commands.find((command) => command.inputSeq === ack)?.sentAt;
+  }
+
   beginConnection() {
     this.clear();
     if (this.supportsSequencing) this.awaitingSession = true;

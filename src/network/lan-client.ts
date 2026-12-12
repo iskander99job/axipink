@@ -35,6 +35,14 @@ const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
 const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 5;
 
+function newerSnapshot(state: BattleSnapshot, previous: BattleSnapshot | undefined) {
+  return Number.isSafeInteger(state.tick) && state.tick >= 0 &&
+    Number.isSafeInteger(state.sequence) && state.sequence >= 0 &&
+    Number.isSafeInteger(state.turn) && state.turn >= 0 &&
+    (!previous || (state.turn >= previous.turn && (state.tick > previous.tick ||
+      (state.tick === previous.tick && state.sequence > previous.sequence))));
+}
+
 interface ReceivedSnapshot { state: BattleSnapshot; at: number }
 
 export class LanClient {
@@ -43,7 +51,9 @@ export class LanClient {
   private terrain?: TerrainState;
   private prediction?: MovementPrediction;
   private loadingPrediction = false;
-  private predictionFailed = false;
+  private retryPredictionAt = 0;
+  private predictionOffset = Infinity;
+  private predictionRoundTrip = Infinity;
   private revision = 0;
   private hash = '';
   private lastRequest = -Infinity;
@@ -64,12 +74,17 @@ export class LanClient {
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
-        this.inputHistory.observe(state, this.info.slot);
+        const slot = this.info.slot;
+        const previous = this.latest;
+        if (!newerSnapshot(state, previous) || !this.inputHistory.acceptsSnapshot(state, slot)) return;
+        const at = performance.now();
+        this.observePredictionTime(state, previous, at);
+        this.inputHistory.observe(state, slot);
         if (this.restoring) {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
         }
-        this.received.push({ state, at: performance.now() });
+        this.received.push({ state, at });
         if (this.received.length > 8) this.received.shift();
         this.room.reconnection.enabled = !this.creatorDuel && !state.result;
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
@@ -127,6 +142,27 @@ export class LanClient {
   get terrainIndicator() { return `Terrain r${this.revision} · ${this.hash}`; }
 
   get predictedMovement() { return this.prediction?.state; }
+  get predictedPose() { return this.prediction?.renderPose; }
+
+  private observePredictionTime(state: BattleSnapshot, previous: BattleSnapshot | undefined, at: number) {
+    if (state.movementPredictionVersion !== movementPredictionVersion) return;
+    const slot = this.info.slot;
+    const session = state.inputSessions?.[slot];
+    const sameSession = !!session && session === previous?.inputSessions?.[slot];
+    if (!sameSession) this.predictionRoundTrip = Infinity;
+    if (!sameSession || state.turn !== previous?.turn || state.pauseMs !== undefined) this.predictionOffset = Infinity;
+    if (state.pauseMs !== undefined || state.result || state.activeSlot !== slot || !state.canMove) return;
+    // Keep the lower envelope of arrivals for the turn; queued packets can only raise this sample.
+    this.predictionOffset = Math.min(this.predictionOffset, at - state.tick * tickMs);
+    if (!sameSession || state.turn !== previous?.turn) return;
+    const sentAt = this.inputHistory.sentAtForAck(state.lastProcessedInputSeq?.[slot]);
+    const processed = state.lastProcessedInputTick?.[slot];
+    if (sentAt === undefined || processed === undefined || !Number.isSafeInteger(processed) ||
+        processed < 0 || processed > state.tick) return;
+    // Exclude the server's wait between processing the input and publishing its ACK.
+    const roundTrip = at - sentAt - (state.tick - processed) * tickMs;
+    if (roundTrip >= 0) this.predictionRoundTrip = Math.min(this.predictionRoundTrip, roundTrip);
+  }
 
   resetPrediction() {
     this.prediction?.reset();
@@ -141,7 +177,7 @@ export class LanClient {
       return;
     }
     try {
-      this.prediction.advance(now);
+      this.prediction.advance(now, this.inputHistory.pending, this.info.fighters[this.info.slot].id);
     } catch (error) {
       this.disablePrediction(error);
     }
@@ -152,7 +188,7 @@ export class LanClient {
     const slot = this.info.slot;
     const session = this.inputHistory.inputSession;
     const ack = snapshot?.lastProcessedInputSeq?.[slot];
-    if (this.predictionFailed || !snapshot || snapshot.movementPredictionVersion !== movementPredictionVersion ||
+    if (!snapshot || snapshot.movementPredictionVersion !== movementPredictionVersion ||
         !session || snapshot.inputSessions?.[slot] !== session || ack === undefined || !this.inputHistory.continuous ||
         !this.terrainMatches || this.closed || !this.room.connection.isOpen || this.paused || document.hidden ||
         snapshot.result || snapshot.activeSlot !== slot || !snapshot.canMove || !snapshot.fighters[slot]?.visible ||
@@ -160,9 +196,14 @@ export class LanClient {
       this.resetPrediction();
       return;
     }
+    const now = performance.now();
+    const received = this.received.at(-1)!;
+    if (now - received.at > maxPredictionSnapshotAgeMs || now < this.retryPredictionAt) return;
     if (this.prediction) {
+      const downlink = Number.isFinite(this.predictionRoundTrip) ? this.predictionRoundTrip / 2 : 0;
+      const serverAt = Math.min(received.at, snapshot.tick * tickMs + this.predictionOffset - downlink);
       try {
-        this.prediction.sync(snapshot, session, ack, performance.now());
+        this.prediction.sync(snapshot, session, ack, serverAt);
       } catch (error) {
         this.disablePrediction(error);
       }
@@ -179,13 +220,14 @@ export class LanClient {
   }
 
   private disablePrediction(error: unknown) {
-    this.predictionFailed = true;
+    this.retryPredictionAt = performance.now() + 1000;
     this.prediction?.dispose();
     this.prediction = undefined;
     console.warn('Локальная симуляция движения отключена.', error);
   }
 
   private readonly onDrop = () => {
+    this.predictionOffset = this.predictionRoundTrip = Infinity;
     this.resetPrediction();
     this.inputHistory.clear();
     if (!this.room.reconnection.enabled) return;

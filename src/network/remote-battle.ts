@@ -3,7 +3,7 @@ import { BattleHud } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
 import { loadCharacterArt } from '../character-renderer';
 import type { CharacterArt } from '../character-renderer';
-import type { CharacterCommand } from '../character-controller';
+import type { CharacterCommand, CharacterController } from '../character-controller';
 import type { DestructibleTerrain } from '../destructible-terrain';
 import type { EmitCue } from '../presentation-cue';
 import { ProjectileView } from '../projectile-view';
@@ -39,14 +39,24 @@ class RemoteFighter {
   render(from: FighterPose, to: FighterPose, alpha: number, delta: number) {
     const pose = alpha < 1 ? from : to;
     const x = mix(from.x, to.x, alpha), y = mix(from.y, to.y, alpha);
-    const walkDistance = this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
-    this.view.visible = pose.visible;
-    this.view.position.set(x, y);
-    this.facing = pose.facing;
-    this.canAim = pose.canAim;
-    if (!pose.visible) return;
     const flipProgress = from.flipProgress !== undefined && to.flipProgress !== undefined
       ? mix(from.flipProgress, to.flipProgress, alpha) : pose.flipProgress;
+    this.place(x, y, pose, pose.visible, pose.canAim, flipProgress, delta);
+  }
+
+  renderPrediction(prediction: NonNullable<LanClient['predictedPose']>, canAim: boolean, delta: number) {
+    const { position, pose } = prediction;
+    this.place(position.x, position.y, pose, true, canAim, pose.flipProgress, delta);
+  }
+
+  private place(x: number, y: number, pose: ReturnType<CharacterController['movementPose']>,
+    visible: boolean, canAim: boolean, flipProgress: number | undefined, delta: number) {
+    const walkDistance = this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
+    this.view.visible = visible;
+    this.view.position.set(x, y);
+    this.facing = pose.facing;
+    this.canAim = canAim;
+    if (!visible) return;
     this.animator.update(delta, { ...pose, walkDistance, flipProgress });
   }
 }
@@ -208,7 +218,12 @@ export class RemoteBattle implements WeaponInputPort {
     const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished ? weapons.bazooka : undefined;
     const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
     this.weaponView.mount(actor, equipped, angle);
-    this.fighters.forEach((fighter, slot) => fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta));
+    const localSlot = this.network.info.slot;
+    const prediction = this.network.predictedPose;
+    this.fighters.forEach((fighter, slot) => {
+      if (slot === localSlot && prediction) fighter.renderPrediction(prediction, latest.fighters[slot].canAim, delta);
+      else fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta);
+    });
     const power = from.turn === to.turn && from.activeSlot === to.activeSlot && to.power >= from.power
       ? mix(from.power, to.power, alpha) : shown.power;
     this.weaponView.render(equipped, angle, this.network.paused ? 0 : power);
@@ -228,7 +243,8 @@ export class RemoteBattle implements WeaponInputPort {
       this.resultAnnounced = true;
       this.emit({ type: latest.result.winnerId === this.network.info.players[this.network.info.slot].id ? 'victory' : 'defeat' });
     }
-    return (!this.retreating && this.projectileView.followTarget) || actor?.view || this.fighters[this.network.info.slot].view;
+    const focus = prediction ? this.fighters[localSlot] : actor;
+    return (!this.retreating && this.projectileView.followTarget) || focus?.view || this.fighters[localSlot].view;
   }
 
   renderHud(now: number, shake: { x: number; y: number }) {

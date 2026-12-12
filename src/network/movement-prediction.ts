@@ -12,6 +12,7 @@ import type { BattleSnapshot, MovementPredictionSeed } from './protocol';
 const historyLimit = 256;
 const queueLimit = 256;
 const maxSteps = 4;
+const maxReplaySteps = 16;
 const stepMs = timestep * 1000;
 const idle: CharacterCommand = { direction: 0 };
 
@@ -42,6 +43,13 @@ function validSeed(seed: MovementPredictionSeed | undefined) {
     Number.isSafeInteger(seed.remainingTicks) && seed.remainingTicks >= 0 && seed.remainingTicks <= movementInputLifetimeTicks;
 }
 
+interface AuthoritativeMovement {
+  snapshot: BattleSnapshot;
+  session: string;
+  ack: number;
+  serverAt: number;
+}
+
 export class MovementPrediction {
   private readonly world: Rapier.World;
   private readonly colliders: TerrainColliders;
@@ -59,7 +67,10 @@ export class MovementPrediction {
     return this.tick <= this.expires ? this.input : idle;
   };
 
-  private basis?: { snapshot: BattleSnapshot; session: string; ack: number; startedAt: number };
+  private basis?: AuthoritativeMovement;
+  private candidate?: AuthoritativeMovement;
+  private startedAt = 0;
+  private baseLocalTick = 0;
   private observed?: BattleSnapshot;
   private blocked?: BattleSnapshot;
   private tick = 0;
@@ -100,54 +111,89 @@ export class MovementPrediction {
     const basis = this.basis;
     if (!basis) return;
     return {
-      tick: this.tick, baseTick: basis.snapshot.tick, baseAck: basis.ack, inputSession: basis.session,
+      tick: this.tick, baseTick: basis.snapshot.tick, baseLocalTick: this.baseLocalTick,
+      baseAck: basis.ack, inputSession: basis.session,
       turn: basis.snapshot.turn, terrainRevision: basis.snapshot.terrainRevision, terrainHash: basis.snapshot.terrainHash,
       movement: this.actor.exportMovementState(), pose: this.actor.movementPose(timestep),
     };
   }
 
+  get renderPose() {
+    if (!this.basis) return;
+    return { position: this.actor.position, pose: this.actor.movementPose(timestep) };
+  }
+
   inputAt(tick: number): Readonly<PredictedTick> | undefined {
-    if (!this.basis || !Number.isSafeInteger(tick) || tick <= this.basis.snapshot.tick ||
+    if (!this.basis || !Number.isSafeInteger(tick) || tick <= this.baseLocalTick ||
         tick > this.tick || this.tick - tick >= historyLimit) return;
-    const frame = this.history[tick % historyLimit];
+    const frame = this.history[this.historyIndex(tick)];
     if (frame.tick === tick) return frame;
   }
 
-  sync(snapshot: BattleSnapshot, session: string, ack: number, now: number) {
+  sync(snapshot: BattleSnapshot, session: string, ack: number, serverAt: number) {
     if (this.terrainError) throw this.terrainError;
+    if (snapshot === this.observed) return;
     this.observed = snapshot;
-    const basis = this.basis;
-    if (basis?.session === session && basis.snapshot.turn === snapshot.turn &&
-        basis.snapshot.terrainRevision === snapshot.terrainRevision && basis.snapshot.terrainHash === snapshot.terrainHash) return;
-    if (basis) {
+    const context = this.candidate ?? this.basis;
+    if (context && (context.session !== session || context.snapshot.turn !== snapshot.turn ||
+        context.snapshot.activeSlot !== snapshot.activeSlot || context.snapshot.terrainRevision !== snapshot.terrainRevision ||
+        context.snapshot.terrainHash !== snapshot.terrainHash)) {
       this.reset();
-      // This snapshot can already be the authoritative state of the new context.
       this.blocked = undefined;
     }
-    if (snapshot === this.blocked) return;
-    this.restore(snapshot, session, ack, now);
+    // A newer ACK can remove commands still needed to replay an older queued seed.
+    if (this.candidate && this.candidate.ack < ack) this.candidate = undefined;
+    if (!snapshot.movementPrediction || snapshot === this.blocked) return;
+    if (!validSeed(snapshot.movementPrediction) || !Number.isSafeInteger(snapshot.tick) || snapshot.tick < 0 ||
+        !Number.isSafeInteger(ack) || ack < 0 || !Number.isFinite(serverAt)) {
+      this.reset();
+      return;
+    }
+    this.candidate = { snapshot, session, ack, serverAt };
   }
 
-  restore(snapshot: BattleSnapshot, session: string, ack: number, now: number) {
-    const seed = snapshot.movementPrediction;
-    if (!seed || !validSeed(seed) || !Number.isSafeInteger(snapshot.tick) || snapshot.tick < 0 ||
-        !Number.isSafeInteger(ack) || ack < 0) return false;
+  private reconcile(candidate: AuthoritativeMovement, now: number, pending: readonly PendingMove[], characterId: string) {
+    const seed = candidate.snapshot.movementPrediction!;
+    if (!this.basis) this.startedAt = candidate.serverAt;
+    const target = this.tickAt(now);
+    // A server tick can land between two local boundaries. Round to the nearest
+    // boundary so sub-millisecond delivery jitter does not add a replay step.
+    const anchor = Math.min(target, Math.round((candidate.serverAt - this.startedAt) / stepMs));
+    if (target - anchor > maxReplaySteps) {
+      this.reset();
+      return;
+    }
 
     this.restoreActor(seed.fighter);
     this.clearCommands();
-    this.basis = { snapshot, session, ack, startedAt: now };
-    this.blocked = undefined;
-    this.tick = snapshot.tick;
+    this.basis = candidate;
+    this.baseLocalTick = this.tick = anchor;
     this.input.direction = seed.heldDirection;
     this.input.jump = undefined;
-    this.inputSeq = ack;
+    this.inputSeq = candidate.ack;
     this.jumpInputSeq = undefined;
-    this.expires = this.tick + seed.remainingTicks;
-    this.lastTime = now;
-    this.accumulator = 0;
+    this.expires = anchor + seed.remainingTicks;
     this.fell = false;
-    return true;
+    for (const command of pending) {
+      if (command.characterId === characterId) this.accept(candidate.session, command);
+    }
+    // Unacknowledged commands older than the anchor are due at its first successor.
+    while (this.basis && this.tick < target) this.step(this.boundary(this.tick + 1), candidate.ack);
+    if (this.basis) {
+      this.lastTime = now;
+      this.accumulator = now - this.boundary(this.tick);
+    }
   }
+
+  private boundary(tick: number) { return this.startedAt + tick * stepMs; }
+
+  private tickAt(time: number) {
+    const estimate = Math.floor((time - this.startedAt) / stepMs);
+    if (this.boundary(estimate + 1) <= time) return estimate + 1;
+    return this.boundary(estimate) > time ? estimate - 1 : estimate;
+  }
+
+  private historyIndex(tick: number) { return (tick % historyLimit + historyLimit) % historyLimit; }
 
   private restoreActor(state: MovementState) {
     this.actor.restoreMovementState(state);
@@ -192,21 +238,24 @@ export class MovementPrediction {
     }
   }
 
-  advance(now: number) {
-    const basis = this.basis;
-    if (!basis || this.lastTime === undefined || now <= this.lastTime) return;
-    this.lastTime = now;
-    const elapsedTicks = this.tick - basis.snapshot.tick;
-    const previousBoundary = basis.startedAt + elapsedTicks * stepMs;
-    this.accumulator = now - previousBoundary;
-    if (now >= basis.startedAt + (elapsedTicks + maxSteps + 1) * stepMs) {
+  advance(now: number, pending: readonly PendingMove[], characterId: string) {
+    if (this.basis && now >= this.boundary(this.tick + maxSteps + 1)) {
       this.reset();
       return;
     }
-    let boundary = previousBoundary;
-    for (let steps = 1; steps <= maxSteps && this.basis; steps++) {
-      // Derive boundaries from the epoch so rounding does not accumulate across frames.
-      const next = basis.startedAt + (elapsedTicks + steps) * stepMs;
+    const candidate = this.candidate;
+    if (candidate && candidate.serverAt <= now) {
+      this.candidate = undefined;
+      this.reconcile(candidate, now, pending, characterId);
+      return;
+    }
+    const basis = this.basis;
+    if (!basis || this.lastTime === undefined || now <= this.lastTime) return;
+    this.lastTime = now;
+    let boundary = this.boundary(this.tick);
+    this.accumulator = now - boundary;
+    for (let steps = 0; steps < maxSteps && this.basis; steps++) {
+      const next = this.boundary(this.tick + 1);
       if (this.accumulator < next - boundary) break;
       this.step(next, basis.ack);
       if (!this.basis) break;
@@ -227,7 +276,7 @@ export class MovementPrediction {
       return;
     }
     const applied = this.consumed && this.tick <= this.expires;
-    const frame = this.history[this.tick % historyLimit];
+    const frame = this.history[this.historyIndex(this.tick)];
     frame.tick = this.tick;
     frame.inputSeq = applied && this.inputSeq > baseAck ? this.inputSeq : 0;
     frame.direction = applied ? this.input.direction : 0;
@@ -248,7 +297,7 @@ export class MovementPrediction {
   reset() {
     if (this.commandCount) this.clearCommands();
     this.blocked = this.observed;
-    this.basis = undefined;
+    this.basis = this.candidate = undefined;
     this.lastTime = undefined;
     this.accumulator = 0;
     this.input.direction = 0;
