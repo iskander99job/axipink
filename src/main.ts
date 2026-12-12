@@ -285,6 +285,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
+    lan?.network.advancePrediction(now);
     const locked = movementLocked();
     if (locked !== wasMovementLocked) {
       if (locked && !remote) characterInput.clear();
@@ -333,6 +334,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   function syncVisibility() {
     cancelAnimationFrame(frameId);
     physics?.resetClock();
+    lan?.network.resetPrediction();
     lastFrame = undefined;
     fpsStart = undefined;
     fpsFrames = 0;

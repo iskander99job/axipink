@@ -2,10 +2,13 @@ import { Client, ErrorCode, MatchMakeError } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import {
   duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, lanResumeKey, privateDuelRoom,
-  reconnectSeconds, snapshotIntervalMs,
+  movementPredictionVersion, reconnectSeconds, snapshotIntervalMs,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
+import { loadRapier } from '../client-rapier';
+import { maps } from '../maps';
+import { MovementPrediction } from './movement-prediction';
 import { InputHistory } from './input-history';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
@@ -30,6 +33,7 @@ function connectionError(code?: number) {
 
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
+const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 5;
 
 interface ReceivedSnapshot { state: BattleSnapshot; at: number }
 
@@ -37,6 +41,9 @@ export class LanClient {
   readonly inputHistory = new InputHistory();
   private readonly received: ReceivedSnapshot[] = [];
   private terrain?: TerrainState;
+  private prediction?: MovementPrediction;
+  private loadingPrediction = false;
+  private predictionFailed = false;
   private revision = 0;
   private hash = '';
   private lastRequest = -Infinity;
@@ -119,7 +126,67 @@ export class LanClient {
 
   get terrainIndicator() { return `Terrain r${this.revision} · ${this.hash}`; }
 
+  get predictedMovement() { return this.prediction?.state; }
+
+  resetPrediction() {
+    this.prediction?.reset();
+  }
+
+  advancePrediction(now: number) {
+    if (!this.prediction) return;
+    const received = this.received.at(-1);
+    if (!received || now - received.at > maxPredictionSnapshotAgeMs || document.hidden ||
+        !this.room.connection.isOpen || !this.inputHistory.continuous) {
+      this.resetPrediction();
+      return;
+    }
+    try {
+      this.prediction.advance(now);
+    } catch (error) {
+      this.disablePrediction(error);
+    }
+  }
+
+  private syncPrediction() {
+    const snapshot = this.latest;
+    const slot = this.info.slot;
+    const session = this.inputHistory.inputSession;
+    const ack = snapshot?.lastProcessedInputSeq?.[slot];
+    if (this.predictionFailed || !snapshot || snapshot.movementPredictionVersion !== movementPredictionVersion ||
+        !session || snapshot.inputSessions?.[slot] !== session || ack === undefined || !this.inputHistory.continuous ||
+        !this.terrainMatches || this.closed || !this.room.connection.isOpen || this.paused || document.hidden ||
+        snapshot.result || snapshot.activeSlot !== slot || !snapshot.canMove || !snapshot.fighters[slot]?.visible ||
+        (snapshot.phase !== 'PLAYER_CONTROL' && snapshot.phase !== 'RETREAT')) {
+      this.resetPrediction();
+      return;
+    }
+    if (this.prediction) {
+      try {
+        this.prediction.sync(snapshot, session, ack, performance.now());
+      } catch (error) {
+        this.disablePrediction(error);
+      }
+    } else if (!this.loadingPrediction && snapshot.movementPrediction) {
+      this.loadingPrediction = true;
+      void loadRapier().then((api) => {
+        if (this.closed || !this.terrain) return;
+        this.prediction = new MovementPrediction(api, this.terrain, maps[this.info.mapId], slot);
+        this.syncPrediction();
+      }).catch((error: unknown) => this.disablePrediction(error)).finally(() => {
+        this.loadingPrediction = false;
+      });
+    }
+  }
+
+  private disablePrediction(error: unknown) {
+    this.predictionFailed = true;
+    this.prediction?.dispose();
+    this.prediction = undefined;
+    console.warn('Локальная симуляция движения отключена.', error);
+  }
+
   private readonly onDrop = () => {
+    this.resetPrediction();
     this.inputHistory.clear();
     if (!this.room.reconnection.enabled) return;
     this.restoring = true;
@@ -158,10 +225,12 @@ export class LanClient {
         this.room.send('restored', { revision: this.revision, hash: this.hash });
       }
     }
+    this.syncPrediction();
     this.events.dispatchEvent(new Event('change'));
   }
 
   private readonly disconnect = (code?: number) => {
+    this.resetPrediction();
     this.inputHistory.clear();
     this.closeError = connectionError(code);
     this.saveToken();
@@ -195,6 +264,7 @@ export class LanClient {
   private updateTerrain(update: TerrainUpdate) {
     if (!this.terrain || update.revision < this.revision) return;
     if (!update.full && update.revision !== this.revision + 1) {
+      this.resetPrediction();
       this.requestTerrain();
       return;
     }
@@ -247,6 +317,8 @@ export class LanClient {
     this.inputHistory.record({
       inputSeq, sentAt, turn: move.turn, characterId: move.characterId, direction: move.direction, jump: move.jump,
     });
+    if (this.inputHistory.continuous) this.prediction?.accept(inputSeq, move);
+    else this.resetPrediction();
     return true;
   }
 
@@ -270,6 +342,8 @@ export class LanClient {
   drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
 
   dispose(preserve = false) {
+    this.prediction?.dispose();
+    this.prediction = undefined;
     this.inputHistory.clear();
     this.closed = true;
     this.room.onLeave.remove(this.disconnect);

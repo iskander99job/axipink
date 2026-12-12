@@ -17,7 +17,8 @@ import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { applyTerrainUpdate, encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
-  inputSequenceVersion, inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
+  inputSequenceVersion, inviteExpiredCloseCode, inviteLifetimeMs, movementInputLifetimeTicks,
+  movementPredictionVersion, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
@@ -283,7 +284,7 @@ export class DuelRoom extends Room {
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
       this.physics.weapon.cancel();
     }
-    this.broadcast('snapshot', this.withInputAck(this.snapshot([])));
+    this.broadcast('snapshot', this.liveSnapshot([]));
   }
 
   private resolveAbsences() {
@@ -337,7 +338,7 @@ export class DuelRoom extends Room {
       clearReturn(this.inviteId, seat.slot);
       seat.ready = true;
       this.sendTerrain(client);
-      if (!this.started && !this.saved) client.send('snapshot', this.withInputAck(this.snapshot([])));
+      if (!this.started && !this.saved) client.send('snapshot', this.liveSnapshot([]));
       this.resumeOnline();
     }
     if (this.saved) {
@@ -348,7 +349,7 @@ export class DuelRoom extends Room {
     if (this.started) {
       if (this.inviteId) seat.ready = true;
       this.sendTerrain(client);
-      client.send('snapshot', this.withInputAck(this.snapshot([])));
+      client.send('snapshot', this.liveSnapshot([]));
       return;
     }
     seat.ready = true;
@@ -408,7 +409,7 @@ export class DuelRoom extends Room {
     const { revision, hash } = state as Record<string, unknown>;
     if (revision !== this.revision || hash !== this.hash) {
       this.sendTerrain(client);
-      client.send('snapshot', this.withInputAck(this.snapshot([])));
+      client.send('snapshot', this.liveSnapshot([]));
       return;
     }
     seat.ready = true;
@@ -487,7 +488,7 @@ export class DuelRoom extends Room {
         (jump === undefined || jump === 'jump' || jump === 'backflip') &&
         this.rules.dispatch({ type: 'MOVE', playerId: fighter.ownerId, characterId: fighter.id, direction, jump })) {
       this.input = { direction, jump: jump ?? this.input.jump };
-      this.inputExpires = this.tick + 15;
+      this.inputExpires = this.tick + movementInputLifetimeTicks;
       if (!legacy) {
         input.lastAccepted = input.lastReceived;
         this.pendingInput = input;
@@ -630,7 +631,22 @@ export class DuelRoom extends Room {
       inputSessions[slot] = input.id;
       lastProcessedInputSeq[slot] = input.lastProcessed;
     }
-    return { ...snapshot, inputSequenceVersion, inputSessions, lastProcessedInputSeq };
+    return { ...snapshot, inputSequenceVersion, inputSessions, lastProcessedInputSeq, movementPredictionVersion };
+  }
+
+  private liveSnapshot(cues: PresentationCue[]): BattleSnapshot {
+    const snapshot = this.withInputAck(this.snapshot(cues));
+    // Seed only at a boundary without an accepted, unapplied move or jump.
+    if (!snapshot.result && snapshot.pauseMs === undefined && snapshot.canMove && snapshot.activeSlot >= 0 &&
+        !this.pendingInput && !this.input.jump) {
+      const remainingTicks = Math.max(0, this.inputExpires - snapshot.tick);
+      snapshot.movementPrediction = {
+        fighter: this.physics.fighterAt(snapshot.activeSlot).exportMovementState(),
+        heldDirection: remainingTicks > 0 ? this.input.direction : 0,
+        remainingTicks,
+      };
+    }
+    return snapshot;
   }
 
   private snapshot(cues: PresentationCue[]): BattleSnapshot {
@@ -703,7 +719,7 @@ export class DuelRoom extends Room {
       this.saveCheckpoint(finishReason ?? (result && 'draw' in result ? 'draw' : 'knockout'));
     }
     if (this.rules.finished) this.discardMovement();
-    this.broadcast('snapshot', this.withInputAck(this.snapshot(this.cues.splice(0))));
+    this.broadcast('snapshot', this.liveSnapshot(this.cues.splice(0)));
     if (this.rules.finished) {
       this.ended = true;
       this.metrics?.stop(this.roomId);

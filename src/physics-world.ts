@@ -6,6 +6,7 @@ import type { DestructibleTerrain } from './destructible-terrain';
 import type { TerrainChange } from './terrain-state';
 import type { BattlePort } from './battle-port';
 import type { CharacterCommand } from './character-controller';
+import { loadRapier } from './client-rapier';
 import { BattlePhysics, timestep } from './battle-physics';
 import { CharacterView } from './character-view';
 import { loadCharacterArt } from './character-renderer';
@@ -80,8 +81,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
   get followTarget() { return this.projectileView.followTarget; }
 
   static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue) {
-    const api = await import('@dimforge/rapier2d-compat');
-    await api.init();
+    const api = await loadRapier();
     const art = await loadCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
