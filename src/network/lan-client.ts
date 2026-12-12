@@ -314,10 +314,11 @@ export class LanClient {
     } catch {
       return false;
     }
-    this.inputHistory.record({
+    const sentMove = {
       inputSeq, sentAt, turn: move.turn, characterId: move.characterId, direction: move.direction, jump: move.jump,
-    });
-    if (this.inputHistory.continuous) this.prediction?.accept(inputSeq, move);
+    };
+    this.inputHistory.record(sentMove);
+    if (this.inputHistory.continuous) this.prediction?.accept(inputSession, sentMove);
     else this.resetPrediction();
     return true;
   }

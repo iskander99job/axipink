@@ -5,10 +5,12 @@ import type { MapConfig } from '../maps';
 import { createMovementWorld, timestep } from '../physics-units';
 import { TerrainColliders } from '../terrain-colliders';
 import type { TerrainState } from '../terrain-state';
+import type { PendingMove } from './input-history';
 import { movementInputLifetimeTicks } from './protocol';
 import type { BattleSnapshot, MovementPredictionSeed } from './protocol';
 
 const historyLimit = 256;
+const queueLimit = 256;
 const maxSteps = 4;
 const stepMs = timestep * 1000;
 const idle: CharacterCommand = { direction: 0 };
@@ -48,13 +50,16 @@ export class MovementPrediction {
   private readonly history = Array.from({ length: historyLimit }, (): PredictedTick => ({
     tick: -1, inputSeq: 0, direction: 0,
   }));
+  private readonly commands = new Array<PendingMove | undefined>(queueLimit);
+  private commandHead = 0;
+  private commandCount = 0;
   private readonly input: CharacterCommand = { direction: 0 };
   private readonly readInput = () => {
     this.consumed = true;
     return this.tick <= this.expires ? this.input : idle;
   };
 
-  private basis?: { snapshot: BattleSnapshot; session: string; ack: number };
+  private basis?: { snapshot: BattleSnapshot; session: string; ack: number; startedAt: number };
   private observed?: BattleSnapshot;
   private blocked?: BattleSnapshot;
   private tick = 0;
@@ -129,7 +134,8 @@ export class MovementPrediction {
         !Number.isSafeInteger(ack) || ack < 0) return false;
 
     this.restoreActor(seed.fighter);
-    this.basis = { snapshot, session, ack };
+    this.clearCommands();
+    this.basis = { snapshot, session, ack, startedAt: now };
     this.blocked = undefined;
     this.tick = snapshot.tick;
     this.input.direction = seed.heldDirection;
@@ -152,33 +158,65 @@ export class MovementPrediction {
     this.queriesDirty = false;
   }
 
-  accept(inputSeq: number, command: CharacterCommand) {
-    if (!this.basis || inputSeq <= this.inputSeq) return;
-    this.inputSeq = inputSeq;
-    this.input.direction = command.direction;
-    if (command.jump) {
-      this.input.jump = command.jump;
-      this.jumpInputSeq = inputSeq;
-    }
-    this.expires = this.tick + movementInputLifetimeTicks;
-  }
+  accept(session: string, command: PendingMove) {
+    const basis = this.basis;
+    if (!basis || session !== basis.session || command.turn !== basis.snapshot.turn) return;
 
-  advance(now: number) {
-    if (!this.basis || this.lastTime === undefined || now <= this.lastTime) return;
-    this.accumulator += now - this.lastTime;
-    this.lastTime = now;
-    if (this.accumulator >= (maxSteps + 1) * stepMs) {
+    // The transport assigns sequences and reads the monotonic clock in send order.
+    const tail = this.commands[(this.commandHead + this.commandCount - 1 + queueLimit) % queueLimit];
+    if (command.inputSeq <= (tail?.inputSeq ?? this.inputSeq)) return;
+    if (this.commandCount === queueLimit) {
       this.reset();
       return;
     }
-    for (let steps = 0; steps < maxSteps && this.accumulator >= stepMs && this.basis; steps++) {
-      this.accumulator -= stepMs;
-      this.step();
+    this.commands[(this.commandHead + this.commandCount) % queueLimit] = command;
+    this.commandCount++;
+  }
+
+  private applyCommands(boundary: number) {
+    while (this.commandCount) {
+      const command = this.commands[this.commandHead]!;
+      if (command.sentAt > boundary) break;
+      this.commands[this.commandHead] = undefined;
+      this.commandHead = (this.commandHead + 1) % queueLimit;
+      this.commandCount--;
+
+      this.inputSeq = command.inputSeq;
+      this.input.direction = command.direction;
+      if (command.jump) {
+        this.input.jump = command.jump;
+        this.jumpInputSeq = command.inputSeq;
+      }
+      // this.tick is still the previous tick, as on the server between steps.
+      this.expires = this.tick + movementInputLifetimeTicks;
     }
   }
 
-  step() {
-    if (!this.basis) return;
+  advance(now: number) {
+    const basis = this.basis;
+    if (!basis || this.lastTime === undefined || now <= this.lastTime) return;
+    this.lastTime = now;
+    const elapsedTicks = this.tick - basis.snapshot.tick;
+    const previousBoundary = basis.startedAt + elapsedTicks * stepMs;
+    this.accumulator = now - previousBoundary;
+    if (now >= basis.startedAt + (elapsedTicks + maxSteps + 1) * stepMs) {
+      this.reset();
+      return;
+    }
+    let boundary = previousBoundary;
+    for (let steps = 1; steps <= maxSteps && this.basis; steps++) {
+      // Derive boundaries from the epoch so rounding does not accumulate across frames.
+      const next = basis.startedAt + (elapsedTicks + steps) * stepMs;
+      if (this.accumulator < next - boundary) break;
+      this.step(next, basis.ack);
+      if (!this.basis) break;
+      boundary = next;
+      this.accumulator = now - boundary;
+    }
+  }
+
+  private step(boundary: number, baseAck: number) {
+    this.applyCommands(boundary);
     this.tick++;
     this.consumed = false;
     this.actor.beforeStep(timestep, this.readInput);
@@ -191,7 +229,7 @@ export class MovementPrediction {
     const applied = this.consumed && this.tick <= this.expires;
     const frame = this.history[this.tick % historyLimit];
     frame.tick = this.tick;
-    frame.inputSeq = applied && this.inputSeq > this.basis.ack ? this.inputSeq : 0;
+    frame.inputSeq = applied && this.inputSeq > baseAck ? this.inputSeq : 0;
     frame.direction = applied ? this.input.direction : 0;
     frame.jump = applied ? this.input.jump : undefined;
     frame.jumpInputSeq = applied ? this.jumpInputSeq : undefined;
@@ -201,7 +239,14 @@ export class MovementPrediction {
     }
   }
 
+  private clearCommands() {
+    this.commands.fill(undefined);
+    this.commandHead = 0;
+    this.commandCount = 0;
+  }
+
   reset() {
+    if (this.commandCount) this.clearCommands();
     this.blocked = this.observed;
     this.basis = undefined;
     this.lastTime = undefined;
