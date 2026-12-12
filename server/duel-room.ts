@@ -236,7 +236,6 @@ export class DuelRoom extends Room {
     if (remaining <= 0) return;
     this.metrics?.stop(this.roomId);
     this.discardMovement();
-    this.inputExpires = 0;
     this.physics.weapon.cancel();
     this.turn++;
     // Colyseus retains the session and reserves its place while the socket is absent.
@@ -280,8 +279,8 @@ export class DuelRoom extends Room {
     seat.ready = false;
     if (!this.started) return;
     rememberDisconnect(this.inviteId, seat.slot);
+    this.discardMovement();
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
-      this.discardMovement();
       this.physics.weapon.cancel();
     }
     this.broadcast('snapshot', this.withInputAck(this.snapshot([])));
@@ -507,6 +506,7 @@ export class DuelRoom extends Room {
 
   private discardMovement() {
     this.input = idle;
+    this.inputExpires = 0;
     this.finishPendingInput();
   }
 
