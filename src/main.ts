@@ -22,7 +22,7 @@ import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
-const PREDICTION_DEBUG_ENABLED = true;
+const PREDICTION_DEBUG_ENABLED = false;
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
