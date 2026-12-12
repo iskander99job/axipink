@@ -35,7 +35,8 @@ function connectionError(code?: number) {
 
 const tickMs = 1000 / 60;
 const interpolationDelayMs = snapshotIntervalMs * 2;
-const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 5;
+const snapshotGapMs = snapshotIntervalMs * 5;
+const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 7;
 const timingWindow = 5;
 const maxTimingAdjustmentMs = 4;
 const maxRoundTripSampleMs = 2000;
@@ -105,9 +106,12 @@ export class LanClient {
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
         const slot = this.info.slot;
-        const previous = this.latest;
+        const prior = this.received.at(-1);
+        const previous = prior?.state;
         if (!newerSnapshot(state, previous) || !this.inputHistory.acceptsSnapshot(state, slot)) return;
         const at = performance.now();
+        this.predictionDiagnostics?.recordSnapshot(at);
+        if (prior && at - prior.at > snapshotGapMs) this.prediction?.noteSnapshotGap();
         const acknowledgedMove = this.inputHistory.commandForAck(state.lastProcessedInputSeq?.[slot]);
         const sameAck = state.turn === previous?.turn &&
           state.inputSessions?.[slot] === previous?.inputSessions?.[slot] &&
@@ -212,6 +216,7 @@ export class LanClient {
   }
 
   resetPrediction(reason = 'Hidden') {
+    if (reason === 'Hidden') this.predictionDiagnostics?.breakFrameTiming();
     this.prediction?.reset(reason);
   }
 
@@ -221,6 +226,7 @@ export class LanClient {
   }
 
   advancePrediction(now: number) {
+    this.predictionDiagnostics?.recordFrame(now);
     if (!this.prediction) return;
     const received = this.received.at(-1);
     if (!received || now - received.at > maxPredictionSnapshotAgeMs || document.hidden ||
@@ -229,6 +235,7 @@ export class LanClient {
         !this.inputHistory.continuous ? 'Input history' : 'Stale snapshot');
       return;
     }
+    if (now - received.at > snapshotGapMs) this.prediction.noteSnapshotGap();
     try {
       this.prediction.advance(now, this.inputHistory.pending, this.info.fighters[this.info.slot].id);
     } catch (error) {
@@ -246,9 +253,9 @@ export class LanClient {
         !this.terrainMatches || this.closed || !this.room.connection.isOpen || this.paused || document.hidden ||
         snapshot.result || snapshot.activeSlot !== slot || !snapshot.canMove || !snapshot.fighters[slot]?.visible ||
         (snapshot.phase !== 'PLAYER_CONTROL' && snapshot.phase !== 'RETREAT')) {
-      this.resetPrediction(!this.terrainMatches ? 'Terrain' : this.paused ? 'Pause' :
-        !this.inputHistory.continuous || !session ? 'Input history' : document.hidden ? 'Hidden' :
-        this.closed || !this.room.connection.isOpen ? 'Connection' : snapshot?.result ? 'Battle ended' :
+      this.resetPrediction(snapshot?.result ? 'Battle ended' : this.closed || !this.room.connection.isOpen ? 'Connection' :
+        this.paused ? 'Pause' : document.hidden ? 'Hidden' : !this.terrainMatches ? 'Terrain' :
+        !this.inputHistory.continuous || !session ? 'Input history' :
         snapshot?.movementPredictionVersion !== movementPredictionVersion ? 'Unsupported' : 'Turn / phase');
       return;
     }

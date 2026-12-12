@@ -12,8 +12,16 @@ import type { BattleSnapshot, MovementPredictionSeed } from './protocol';
 
 const historyLimit = 256;
 const queueLimit = 256;
-const maxSteps = 4;
+const candidateLimit = 3;
+const maxSteps = 6;
+const normalBacklogSteps = 4;
 const maxReplaySteps = 16;
+const maxRecoveryReplaySteps = 24;
+const recoveryCooldownMs = 500;
+const recoverySnapshotAgeMs = 100;
+const recentBasisAgeMs = 150;
+const maxSeedAgeMs = 250;
+const maxAutonomousMs = 400;
 const stepMs = timestep * 1000;
 const idle: CharacterCommand = { direction: 0 };
 
@@ -72,10 +80,12 @@ export class MovementPrediction {
   };
 
   private basis?: AuthoritativeMovement;
-  private candidate?: AuthoritativeMovement;
+  private readonly candidates: AuthoritativeMovement[] = [];
   private startedAt = 0;
   private baseLocalTick = 0;
   private inputPhaseOffset?: number;
+  private recoveryReason?: 'Replay limit' | 'ACK delayed' | 'Snapshot gap';
+  private lastExtendedReplay = -Infinity;
   private observed?: BattleSnapshot;
   private blocked?: BattleSnapshot;
   private tick = 0;
@@ -103,7 +113,7 @@ export class MovementPrediction {
       throw error;
     }
     this.unsubscribe = terrain.onChange((change) => {
-      this.reset('Terrain');
+      this.reset('Terrain changed');
       try {
         this.colliders.update(change);
         this.queriesDirty = true;
@@ -143,70 +153,106 @@ export class MovementPrediction {
     if (this.terrainError) throw this.terrainError;
     if (snapshot === this.observed) return;
     this.observed = snapshot;
-    const context = this.candidate ?? this.basis;
+    const context = this.candidates.at(-1) ?? this.basis;
     if (context && (context.session !== session || context.snapshot.turn !== snapshot.turn ||
         context.snapshot.activeSlot !== snapshot.activeSlot || context.snapshot.terrainRevision !== snapshot.terrainRevision ||
         context.snapshot.terrainHash !== snapshot.terrainHash)) {
-      this.reset('Context changed');
+      this.reset(context.session !== session ? 'Input session' :
+        context.snapshot.terrainRevision !== snapshot.terrainRevision ||
+          context.snapshot.terrainHash !== snapshot.terrainHash ? 'Terrain' : 'Turn / phase');
       this.blocked = undefined;
     }
     // A newer ACK can remove commands still needed to replay an older queued seed.
-    if (this.candidate && this.candidate.ack < ack) this.candidate = undefined;
+    while (this.candidates.length && this.candidates[0].ack < ack) this.candidates.shift();
     if (!snapshot.movementPrediction || snapshot === this.blocked) return;
     if (!validSeed(snapshot.movementPrediction) || !Number.isSafeInteger(snapshot.tick) || snapshot.tick < 0 ||
         !Number.isSafeInteger(ack) || ack < 0 || !Number.isFinite(inputAt)) {
       this.reset('Invalid snapshot');
       return;
     }
-    this.candidate = { snapshot, session, ack, inputAt, receivedAt, acknowledgedMove, processedTick };
+    if (this.candidates.length === candidateLimit) this.candidates.shift();
+    this.candidates.push({ snapshot, session, ack, inputAt, receivedAt, acknowledgedMove, processedTick });
   }
 
-  private reconcile(candidate: AuthoritativeMovement, now: number, pending: readonly PendingMove[], characterId: string) {
+  noteSnapshotGap() {
+    this.recoveryReason ??= 'Snapshot gap';
+  }
+
+  private reconcile(candidate: AuthoritativeMovement, now: number, pending: readonly PendingMove[], characterId: string,
+    backlog: number): 'applied' | 'wait' | 'skip' {
     const seed = candidate.snapshot.movementPrediction!;
     const previous = this.basis;
+    const age = now - candidate.receivedAt;
+    if (age > maxSeedAgeMs) return 'skip';
     if (!previous) this.startedAt = candidate.inputAt;
     const target = this.tickAt(now);
     let offset = this.inputPhaseOffset;
     const { acknowledgedMove, processedTick, snapshot } = candidate;
-    if (offset === undefined && acknowledgedMove?.inputSeq === candidate.ack &&
+    let ackOffset: number | undefined;
+    if (acknowledgedMove?.inputSeq === candidate.ack &&
         (!acknowledgedMove.jump || acknowledgedMove.jump === seed.fighter.airborne) &&
         acknowledgedMove.turn === snapshot.turn && acknowledgedMove.characterId === characterId &&
         acknowledgedMove.direction === seed.heldDirection &&
         processedTick !== undefined && Number.isSafeInteger(processedTick) && processedTick > 0 && processedTick <= snapshot.tick) {
-      // The acknowledge tick is paired with the local boundary of the actual input.
-      offset = this.commandTick(acknowledgedMove) - processedTick;
-    }
-    const anchor = offset === undefined
-      ? Math.round((candidate.inputAt - this.startedAt) / stepMs)
-      : snapshot.tick + offset;
-    if (anchor > target) {
-      this.candidate = candidate;
-      return false;
-    }
-    if (target - anchor > maxReplaySteps) {
-      this.reset('Replay limit');
-      return true;
+      ackOffset = this.commandTick(acknowledgedMove) - processedTick;
+      offset ??= ackOffset;
     }
 
+    let firstChange = Infinity;
     for (const command of pending) {
       if (!this.matchesCommand(candidate, command, characterId)) continue;
       if (command.direction !== seed.heldDirection || command.jump) {
-        const firstNewTick = this.commandTick(command);
-        if (firstNewTick <= anchor) {
-          // Applying this seed would cover a local interval the server hasn't
-          // processed. Keep advancing the existing branch until a compatible seed arrives.
-          if (previous && target - firstNewTick + 1 > maxReplaySteps) {
-            this.reset('ACK delayed');
-            return true;
-          }
-          return false;
-        }
+        firstChange = this.commandTick(command);
         break;
       }
     }
 
+    let anchor = offset === undefined
+      ? Math.round((candidate.inputAt - this.startedAt) / stepMs)
+      : snapshot.tick + offset;
+    const projectedSteps = target - anchor;
+    this.diagnostics?.recordReplayDemand(now, Math.max(0, projectedSteps));
+
+    // An advancing ACK can correct an old input phase, but must not move the
+    // authoritative seed past locally applied input that it hasn't acknowledged.
+    if (projectedSteps > maxReplaySteps && previous && candidate.ack > previous.ack &&
+        age <= recoverySnapshotAgeMs && ackOffset !== undefined) {
+      const newerAnchor = snapshot.tick + ackOffset;
+      if (newerAnchor > anchor && newerAnchor <= target && newerAnchor < firstChange) {
+        anchor = newerAnchor;
+        offset = ackOffset;
+      }
+    }
+
+    if (anchor > target) return 'wait';
+    if (firstChange <= anchor) {
+      this.recoveryReason = 'ACK delayed';
+      return 'skip';
+    }
+
+    const steps = target - anchor;
+    if (previous && backlog > normalBacklogSteps && backlog <= maxSteps && steps > backlog &&
+        now - previous.receivedAt <= recentBasisAgeMs) {
+      // A few normal ticks are cheaper while the current authority is recent.
+      return 'wait';
+    }
+    const extended = steps > maxReplaySteps;
+    if (extended && (!previous || age > recoverySnapshotAgeMs || steps > maxRecoveryReplaySteps ||
+        now - this.lastExtendedReplay < recoveryCooldownMs)) {
+      this.recoveryReason = 'Replay limit';
+      return 'skip';
+    }
+    if (extended) this.lastExtendedReplay = now;
+    const recovering = !!previous &&
+      (this.recoveryReason !== undefined || backlog > normalBacklogSteps || projectedSteps > maxReplaySteps);
     const diagnostics = this.diagnostics;
-    const comparisonTick = diagnostics && previous && this.tick >= anchor && this.tick <= target ? this.tick : undefined;
+    // A one-tick probe covers corrections that used to be skipped when the
+    // seed was one tick ahead. It shares the same total replay budget.
+    if (diagnostics && previous && anchor === this.tick + 1 &&
+        steps < (extended ? maxRecoveryReplaySteps : maxReplaySteps)) {
+      this.step(this.boundary(anchor), previous.ack, true);
+    }
+    const comparisonTick = diagnostics && previous && !this.fell && this.tick >= anchor && this.tick <= target ? this.tick : undefined;
     const beforeX = comparisonTick === undefined ? 0 : this.actor.position.x;
     const beforeY = comparisonTick === undefined ? 0 : this.actor.position.y;
     this.inputPhaseOffset = offset;
@@ -243,7 +289,9 @@ export class MovementPrediction {
     if (this.basis) {
       this.lastTime = now;
       this.accumulator = now - this.boundary(this.tick);
-      diagnostics?.recordReplay(target - anchor);
+      diagnostics?.recordReplay(steps);
+      if (recovering) diagnostics?.recovered();
+      this.recoveryReason = undefined;
       if (comparisonTick !== undefined) {
         diagnostics?.recordCorrection(now, this.boundary(comparisonTick), dx, dy, candidate.session, snapshot.turn, candidate.ack);
       }
@@ -253,7 +301,7 @@ export class MovementPrediction {
         this.inputPhaseOffset = undefined;
       }
     }
-    return true;
+    return 'applied';
   }
 
   private replayTo(tick: number, ack: number) {
@@ -323,17 +371,27 @@ export class MovementPrediction {
   }
 
   advance(now: number, pending: readonly PendingMove[], characterId: string) {
-    if (this.basis && now >= this.boundary(this.tick + maxSteps + 1)) {
-      this.reset('Frame backlog');
-      return;
-    }
-    const candidate = this.candidate;
-    if (candidate && candidate.receivedAt <= now) {
-      this.candidate = undefined;
-      if (this.reconcile(candidate, now, pending, characterId)) return;
+    const backlog = this.basis ? Math.max(0, this.tickAt(now) - this.tick) : 0;
+    for (let i = this.candidates.length - 1; i >= 0; i--) {
+      const candidate = this.candidates[i];
+      if (candidate.receivedAt > now) continue;
+      const result = this.reconcile(candidate, now, pending, characterId, backlog);
+      if (result === 'applied') {
+        this.candidates.splice(0, i + 1);
+        return;
+      }
+      if (result === 'skip') this.candidates.splice(i, 1);
     }
     const basis = this.basis;
     if (!basis || this.lastTime === undefined || now <= this.lastTime) return;
+    if (now - basis.receivedAt > maxAutonomousMs) {
+      this.reset(this.recoveryReason ?? 'No usable snapshot');
+      return;
+    }
+    if (backlog > maxSteps) {
+      this.reset('Frame backlog');
+      return;
+    }
     this.lastTime = now;
     let boundary = this.boundary(this.tick);
     this.accumulator = now - boundary;
@@ -345,15 +403,17 @@ export class MovementPrediction {
       boundary = next;
       this.accumulator = now - boundary;
     }
+    if (this.basis && backlog > normalBacklogSteps && !this.recoveryReason) this.diagnostics?.recovered();
   }
 
-  private step(boundary: number, baseAck: number) {
+  private step(boundary: number, baseAck: number, probe = false) {
     this.applyCommands(boundary);
     this.tick++;
     this.consumed = false;
     this.actor.beforeStep(timestep, this.readInput);
     this.world.step();
     this.actor.afterStep(timestep);
+    if (probe) return;
     if (this.fell) {
       this.reset('Fall');
       return;
@@ -380,9 +440,11 @@ export class MovementPrediction {
   reset(reason: string) {
     if (this.basis) this.diagnostics?.fallback(reason);
     this.inputPhaseOffset = undefined;
+    this.recoveryReason = undefined;
     if (this.commandCount) this.clearCommands();
     this.blocked = this.observed;
-    this.basis = this.candidate = undefined;
+    this.basis = undefined;
+    this.candidates.length = 0;
     this.lastTime = undefined;
     this.accumulator = 0;
     this.input.direction = 0;
