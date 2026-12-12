@@ -2,11 +2,13 @@ import type * as Rapier from '@dimforge/rapier2d-compat';
 import { CharacterController } from '../character-controller';
 import type { CharacterCommand, MovementState } from '../character-controller';
 import type { MapConfig } from '../maps';
-import { createMovementWorld, timestep } from '../physics-units';
+import { characterConfig } from '../character-config';
+import { createMovementWorld, timestep, unitsPerMeter } from '../physics-units';
 import { TerrainColliders } from '../terrain-colliders';
 import type { TerrainState } from '../terrain-state';
 import type { PendingMove } from './input-history';
 import type { PredictionDiagnostics } from './prediction-diagnostics';
+import { PredictionSmoothing } from './prediction-smoothing';
 import { movementInputLifetimeTicks } from './protocol';
 import type { BattleSnapshot, MovementPredictionSeed } from './protocol';
 
@@ -66,6 +68,13 @@ export class MovementPrediction {
   private readonly world: Rapier.World;
   private readonly colliders: TerrainColliders;
   private readonly actor: CharacterController;
+  private readonly smoothing = new PredictionSmoothing();
+  private readonly visualCapsule: Rapier.Capsule;
+  private readonly visualOrigin = { x: 0, y: 0 };
+  private readonly visualSweep = { x: 0, y: 0 };
+  private readonly visualPosition = { x: 0, y: 0 };
+  private readonly visualQueryFlags: Rapier.QueryFilterFlags;
+  private smoothedThisFrame = false;
   private readonly unsubscribe: () => void;
   private readonly history = Array.from({ length: historyLimit }, (): PredictedTick => ({
     tick: -1, inputSeq: 0, direction: 0,
@@ -102,6 +111,8 @@ export class MovementPrediction {
   constructor(api: typeof Rapier, terrain: TerrainState, map: MapConfig, slot: number,
     private readonly diagnostics?: PredictionDiagnostics) {
     this.world = createMovementWorld(api);
+    this.visualCapsule = new api.Capsule(characterConfig.halfSegment / unitsPerMeter, characterConfig.radius / unitsPerMeter);
+    this.visualQueryFlags = api.QueryFilterFlags.ONLY_FIXED | api.QueryFilterFlags.EXCLUDE_SENSORS;
     this.colliders = new TerrainColliders(api, this.world, terrain);
     try {
       this.colliders.build();
@@ -138,7 +149,22 @@ export class MovementPrediction {
 
   get renderPose() {
     if (!this.basis) return;
-    return { position: this.actor.position, pose: this.actor.movementPose(timestep) };
+    const position = this.smoothing.active ? this.visualPosition : this.actor.position;
+    return { position, pose: this.actor.movementPose(timestep) };
+  }
+
+  get visualOffsetLength() {
+    return this.smoothing.active ? Math.hypot(this.smoothing.x, this.smoothing.y) : 0;
+  }
+
+  private visualPathIsClear() {
+    const { x, y } = this.actor.position;
+    this.visualOrigin.x = x / unitsPerMeter;
+    this.visualOrigin.y = y / unitsPerMeter;
+    this.visualSweep.x = this.smoothing.x / unitsPerMeter;
+    this.visualSweep.y = this.smoothing.y / unitsPerMeter;
+    return !this.world.castShape(this.visualOrigin, 0, this.visualSweep, this.visualCapsule, 0, 1, true,
+      this.visualQueryFlags);
   }
 
   inputAt(tick: number): Readonly<PredictedTick> | undefined {
@@ -248,11 +274,11 @@ export class MovementPrediction {
     const diagnostics = this.diagnostics;
     // A one-tick probe covers corrections that used to be skipped when the
     // seed was one tick ahead. It shares the same total replay budget.
-    if (diagnostics && previous && anchor === this.tick + 1 &&
+    if (previous && anchor === this.tick + 1 &&
         steps < (extended ? maxRecoveryReplaySteps : maxReplaySteps)) {
       this.step(this.boundary(anchor), previous.ack, true);
     }
-    const comparisonTick = diagnostics && previous && !this.fell && this.tick >= anchor && this.tick <= target ? this.tick : undefined;
+    const comparisonTick = previous && !this.fell && this.tick >= anchor && this.tick <= target ? this.tick : undefined;
     const beforeX = comparisonTick === undefined ? 0 : this.actor.position.x;
     const beforeY = comparisonTick === undefined ? 0 : this.actor.position.y;
     this.inputPhaseOffset = offset;
@@ -294,6 +320,15 @@ export class MovementPrediction {
       this.recoveryReason = undefined;
       if (comparisonTick !== undefined) {
         diagnostics?.recordCorrection(now, this.boundary(comparisonTick), dx, dy, candidate.session, snapshot.turn, candidate.ack);
+        if (!seed.fighter.terrainDirty) {
+          const result = this.smoothing.compensate(now, -dx, -dy);
+          this.smoothedThisFrame = result === 'smoothed';
+          if (result === 'snap') diagnostics?.recordHardSnap();
+        } else {
+          this.smoothing.reset();
+        }
+      } else {
+        this.smoothing.reset();
       }
       // A settled idle interval is a safe place to use a newer delay estimate for the next burst.
       if (previous?.ack === candidate.ack && !pending.length && !this.commandCount && !this.input.direction &&
@@ -371,6 +406,20 @@ export class MovementPrediction {
   }
 
   advance(now: number, pending: readonly PendingMove[], characterId: string) {
+    this.smoothing.advance(now);
+    this.smoothedThisFrame = false;
+    this.advancePhysics(now, pending, characterId);
+    if (!this.smoothing.active) return;
+    if (!this.visualPathIsClear()) {
+      this.smoothing.reset();
+      return;
+    }
+    this.visualPosition.x = this.actor.position.x + this.smoothing.x;
+    this.visualPosition.y = this.actor.position.y + this.smoothing.y;
+    if (this.smoothedThisFrame) this.diagnostics?.recordSmoothed();
+  }
+
+  private advancePhysics(now: number, pending: readonly PendingMove[], characterId: string) {
     const backlog = this.basis ? Math.max(0, this.tickAt(now) - this.tick) : 0;
     for (let i = this.candidates.length - 1; i >= 0; i--) {
       const candidate = this.candidates[i];
@@ -438,6 +487,7 @@ export class MovementPrediction {
   }
 
   reset(reason: string) {
+    this.smoothing.reset();
     if (this.basis) this.diagnostics?.fallback(reason);
     this.inputPhaseOffset = undefined;
     this.recoveryReason = undefined;

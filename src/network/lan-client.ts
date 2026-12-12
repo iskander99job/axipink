@@ -222,7 +222,8 @@ export class LanClient {
 
   renderPredictionDiagnostics(now: number) {
     this.predictionDiagnostics?.render(now, !!this.prediction?.active, this.predictionRoundTrips.median(),
-      this.inputHistory.pending.length, this.latest?.lastProcessedInputSeq?.[this.info.slot] ?? 0);
+      this.inputHistory.pending.length, this.latest?.lastProcessedInputSeq?.[this.info.slot] ?? 0,
+      this.prediction?.visualOffsetLength ?? 0);
   }
 
   advancePrediction(now: number) {

@@ -57,6 +57,8 @@ export class PredictionDiagnostics {
   private backlog = 0;
   private replayLimit = 0;
   private recoveries = 0;
+  private smoothed = 0;
+  private hardSnaps = 0;
   private reason = '—';
   private updatedAt = -Infinity;
 
@@ -118,6 +120,10 @@ export class PredictionDiagnostics {
 
   recovered() { this.recoveries++; }
 
+  recordSmoothed() { this.smoothed++; }
+
+  recordHardSnap() { this.hardSnaps++; }
+
   fallback(reason: string) {
     if (expectedFallbacks.has(reason)) this.expected++;
     else this.emergency++;
@@ -129,7 +135,7 @@ export class PredictionDiagnostics {
     this.transitions.length = 0;
   }
 
-  render(now: number, active: boolean, rtt: number, pending: number, ack: number) {
+  render(now: number, active: boolean, rtt: number, pending: number, ack: number, offset: number) {
     if (now - this.updatedAt < updateMs) return;
     this.updatedAt = now;
     const age = this.previousSnapshot === undefined ? '—' : Math.max(0, now - this.previousSnapshot).toFixed(0) + ' ms';
@@ -139,6 +145,7 @@ export class PredictionDiagnostics {
       `Frame max ${this.frames.max(now).toFixed(0)} ms · Snapshot age ${age}`,
       `Snapshot gap max ${this.snapshotGaps.max(now).toFixed(0)} ms (5 s)`,
       `Correction X ${this.lastX.toFixed(2)} · Y ${this.lastY.toFixed(2)} · Max ${this.corrections.max(now).toFixed(2)} (5 s)`,
+      `Smooth ${offset > 0 ? 'ON' : 'OFF'} · Offset ${offset.toFixed(2)} · Smoothed ${this.smoothed} · Hard snaps ${this.hardSnaps}`,
       `Max Start ${this.maximum.start.toFixed(2)} · Stop ${this.maximum.stop.toFixed(2)} · Jump ${this.maximum.jump.toFixed(2)}`,
       `Fallbacks ${this.expected + this.emergency} · Normal ${this.expected} · Emergency ${this.emergency}`,
       `Backlog ${this.backlog} · Replay limit ${this.replayLimit} · Recoveries ${this.recoveries}`,
