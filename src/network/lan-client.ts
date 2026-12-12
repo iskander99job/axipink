@@ -4,8 +4,9 @@ import {
   duelRoom, InviteError, inviteExpiredCloseCode, inviteRoomIdPattern, lanPort, lanResumeKey, privateDuelRoom,
   reconnectSeconds, snapshotIntervalMs,
 } from './protocol';
-import type { BattleSnapshot, Control, InputCommand, MatchInfo, TerrainUpdate } from './protocol';
+import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
+import { InputHistory } from './input-history';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function savedToken() {
@@ -33,6 +34,7 @@ const interpolationDelayMs = snapshotIntervalMs * 2;
 interface ReceivedSnapshot { state: BattleSnapshot; at: number }
 
 export class LanClient {
+  readonly inputHistory = new InputHistory();
   private readonly received: ReceivedSnapshot[] = [];
   private terrain?: TerrainState;
   private revision = 0;
@@ -55,6 +57,7 @@ export class LanClient {
       maxRetries: reconnectSeconds + 8, maxEnqueuedMessages: 0 });
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
+        this.inputHistory.observe(state, this.info.slot);
         if (this.restoring) {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
@@ -117,6 +120,7 @@ export class LanClient {
   get terrainIndicator() { return `Terrain r${this.revision} · ${this.hash}`; }
 
   private readonly onDrop = () => {
+    this.inputHistory.clear();
     if (!this.room.reconnection.enabled) return;
     this.restoring = true;
     this.receivedRestoreSnapshot = false;
@@ -124,12 +128,15 @@ export class LanClient {
     this.events.dispatchEvent(new Event('change'));
   };
 
-  private readonly onReconnect = () => queueMicrotask(() => {
-    if (this.closed) return;
-    this.saveToken(this.room.reconnectionToken);
-    this.lastRequest = -Infinity;
-    if (this.terrain) this.room.send('ready');
-  });
+  private readonly onReconnect = () => {
+    this.inputHistory.beginConnection();
+    queueMicrotask(() => {
+      if (this.closed) return;
+      this.saveToken(this.room.reconnectionToken);
+      this.lastRequest = -Infinity;
+      if (this.terrain) this.room.send('ready');
+    });
+  };
 
   onChange(listener: () => void) {
     this.events.addEventListener('change', listener);
@@ -155,6 +162,7 @@ export class LanClient {
   }
 
   private readonly disconnect = (code?: number) => {
+    this.inputHistory.clear();
     this.closeError = connectionError(code);
     this.saveToken();
     this.closed = true;
@@ -222,7 +230,23 @@ export class LanClient {
     const latest = this.latest;
     if (this.closed || this.paused || !this.terrainMatches || !this.room.connection.isOpen || !latest || latest.result) return false;
     const payload: InputCommand = { ...command, turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
-    this.room.send('input', payload);
+    if (payload.type !== 'move' || !this.inputHistory.supportsSequencing) {
+      this.room.send('input', payload);
+      return true;
+    }
+    const inputSession = this.inputHistory.inputSession;
+    const inputSeq = this.inputHistory.nextSequence;
+    if (!inputSession || !Number.isSafeInteger(inputSeq)) return false;
+    const move: SequencedMove = { ...payload, inputSession, inputSeq };
+    const sentAt = performance.now();
+    try {
+      this.room.send('input', move);
+    } catch {
+      return false;
+    }
+    this.inputHistory.record({
+      inputSeq, sentAt, turn: move.turn, characterId: move.characterId, direction: move.direction, jump: move.jump,
+    });
     return true;
   }
 
@@ -246,6 +270,7 @@ export class LanClient {
   drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
 
   dispose(preserve = false) {
+    this.inputHistory.clear();
     this.closed = true;
     this.room.onLeave.remove(this.disconnect);
     this.room.onDrop.remove(this.onDrop);

@@ -17,7 +17,7 @@ import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { applyTerrainUpdate, encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
-  inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
+  inputSequenceVersion, inviteExpiredCloseCode, inviteLifetimeMs, privateDuelRoom, reconnectSeconds, snapshotIntervalMs,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 import type { CheckpointStore, FinishReason } from './db/checkpoints';
@@ -34,7 +34,27 @@ interface RoomOptions {
   metrics?: ServerMetrics;
   checkpoints: CheckpointStore;
 }
-interface Seat { lastPresence?: number; slot: number; ready: boolean; lastSync: number; deadline?: number; expired?: boolean }
+interface InputSession {
+  id: string;
+  mode?: 'legacy' | 'sequenced';
+  lastReceived: number;
+  lastAccepted: number;
+  lastProcessed: number;
+}
+
+function inputSession(): InputSession {
+  return { id: randomUUID(), lastReceived: 0, lastAccepted: 0, lastProcessed: 0 };
+}
+
+interface Seat {
+  lastPresence?: number;
+  slot: number;
+  ready: boolean;
+  lastSync: number;
+  deadline?: number;
+  expired?: boolean;
+  input: InputSession;
+}
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
@@ -64,6 +84,7 @@ export class DuelRoom extends Room {
   private hash: TerrainHash = '';
   private input = idle;
   private inputExpires = 0;
+  private pendingInput?: InputSession;
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
   private readonly battleId = randomUUID();
@@ -197,7 +218,7 @@ export class DuelRoom extends Room {
     const slot = this.inviteId ? client.auth.slot : Array.from(this.seats.values()).some((seat) => seat.slot === 0) ? 1 : 0;
     if ([...this.seats.values()].some(entry => entry.slot === slot)) throw Error('Дуэль уже открыта.');
 
-    this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity });
+    this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity, input: inputSession() });
   }
 
   onDrop(client: Client) {
@@ -214,7 +235,7 @@ export class DuelRoom extends Room {
     const remaining = (seat.deadline - now) / 1000;
     if (remaining <= 0) return;
     this.metrics?.stop(this.roomId);
-    this.input = idle;
+    this.discardMovement();
     this.inputExpires = 0;
     this.physics.weapon.cancel();
     this.turn++;
@@ -226,7 +247,10 @@ export class DuelRoom extends Room {
   onReconnect(client: Client) {
     client.reconnectionToken = randomBytes(32).toString('base64url');
     const seat = this.seats.get(client.sessionId);
-    if (seat) seat.lastSync = -Infinity;
+    if (seat) {
+      seat.lastSync = -Infinity;
+      seat.input = inputSession();
+    }
   }
 
   onLeave(client: Client) {
@@ -257,10 +281,10 @@ export class DuelRoom extends Room {
     if (!this.started) return;
     rememberDisconnect(this.inviteId, seat.slot);
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
-      this.input = idle;
+      this.discardMovement();
       this.physics.weapon.cancel();
     }
-    this.broadcast('snapshot', this.snapshot([]));
+    this.broadcast('snapshot', this.withInputAck(this.snapshot([])));
   }
 
   private resolveAbsences() {
@@ -314,18 +338,18 @@ export class DuelRoom extends Room {
       clearReturn(this.inviteId, seat.slot);
       seat.ready = true;
       this.sendTerrain(client);
-      if (!this.started && !this.saved) client.send('snapshot', this.snapshot([]));
+      if (!this.started && !this.saved) client.send('snapshot', this.withInputAck(this.snapshot([])));
       this.resumeOnline();
     }
     if (this.saved) {
       this.sendTerrain(client);
-      client.send('snapshot', { ...this.saved.snapshot, pauseMs: this.onlinePauseMs });
+      client.send('snapshot', this.withInputAck({ ...this.saved.snapshot, pauseMs: this.onlinePauseMs }));
       return;
     }
     if (this.started) {
       if (this.inviteId) seat.ready = true;
       this.sendTerrain(client);
-      client.send('snapshot', this.snapshot([]));
+      client.send('snapshot', this.withInputAck(this.snapshot([])));
       return;
     }
     seat.ready = true;
@@ -385,7 +409,7 @@ export class DuelRoom extends Room {
     const { revision, hash } = state as Record<string, unknown>;
     if (revision !== this.revision || hash !== this.hash) {
       this.sendTerrain(client);
-      client.send('snapshot', this.snapshot([]));
+      client.send('snapshot', this.withInputAck(this.snapshot([])));
       return;
     }
     seat.ready = true;
@@ -396,10 +420,15 @@ export class DuelRoom extends Room {
   }
 
   private receive(client: Client, payload: unknown) {
-    if (!this.started || this.ended || this.paused || this.onlinePauseMs !== undefined || !payload || typeof payload !== 'object') return;
+    if (!payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
-    if (!seat?.ready) return;
+    if (!seat) return;
     const command = payload as Record<string, unknown>;
+    if (command.type === 'move') {
+      this.receiveMovement(seat, command);
+      return;
+    }
+    if (!this.acceptsInput(seat)) return;
     const { core } = this.rules;
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
@@ -417,15 +446,6 @@ export class DuelRoom extends Room {
       this.rules.dispatch({ ...action, playerId: fighter.ownerId, characterId: fighter.id });
     const { weapon, character } = this.physics;
     switch (command.type) {
-      case 'move': {
-        const { direction, jump } = command;
-        if (direction !== -1 && direction !== 0 && direction !== 1) return;
-        if (jump !== undefined && jump !== 'jump' && jump !== 'backflip') return;
-        if (!dispatch({ type: 'MOVE', direction, jump })) return;
-        this.input = { direction, jump: jump ?? this.input.jump };
-        this.inputExpires = this.tick + 15;
-        break;
-      }
       case 'aim':
       case 'release': {
         const { angle } = command;
@@ -443,6 +463,53 @@ export class DuelRoom extends Room {
     }
   }
 
+  private acceptsInput(seat: Seat) {
+    return this.started && !this.ended && seat.ready && !this.paused && this.onlinePauseMs === undefined;
+  }
+
+  private receiveMovement(seat: Seat, command: Record<string, unknown>) {
+    const { inputSeq, inputSession, characterId, turn, direction, jump } = command;
+    const input = seat.input;
+    const legacy = inputSeq === undefined && inputSession === undefined;
+    if (legacy) {
+      if (input.mode === 'sequenced') return;
+      input.mode = 'legacy';
+    } else {
+      if (input.mode === 'legacy' || inputSession !== input.id || typeof inputSeq !== 'number' ||
+          !Number.isSafeInteger(inputSeq) || inputSeq <= input.lastReceived) return;
+      input.mode = 'sequenced';
+      input.lastReceived = inputSeq;
+    }
+
+    const { core } = this.rules;
+    const fighter = core.participants.fighters[seat.slot];
+    if (this.acceptsInput(seat) && characterId === fighter.id && turn === this.turn &&
+        fighter.ownerId === core.turn.playerId && (direction === -1 || direction === 0 || direction === 1) &&
+        (jump === undefined || jump === 'jump' || jump === 'backflip') &&
+        this.rules.dispatch({ type: 'MOVE', playerId: fighter.ownerId, characterId: fighter.id, direction, jump })) {
+      this.input = { direction, jump: jump ?? this.input.jump };
+      this.inputExpires = this.tick + 15;
+      if (!legacy) {
+        input.lastAccepted = input.lastReceived;
+        this.pendingInput = input;
+      }
+    } else if (input.lastAccepted <= input.lastProcessed) {
+      // A rejected command can advance the ACK only if no earlier accepted command is pending.
+      input.lastProcessed = input.lastReceived;
+    }
+  }
+
+  private finishPendingInput() {
+    if (!this.pendingInput) return;
+    this.pendingInput.lastProcessed = this.pendingInput.lastReceived;
+    this.pendingInput = undefined;
+  }
+
+  private discardMovement() {
+    this.input = idle;
+    this.finishPendingInput();
+  }
+
   private advance() {
     if (this.inviteId && this.started && !this.rules.finished && !this.saving && this.waitForOnlinePlayers()) return;
     if (!this.started || this.ended) return;
@@ -455,21 +522,24 @@ export class DuelRoom extends Room {
     const previous = turn.playerId;
     const previousPhase = turn.phase;
     const start = this.metrics && performance.now();
+    let consumedInput = false;
     this.physics.fixedStep(() => {
+      consumedInput = true;
       const input = this.tick <= this.inputExpires ? this.input : idle;
       this.input = { direction: input.direction };
       return input;
     });
+    if (consumedInput) this.finishPendingInput();
     if (start !== undefined) this.metrics?.step(performance.now() - start);
     if (this.inviteId && (this.rules.finished || previous !== turn.playerId)) {
       this.ended = true;
       this.turn++;
-      this.input = idle;
+      this.discardMovement();
       this.persistOnline();
       return;
     }
     if (previous !== turn.playerId) {
-      this.input = idle;
+      this.discardMovement();
       this.turn++;
       this.metrics?.turn();
     }
@@ -481,6 +551,7 @@ export class DuelRoom extends Room {
   }
 
   private persistOnline() {
+    if (this.rules.finished) this.discardMovement();
     this.saving = true;
     const frame = {
       info: this.matchInfo(0), snapshot: this.snapshot([]),
@@ -546,10 +617,20 @@ export class DuelRoom extends Room {
     }
     this.saving = false;
     this.saved = frame;
-    this.broadcast('snapshot', { ...frame.snapshot, pauseMs: this.onlinePauseMs });
+    this.broadcast('snapshot', this.withInputAck({ ...frame.snapshot, pauseMs: this.onlinePauseMs }));
     this.autoDispose = !!frame.snapshot.result;
     if (this.autoDispose && !this.clients.length) void this.disconnect();
     else this.resumeOnline();
+  }
+
+  private withInputAck(snapshot: BattleSnapshot): BattleSnapshot {
+    const inputSessions: [string | null, string | null] = [null, null];
+    const lastProcessedInputSeq: [number, number] = [0, 0];
+    for (const { slot, input } of this.seats.values()) {
+      inputSessions[slot] = input.id;
+      lastProcessedInputSeq[slot] = input.lastProcessed;
+    }
+    return { ...snapshot, inputSequenceVersion, inputSessions, lastProcessedInputSeq };
   }
 
   private snapshot(cues: PresentationCue[]): BattleSnapshot {
@@ -621,7 +702,8 @@ export class DuelRoom extends Room {
       const result = this.rules.core.result;
       this.saveCheckpoint(finishReason ?? (result && 'draw' in result ? 'draw' : 'knockout'));
     }
-    this.broadcast('snapshot', this.snapshot(this.cues.splice(0)));
+    if (this.rules.finished) this.discardMovement();
+    this.broadcast('snapshot', this.withInputAck(this.snapshot(this.cues.splice(0))));
     if (this.rules.finished) {
       this.ended = true;
       this.metrics?.stop(this.roomId);

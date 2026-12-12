@@ -15,6 +15,7 @@ export const lanResumeKey = 'wormix.lan.reconnection';
 export const lanPort = 2567;
 export const snapshotIntervalMs = 50;
 export const reconnectSeconds = 60;
+export const inputSequenceVersion = 1;
 
 export class InviteError extends Error {}
 
@@ -52,6 +53,9 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
 
 export interface BattleSnapshot {
   rewards?: readonly import('./duel-config').DuelReward[];
+  inputSequenceVersion?: typeof inputSequenceVersion;
+  inputSessions?: readonly [string | null, string | null];
+  lastProcessedInputSeq?: readonly [number, number];
   sequence: number;
   tick: number;
   turn: number;
@@ -78,3 +82,8 @@ export type Control =
   { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };
+
+export type SequencedMove = Extract<InputCommand, { type: 'move' }> & {
+  inputSession: string;
+  inputSeq: number;
+};
