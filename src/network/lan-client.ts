@@ -10,6 +10,8 @@ import { loadRapier } from '../client-rapier';
 import { maps } from '../maps';
 import { MovementPrediction } from './movement-prediction';
 import { InputHistory } from './input-history';
+import type { PendingMove } from './input-history';
+import type { PredictionDiagnostics } from './prediction-diagnostics';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function savedToken() {
@@ -69,10 +71,11 @@ function newerSnapshot(state: BattleSnapshot, previous: BattleSnapshot | undefin
       (state.tick === previous.tick && state.sequence > previous.sequence))));
 }
 
-interface ReceivedSnapshot { state: BattleSnapshot; at: number }
+interface ReceivedSnapshot { state: BattleSnapshot; at: number; acknowledgedMove?: PendingMove }
 
 export class LanClient {
   readonly inputHistory = new InputHistory();
+  predictionDiagnostics?: PredictionDiagnostics;
   private readonly received: ReceivedSnapshot[] = [];
   private terrain?: TerrainState;
   private prediction?: MovementPrediction;
@@ -105,13 +108,18 @@ export class LanClient {
         const previous = this.latest;
         if (!newerSnapshot(state, previous) || !this.inputHistory.acceptsSnapshot(state, slot)) return;
         const at = performance.now();
-        this.observePredictionTime(state, previous, at);
+        const acknowledgedMove = this.inputHistory.commandForAck(state.lastProcessedInputSeq?.[slot]);
+        const sameAck = state.turn === previous?.turn &&
+          state.inputSessions?.[slot] === previous?.inputSessions?.[slot] &&
+          state.lastProcessedInputSeq?.[slot] === previous?.lastProcessedInputSeq?.[slot];
+        const move = acknowledgedMove ?? (sameAck ? this.received.at(-1)?.acknowledgedMove : undefined);
+        this.observePredictionTime(state, previous, at, acknowledgedMove);
         this.inputHistory.observe(state, slot);
         if (this.restoring) {
           this.received.length = 0;
           this.receivedRestoreSnapshot = true;
         }
-        this.received.push({ state, at });
+        this.received.push({ state, at, acknowledgedMove: move });
         if (this.received.length > 8) this.received.shift();
         this.room.reconnection.enabled = !this.creatorDuel && !state.result;
         this.saveToken(state.result ? undefined : this.room.reconnectionToken);
@@ -171,7 +179,7 @@ export class LanClient {
   get predictedMovement() { return this.prediction?.state; }
   get predictedPose() { return this.prediction?.renderPose; }
 
-  private observePredictionTime(state: BattleSnapshot, previous: BattleSnapshot | undefined, at: number) {
+  private observePredictionTime(state: BattleSnapshot, previous: BattleSnapshot | undefined, at: number, move?: PendingMove) {
     if (state.movementPredictionVersion !== movementPredictionVersion) return;
     const slot = this.info.slot;
     const session = state.inputSessions?.[slot];
@@ -180,7 +188,7 @@ export class LanClient {
     if (!sameSession || state.turn !== previous?.turn || state.pauseMs !== undefined) this.resetPredictionClock();
     if (state.pauseMs !== undefined || state.result || state.activeSlot !== slot || !state.canMove) return;
     if (sameSession && state.turn === previous?.turn) {
-      const sentAt = this.inputHistory.sentAtForAck(state.lastProcessedInputSeq?.[slot]);
+      const sentAt = move?.sentAt;
       const processed = state.lastProcessedInputTick?.[slot];
       if (sentAt !== undefined && processed !== undefined && Number.isSafeInteger(processed) &&
           processed >= 0 && processed <= state.tick) {
@@ -191,7 +199,8 @@ export class LanClient {
     }
     if (this.predictionOffset !== undefined && state.tick === previous?.tick) return;
     this.predictionArrivals.add(at - state.tick * tickMs);
-    const offset = this.predictionArrivals.median() - this.predictionRoundTrips.median() / 2;
+    // Arrival minus the round trip projects the server onto the sender's input phase.
+    const offset = this.predictionArrivals.median() - this.predictionRoundTrips.median();
     // Adjust only the projection of server ticks. The local 60 Hz clock keeps its epoch.
     this.predictionOffset = this.predictionOffset === undefined ? offset : this.predictionOffset +
       Math.max(-maxTimingAdjustmentMs, Math.min(maxTimingAdjustmentMs, offset - this.predictionOffset));
@@ -202,8 +211,13 @@ export class LanClient {
     this.predictionOffset = undefined;
   }
 
-  resetPrediction() {
-    this.prediction?.reset();
+  resetPrediction(reason = 'Hidden') {
+    this.prediction?.reset(reason);
+  }
+
+  renderPredictionDiagnostics(now: number) {
+    this.predictionDiagnostics?.render(now, !!this.prediction?.active, this.predictionRoundTrips.median(),
+      this.inputHistory.pending.length, this.latest?.lastProcessedInputSeq?.[this.info.slot] ?? 0);
   }
 
   advancePrediction(now: number) {
@@ -211,7 +225,8 @@ export class LanClient {
     const received = this.received.at(-1);
     if (!received || now - received.at > maxPredictionSnapshotAgeMs || document.hidden ||
         !this.room.connection.isOpen || !this.inputHistory.continuous) {
-      this.resetPrediction();
+      this.resetPrediction(document.hidden ? 'Hidden' : !this.room.connection.isOpen ? 'Connection' :
+        !this.inputHistory.continuous ? 'Input history' : 'Stale snapshot');
       return;
     }
     try {
@@ -231,7 +246,10 @@ export class LanClient {
         !this.terrainMatches || this.closed || !this.room.connection.isOpen || this.paused || document.hidden ||
         snapshot.result || snapshot.activeSlot !== slot || !snapshot.canMove || !snapshot.fighters[slot]?.visible ||
         (snapshot.phase !== 'PLAYER_CONTROL' && snapshot.phase !== 'RETREAT')) {
-      this.resetPrediction();
+      this.resetPrediction(!this.terrainMatches ? 'Terrain' : this.paused ? 'Pause' :
+        !this.inputHistory.continuous || !session ? 'Input history' : document.hidden ? 'Hidden' :
+        this.closed || !this.room.connection.isOpen ? 'Connection' : snapshot?.result ? 'Battle ended' :
+        snapshot?.movementPredictionVersion !== movementPredictionVersion ? 'Unsupported' : 'Turn / phase');
       return;
     }
     const now = performance.now();
@@ -241,7 +259,8 @@ export class LanClient {
       const serverAt = this.predictionOffset === undefined ? received.at :
         Math.min(received.at, snapshot.tick * tickMs + this.predictionOffset);
       try {
-        this.prediction.sync(snapshot, session, ack, serverAt);
+        this.prediction.sync(snapshot, session, ack, serverAt, received.at,
+          received.acknowledgedMove, snapshot.lastProcessedInputTick?.[slot]);
       } catch (error) {
         this.disablePrediction(error);
       }
@@ -249,7 +268,7 @@ export class LanClient {
       this.loadingPrediction = true;
       void loadRapier().then((api) => {
         if (this.closed || !this.terrain) return;
-        this.prediction = new MovementPrediction(api, this.terrain, maps[this.info.mapId], slot);
+        this.prediction = new MovementPrediction(api, this.terrain, maps[this.info.mapId], slot, this.predictionDiagnostics);
         this.syncPrediction();
       }).catch((error: unknown) => this.disablePrediction(error)).finally(() => {
         this.loadingPrediction = false;
@@ -259,6 +278,7 @@ export class LanClient {
 
   private disablePrediction(error: unknown) {
     this.retryPredictionAt = performance.now() + 1000;
+    this.prediction?.reset('Physics error');
     this.prediction?.dispose();
     this.prediction = undefined;
     console.warn('Локальная симуляция движения отключена.', error);
@@ -267,7 +287,7 @@ export class LanClient {
   private readonly onDrop = () => {
     this.resetPredictionClock();
     this.predictionRoundTrips.clear();
-    this.resetPrediction();
+    this.resetPrediction('Connection');
     this.inputHistory.clear();
     if (!this.room.reconnection.enabled) return;
     this.restoring = true;
@@ -311,7 +331,7 @@ export class LanClient {
   }
 
   private readonly disconnect = (code?: number) => {
-    this.resetPrediction();
+    this.resetPrediction('Connection');
     this.inputHistory.clear();
     this.closeError = connectionError(code);
     this.saveToken();
@@ -345,7 +365,7 @@ export class LanClient {
   private updateTerrain(update: TerrainUpdate) {
     if (!this.terrain || update.revision < this.revision) return;
     if (!update.full && update.revision !== this.revision + 1) {
-      this.resetPrediction();
+      this.resetPrediction('Terrain');
       this.requestTerrain();
       return;
     }
@@ -399,8 +419,9 @@ export class LanClient {
       inputSeq, sentAt, turn: move.turn, characterId: move.characterId, direction: move.direction, jump: move.jump,
     };
     this.inputHistory.record(sentMove);
+    this.predictionDiagnostics?.recordInput(inputSession, sentMove);
     if (this.inputHistory.continuous) this.prediction?.accept(inputSession, sentMove);
-    else this.resetPrediction();
+    else this.resetPrediction('Input history');
     return true;
   }
 
@@ -424,6 +445,8 @@ export class LanClient {
   drainCues() { return this.received.flatMap(({ state }) => state.cues.splice(0)); }
 
   dispose(preserve = false) {
+    this.predictionDiagnostics?.dispose();
+    this.predictionDiagnostics = undefined;
     this.prediction?.dispose();
     this.prediction = undefined;
     this.inputHistory.clear();

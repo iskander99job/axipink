@@ -302,6 +302,23 @@
   pointer-events: none;
 }
 
+#prediction-debug:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  bottom: max(42px, calc(var(--safe-bottom) + 35px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 48%;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #101b2be8;
+  color: #fff;
+  font: 10px/1.2 monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+  user-select: none;
+}
+
 .hud-side-actions .hud-button[hidden] { display: none; }
 
 .battle-inventory-overlay:not([hidden]) {

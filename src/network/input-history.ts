@@ -30,9 +30,9 @@ export class InputHistory {
     return this.awaitingSession ? session !== this.session : session === this.session && ack >= this.acknowledged;
   }
 
-  sentAtForAck(ack: number | undefined) {
+  commandForAck(ack: number | undefined) {
     if (ack === undefined || ack <= this.acknowledged) return;
-    return this.commands.find((command) => command.inputSeq === ack)?.sentAt;
+    return this.commands.find((command) => command.inputSeq === ack);
   }
 
   beginConnection() {

@@ -17,6 +17,7 @@ import type { OrientationManager } from './platform/orientation-manager';
 import { OrientationRoot } from './platform/orientation-root';
 import { bindViewportRange } from './viewport-range';
 import type { LanClient } from './network/lan-client';
+import { PredictionDiagnostics } from './network/prediction-diagnostics';
 import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
@@ -69,12 +70,17 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
     if (lan) {
       const { RemoteBattle } = await import('./network/remote-battle');
+      const start = new URLSearchParams(orientation.bridge.initData).get('start_param') ?? orientation.bridge.startParam;
+      if (new URLSearchParams(location.search).get('predictionDebug') === '1' || start === 'prediction_debug') {
+        lan.network.predictionDiagnostics = new PredictionDiagnostics(document.querySelector<HTMLOutputElement>('#prediction-debug')!);
+      }
       remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
     } else {
       physics = await PhysicsWorld.load(world, terrain, mapConfig, emit);
     }
     map.bringWaterToFront();
   } catch (error) {
+    lan?.network.predictionDiagnostics?.dispose();
     terrain?.dispose();
     effects.dispose();
     audio.dispose();
@@ -286,6 +292,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
     lan?.network.advancePrediction(now);
+    if (lan?.network.predictionDiagnostics) lan.network.renderPredictionDiagnostics(now);
     const locked = movementLocked();
     if (locked !== wasMovementLocked) {
       if (locked && !remote) characterInput.clear();
