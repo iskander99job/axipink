@@ -302,10 +302,13 @@
   pointer-events: none;
 }
 
+#prediction-debug:empty { display: none; }
+
 #prediction-debug:not([hidden]) {
+  --prediction-control-size: clamp(44px, 7cqw, 72px);
   position: absolute;
   z-index: 2;
-  bottom: max(42px, calc(var(--safe-bottom) + 35px));
+  bottom: calc(max(10px, var(--safe-bottom)) + 2 * var(--prediction-control-size) + clamp(8px, 1cqw, 14px) + 6px);
   left: 50%;
   transform: translateX(-50%);
   max-width: 48%;
@@ -317,6 +320,10 @@
   white-space: pre-wrap;
   pointer-events: none;
   user-select: none;
+}
+
+@container (max-height: 460px) {
+  #prediction-debug:not([hidden]) { --prediction-control-size: clamp(44px, 12cqh, 56px); }
 }
 
 .hud-side-actions .hud-button[hidden] { display: none; }

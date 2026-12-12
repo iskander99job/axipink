@@ -22,6 +22,8 @@ import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
+const PREDICTION_DEBUG_ENABLED = true;
+
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
   return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission);
@@ -70,8 +72,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
     if (lan) {
       const { RemoteBattle } = await import('./network/remote-battle');
-      const start = new URLSearchParams(orientation.bridge.initData).get('start_param') ?? orientation.bridge.startParam;
-      if (new URLSearchParams(location.search).get('predictionDebug') === '1' || start === 'prediction_debug') {
+      if (PREDICTION_DEBUG_ENABLED) {
         lan.network.predictionDiagnostics = new PredictionDiagnostics(document.querySelector<HTMLOutputElement>('#prediction-debug')!);
       }
       remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
