@@ -153,6 +153,19 @@
   font-weight: 800;
 }
 
+#duel-invite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#duel-invite .game-popup-spinner {
+  flex: none;
+  width: 18px;
+  border-width: 3px;
+}
+
 @container (max-height: 270px) {
   #main-menu .game-modes {
     --panel-padding: 7px;

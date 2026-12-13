@@ -134,7 +134,8 @@ function selectTab(tab: HTMLButtonElement) {
     candidate.tabIndex = active ? 0 : -1;
     document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
-  if (tab === tabs[0] && modes.open) void prepareInvite();
+  if (tab === tabs[0]) updateInviteButton();
+  else leaveInviteScreen();
 }
 
 function openModes() {
@@ -142,11 +143,11 @@ function openModes() {
   if (modes.open) return;
   home.inert = true;
   modes.show();
-  void prepareInvite();
 }
 
 function closeModes(restoreFocus = true) {
   if (!modes.open) return;
+  leaveInviteScreen();
   modes.close();
   home.inert = false;
   if (restoreFocus) play.focus({ preventScroll: true });
@@ -264,6 +265,8 @@ const orientation = new OrientationManager(
 
     requestedInitData = initData;
     duelInvites = undefined;
+    leaveInviteScreen();
+    updateInviteButton();
     showProfileStatus();
     const session = arsenalSession = loadPlayer(initData, apiUrl);
     void session.then(() => {
@@ -295,6 +298,7 @@ async function openCreatorDuel(entry: DuelEntry) {
   if (pending || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
+  leaveInviteScreen();
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
   try {
@@ -340,8 +344,11 @@ async function openCreatorDuel(entry: DuelEntry) {
 }
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
-let preparingInvite = false;
+const inviteSpinner = inviteFriend.querySelector<HTMLElement>('.game-popup-spinner')!;
+const inviteLabel = inviteFriend.querySelector<HTMLElement>('[aria-live]')!;
+let preparingInvite: AbortController | undefined;
 let sharingInvite = false;
+let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
 
@@ -387,31 +394,22 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) handleDuelLaunch();
 });
 
-async function prepareInvite(showFailure = false) {
-  const invites = duelInvites;
-  if (preparingInvite || sharingInvite || !invites || invites.prepared || !orientation.bridge.canShareDuelInvite) return;
-  preparingInvite = true;
-  inviteFriend.disabled = true;
-  inviteFriend.textContent = 'Готовим приглашение…';
-  try {
-    await invites.prepare();
-  } catch (error) {
-    if (showFailure && invites === duelInvites && modes.open) {
-      dialogs.error(duelErrorText(error, 'Не удалось подготовить приглашение.'));
-    }
-  } finally {
-    preparingInvite = false;
-    inviteFriend.disabled = false;
-    inviteFriend.textContent = 'Пригласить друга';
-  }
+function leaveInviteScreen() {
+  inviteScreenRevision++;
+  preparingInvite?.abort();
 }
 
-window.addEventListener('online', () => {
-  if (modes.open && tabs[0].getAttribute('aria-selected') === 'true') void prepareInvite();
-});
+function updateInviteButton() {
+  const creating = !!preparingInvite;
+  inviteFriend.disabled = creating || sharingInvite;
+  inviteFriend.setAttribute('aria-busy', String(creating));
+  inviteSpinner.hidden = !creating;
+  inviteLabel.textContent = creating ? 'Создание приглашения…'
+    : duelInvites?.prepared ? 'Отправить приглашение' : 'Пригласить друга';
+}
 
 inviteFriend.addEventListener('click', async () => {
-  if (inviteFriend.disabled || pending) return;
+  if (inviteFriend.disabled || pending || !modes.open || tabs[0].getAttribute('aria-selected') !== 'true') return;
   const invites = duelInvites;
   if (!invites) {
     dialogs.error('Для приглашения друга войдите в игру через MAX.');
@@ -421,13 +419,31 @@ inviteFriend.addEventListener('click', async () => {
     dialogs.error('Отправка приглашений недоступна в этой версии MAX.');
     return;
   }
+
+  const revision = inviteScreenRevision;
+  const isCurrent = () => revision === inviteScreenRevision && invites === duelInvites && !menu.hidden;
   const invite = invites.prepared;
   if (!invite) {
-    await prepareInvite(true);
+    if (inviteLabel.textContent === 'Отправить приглашение') {
+      updateInviteButton();
+      dialogs.error('Срок действия приглашения истёк. Создайте новое приглашение.');
+      return;
+    }
+    const attempt = preparingInvite = new AbortController();
+    updateInviteButton();
+    try {
+      await invites.prepare(attempt.signal);
+    } catch (error) {
+      if (isCurrent()) dialogs.error(duelErrorText(error, 'Не удалось создать приглашение.'));
+    } finally {
+      preparingInvite = undefined;
+      updateInviteButton();
+    }
     return;
   }
+
   sharingInvite = true;
-  inviteFriend.disabled = true;
+  updateInviteButton();
   try {
     // MAX checks the gesture. Call the native method before awaiting anything.
     const share = orientation.bridge.shareDuelInvite(invite.code);
@@ -435,16 +451,14 @@ inviteFriend.addEventListener('click', async () => {
     const { status } = await share;
     if (status === 'shared') {
       invites.forgetPrepared(invite);
-      if (modes.open && invites === duelInvites) {
-        dialogs.inviteSent(() => void openCreatorDuel({ code: invite.code }), () => closeModes());
-      }
+      if (isCurrent()) dialogs.inviteSent(() => void openCreatorDuel({ code: invite.code }), () => closeModes());
     }
   } catch {
-    if (modes.open) dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+    if (isCurrent()) dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
   } finally {
     sharingInvite = false;
-    inviteFriend.disabled = false;
-    handleDuelLaunch();
+    updateInviteButton();
+    if (isCurrent()) handleDuelLaunch();
   }
 });
 
@@ -507,6 +521,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
+    updateInviteButton();
     const invites = duelInvites;
     observedStart = [];
     void lobbyReady.then(async () => {

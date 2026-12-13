@@ -100,7 +100,7 @@ export class DuelInvites {
     if (this.draft?.prepared === invite) this.draft = undefined;
   }
 
-  prepare() {
+  prepare(signal: AbortSignal) {
     if (this.preparation) return this.preparation;
     if (this.prepared) return Promise.resolve(this.prepared);
     if (!this.draft || this.draft.prepared ||
@@ -110,22 +110,38 @@ export class DuelInvites {
       this.draft = { code, createdAt: performance.now() };
     }
     const draft = this.draft;
-    this.preparation = this.register(draft.code).then(invite => {
+    this.preparation = this.register(draft.code, signal).then(invite => {
       draft.prepared = invite;
       return invite;
     }).finally(() => { this.preparation = undefined; });
     return this.preparation;
   }
 
-  private async register(code: string): Promise<PreparedInvite> {
-    const post = () => this.request('/api/duel-invites', { method: 'POST', code, signal: AbortSignal.timeout(8000) });
+  private async register(code: string, signal: AbortSignal): Promise<PreparedInvite> {
+    const offline = 'Подключитесь к интернету, чтобы создать приглашение.';
+    if (!navigator.onLine) throw new DuelInviteError(offline);
+    const post = async () => {
+      signal.throwIfAborted();
+      const timeout = AbortSignal.timeout(8000);
+      try {
+        return await this.request('/api/duel-invites', {
+          method: 'POST', code, signal: AbortSignal.any([signal, timeout]),
+        });
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!navigator.onLine) throw new DuelInviteError(offline);
+        if (timeout.aborted) throw new DuelInviteError('Сервер не ответил вовремя. Попробуйте ещё раз.');
+        throw error;
+      }
+    };
     let startedAt = performance.now();
     const response = await post().then(first => {
       if (first.status === 502 || first.status === 504) throw new DuelInviteError('Ответ сервера потерян.');
       return first;
     }).catch(() => {
       // The first response can be lost after COMMIT. Retry with exactly the same code.
-      if (!navigator.onLine) throw new DuelInviteError('Подключитесь к интернету, чтобы подготовить приглашение.');
+      signal.throwIfAborted();
+      if (!navigator.onLine) throw new DuelInviteError(offline);
       startedAt = performance.now();
       return post();
     });
