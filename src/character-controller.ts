@@ -409,15 +409,6 @@ export class CharacterController {
     return this.visible && Math.hypot(x - this.current.x, y - this.current.y) < radius + height;
   }
 
-  stats() {
-    const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
-      : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
-    const normal = this.supportNormal;
-    const angle = normal && Math.atan2(normal.x, -normal.y) * 180 / Math.PI;
-    return { grounded: this.grounded, state, angle, x: this.current.x, y: this.current.y,
-      vx: this.motionX, vy: this.motionY };
-  }
-
   dispose() {
     this.world.removeCharacterController(this.controller);
     this.world.removeRigidBody(this.body);

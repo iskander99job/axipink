@@ -31,14 +31,10 @@ export class EffectsManager {
     smoke: new GraphicsContext().circle(0,0,.77).circle(-.48,.04,.45).circle(.49,.12,.46).circle(.08,-.42,.49).fill(0xffffff),
     debris: new GraphicsContext().poly([-.67,-.39,.32,-.58,.79,-.1,.27,.59,-.53,.39], true).fill(0xffffff),
   };
-  private enabled = true;
-  private shakeEnabled = true;
   private shakeAge = 0;
   private shakeStrength = 0;
   private readonly shakeDuration = 0.25;
   readonly offset = { x: 0, y: 0 };
-  private particles = 0;
-  private effects = 0;
 
   constructor(world: Container) {
     world.addChild(this.layer);
@@ -54,22 +50,11 @@ export class EffectsManager {
     }
   }
 
-  setEnabled(value: boolean) {
-    this.enabled = value;
-    if (!value) while (this.active.length) this.release(this.active.length - 1);
-  }
-
-  setShake(value: boolean) {
-    this.shakeEnabled = value;
-    if (!value) this.stopShake();
-  }
-
   receive(cue: PresentationCue) {
-    if (cue.type === 'explosion' && this.shakeEnabled) {
+    if (cue.type === 'explosion') {
       this.shakeStrength = Math.max(this.shakeStrength, Math.min(8, 3.5 + cue.radius * 0.08));
       this.shakeAge = this.shakeDuration;
     }
-    if (!this.enabled) return;
     switch (cue.type) {
       case 'explosion': {
         const { x, y, radius } = cue;
@@ -121,8 +106,6 @@ export class EffectsManager {
     particle.node.scale.set(size);
     particle.node.visible = true;
     this.active.push(particle);
-    if (kind === 'flash' || kind === 'wave' || kind === 'muzzle') this.effects++;
-    else this.particles++;
   }
 
   frame(delta: number) {
@@ -159,21 +142,12 @@ export class EffectsManager {
     if (index < this.active.length) this.active[index] = last;
     entry.node.visible = false;
     this.free[entry.kind].push(entry);
-    if (entry.kind === 'flash' || entry.kind === 'wave' || entry.kind === 'muzzle') this.effects--;
-    else this.particles--;
   }
 
   private stopShake() {
     this.shakeAge = this.shakeStrength = 0;
     this.offset.x = this.offset.y = 0;
   }
-
-  clear() {
-    while (this.active.length) this.release(this.active.length - 1);
-    this.stopShake();
-  }
-
-  stats() { return { particles: this.particles, effects: this.effects + Number(this.shakeAge > 0) }; }
 
   dispose() {
     this.layer.destroy({ children: true });

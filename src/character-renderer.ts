@@ -27,8 +27,6 @@ export async function loadCharacterArt() {
   });
 
   return {
-    vertices: parts.reduce((sum, { mesh }) => sum + mesh.vertices, 0),
-    triangles: parts.reduce((sum, { mesh }) => sum + mesh.triangles, 0),
     instantiate() {
       const layers = parts.map(({ name, mesh }) => ({ name, node: mesh.instantiate(name) }));
       return new CharacterRenderer(layers);
@@ -115,11 +113,6 @@ export class CharacterRenderer {
     const weapon = this.equipped;
     const visible = weapon?.held === held && weapon.progress > grasp;
     return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1, visible ? this.recoil : 0);
-  }
-
-  get renderedWeaponAngle() {
-    const node = this.equipped?.node;
-    if (node && node.alpha > 0) return this.turn.rotation + this.mirror.scale.x * node.rotation;
   }
 
   private setWeaponLayers(front: boolean) {

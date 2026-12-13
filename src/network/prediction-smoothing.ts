@@ -22,20 +22,20 @@ export class PredictionSmoothing {
     this.y = this.startY * remaining;
   }
 
-  compensate(now: number, x: number, y: number): 'ignored' | 'smoothed' | 'snap' {
+  compensate(now: number, x: number, y: number) {
     const distance = Math.hypot(x, y);
-    if (distance <= config.ignoreDistance) return 'ignored';
+    if (distance <= config.ignoreDistance) return;
 
     const nextX = this.x + x;
     const nextY = this.y + y;
     const total = Math.hypot(nextX, nextY);
     if (distance > config.snapDistance || total > config.snapDistance) {
       this.reset();
-      return 'snap';
+      return;
     }
     if (total === 0) {
       this.reset();
-      return 'ignored';
+      return;
     }
 
     this.startX = this.x = nextX;
@@ -43,7 +43,6 @@ export class PredictionSmoothing {
     this.startedAt = now;
     this.duration = distance <= config.smallDistance ? config.smallDurationMs :
       distance <= config.mediumDistance ? config.mediumDurationMs : config.largeDurationMs;
-    return 'smoothed';
   }
 
   reset() {

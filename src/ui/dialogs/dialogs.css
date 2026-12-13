@@ -69,14 +69,6 @@
 .game-popup button.popup-cancel,
 #main-menu .game-popup button.popup-cancel { background: #e8ebf3; color: #46516b; }
 #battle-result-text { white-space: pre-line; }
-#battle-diagnostics-status:empty { display: none; }
-#battle-diagnostics-text {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 7em;
-  max-height: 35cqh;
-  font: 14px monospace;
-}
 
 .game-popup-spinner {
   width: 32px;

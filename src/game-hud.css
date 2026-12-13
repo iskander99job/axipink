@@ -175,9 +175,6 @@
 @container (max-height: 460px) {
   .hud { --control-size: clamp(44px, 12cqh, 56px); }
   .hud-actions { grid-template-areas: "shoot ." "forward back"; }
-  .panel {
-    bottom: calc(max(10px, var(--safe-bottom)) + 2 * clamp(44px, 12cqh, 56px) + 2 * clamp(8px, 1cqw, 14px));
-  }
 }
 
 .jump-icon,
@@ -286,44 +283,6 @@
 @container (max-width: 420px) {
   .direction-pad { margin-inline-start: 0; }
   .fighter { width: 32%; }
-}
-
-#terrain-sync {
-  position: absolute;
-  bottom: max(24px, calc(var(--safe-bottom) + 16px));
-  left: 50%;
-  transform: translateX(-50%);
-  color: #fff;
-  background: #101b2bd9;
-  border-radius: 4px;
-  padding: 2px 5px;
-  font: 11px/1.2 monospace;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-#prediction-debug:empty { display: none; }
-
-#prediction-debug:not([hidden]) {
-  --prediction-control-size: clamp(44px, 7cqw, 72px);
-  position: absolute;
-  z-index: 2;
-  bottom: calc(max(10px, var(--safe-bottom)) + 2 * var(--prediction-control-size) + clamp(8px, 1cqw, 14px) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 48%;
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: #101b2be8;
-  color: #fff;
-  font: 10px/1.2 monospace;
-  white-space: pre-wrap;
-  pointer-events: none;
-  user-select: none;
-}
-
-@container (max-height: 460px) {
-  #prediction-debug:not([hidden]) { --prediction-control-size: clamp(44px, 12cqh, 56px); }
 }
 
 .hud-side-actions .hud-button[hidden] { display: none; }

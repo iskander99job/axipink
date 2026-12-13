@@ -12,8 +12,6 @@ const assets = import.meta.glob<string>('./assets/audio/*.{ogg,mp3,wav,m4a}', {
 export class AudioManager {
   private readonly sounds = new Map<Sound, Howl>();
   private readonly flights = new Map<string, number>();
-  private volume = 0.65;
-  private enabled = true;
   private unlocked = false;
   private visible = true;
 
@@ -34,8 +32,8 @@ export class AudioManager {
       return path ? [path] : [];
     });
     if (!sources.length) return;
-    const sound = new Howl({ src: sources, preload: true, volume: this.volume,
-      mute: !this.enabled || !this.visible, loop: name === 'rocket-flight', pool: 4 });
+    const sound = new Howl({ src: sources, preload: true, volume: 0.65,
+      mute: !this.visible, loop: name === 'rocket-flight', pool: 4 });
     this.sounds.set(name, sound);
     if (Howler.ctx?.state === 'suspended') void Howler.ctx.resume().catch(() => {});
     return sound;
@@ -58,18 +56,8 @@ export class AudioManager {
         return;
       }
       default:
-        if (this.enabled) this.getSound(cue.type)?.play();
+        this.getSound(cue.type)?.play();
     }
-  }
-
-  setVolume(value: number) {
-    this.volume = Math.max(0, Math.min(1, value));
-    for (const sound of this.sounds.values()) sound.volume(this.volume);
-  }
-
-  setEnabled(value: boolean) {
-    this.enabled = value;
-    this.syncMute();
   }
 
   setVisible(visible: boolean) {
@@ -78,10 +66,10 @@ export class AudioManager {
   }
 
   private syncMute() {
-    for (const sound of this.sounds.values()) sound.mute(!this.enabled || !this.visible);
+    for (const sound of this.sounds.values()) sound.mute(!this.visible);
   }
 
-  clear() {
+  private clear() {
     for (const sound of this.sounds.values()) sound.stop();
     this.flights.clear();
   }

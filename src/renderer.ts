@@ -65,9 +65,5 @@ export async function createMap(id: MapId) {
     terrainLayer: terrain.layer,
     mapWidth: mapConfig.worldWidth,
     mapHeight: mapConfig.worldHeight,
-    meshStats: {
-      vertices: background.vertices + terrain.vertices,
-      triangles: background.triangles + terrain.triangles,
-    },
   };
 }

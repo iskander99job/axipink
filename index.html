@@ -257,9 +257,7 @@
             </section>
           </div>
         </section>
-        <output id="terrain-sync" aria-label="Версия геометрии грунта" hidden></output>
         <output id="fps" hidden>FPS: 60</output>
-        <output id="prediction-debug" aria-label="Prediction diagnostics" hidden></output>
         <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
@@ -403,59 +401,13 @@
               <div id="result-art-win" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#fff0cc"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#f5ad43" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#ffca60"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#ffb849"/><path d="M80 75 V91 M59 94 H101" stroke="#f0a638" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#ffe7a0"/></svg></div>
               <div id="result-art-lose" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#ededf7"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#aeb7cf" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#b8c2d9"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#a4afcb"/><path d="M80 75 V91 M59 94 H101" stroke="#9eaac6" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#e1e5f0"/></svg></div>
               <strong id="battle-result-text" role="status"></strong>
-              <output id="battle-diagnostics-status" aria-live="polite"></output>
-              <textarea id="battle-diagnostics-text" aria-label="Текст диагностики" readonly hidden></textarea>
               <div class="game-popup-actions">
                 <button id="battle-restart" type="button">Новый бой</button>
                 <button id="battle-menu" type="button">В меню</button>
-                <button id="battle-copy-diagnostics" type="button" hidden>Копировать диагностику</button>
               </div>
             </div>
           </section>
         </div>
-        <details class="panel" id="debug-panel" hidden inert>
-          <summary title="Диагностика" aria-label="Диагностика">Диагностика</summary>
-          <label id="mode-control">Режим
-            <select id="app-mode" disabled aria-label="Режим игры">
-              <option value="battle" selected>Duel</option><option value="sandbox">Sandbox</option>
-            </select>
-          </label>
-          <output id="metrics">Загрузка карты…</output>
-          <output id="physics-metrics" hidden></output>
-          <output id="character-metrics" hidden></output>
-          <output id="effects-metrics"></output>
-          <output id="platform-metrics"></output>
-          <div class="controls">
-            <label>DPR <select id="dpr" disabled><option>1</option><option>1.5</option><option selected>2</option></select></label>
-            <label><input type="checkbox" id="antialias" checked disabled> Сглаживание</label>
-            <label><input type="checkbox" id="effects-enabled" checked> Эффекты</label>
-            <label><input type="checkbox" id="shake-enabled" checked> Тряска камеры</label>
-            <label><input type="checkbox" id="sound-enabled" checked> Звук</label>
-            <label>Громкость <input type="range" id="sound-volume" min="0" max="1" step="0.01" value="0.65"></label>
-            <button class="sandbox-only" id="run" disabled>Стресс-тест · 30 с</button>
-            <button class="sandbox-only" id="export" disabled>Экспорт JSON</button>
-            <label class="sandbox-only"><input type="checkbox" id="terrain-mode" disabled> Пробный вырез</label>
-            <button class="sandbox-only" id="terrain-reset" disabled>Восстановить грунт</button>
-            <label class="sandbox-only">Создать тело
-              <select id="body-mode" disabled>
-                <option value="">Выключено</option>
-                <option value="circle">Окружность</option>
-                <option value="box">Прямоугольник</option>
-                <option value="capsule">Капсула</option>
-              </select>
-            </label>
-            <label class="sandbox-only"><input type="checkbox" id="physics-debug" disabled> Коллайдеры</label>
-            <button class="sandbox-only" id="bodies-clear" disabled>Убрать тела</button>
-            <label><input type="checkbox" id="camera-follow" checked disabled> Следить за персонажем</label>
-            <label class="sandbox-only">Персонажи
-              <select id="character-count" disabled>
-                <option>1</option><option>4</option><option>8</option><option>16</option>
-              </select>
-            </label>
-            <label class="sandbox-only">Активный <select id="active-character" disabled><option value="0">1</option></select></label>
-          </div>
-          <p id="status" role="status" hidden></p>
-        </details>
         <div class="hud" aria-label="Управление">
           <div class="hud-bottom">
             <div class="direction-pad" id="character-controls" role="group" aria-label="Движение и прицел">

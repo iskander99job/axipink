@@ -18,8 +18,6 @@ import { ProjectileManager } from './projectile-manager';
 import type { Point, WeaponConfig } from './weapon-config';
 import { WeaponController } from './weapon-controller';
 export { timestep } from './physics-units';
-export const characterCounts = [1, 4, 8, 16] as const;
-export type CharacterCount = typeof characterCounts[number];
 const idleCommand: CharacterCommand = { direction: 0 };
 const noInput = () => idleCommand;
 
@@ -30,12 +28,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
   private readonly terrainColliders: TerrainColliders;
-  protected get boundaries() { return this.terrainColliders.boundaries; }
   private readonly unsubscribe: () => void;
-  protected terrainMs = 0;
-  protected changedChunks = 0;
-  protected differenceMs = 0;
-  protected triangulationMs = 0;
   private terrainRevision = 0;
   protected readonly width: number;
   protected readonly height: number;
@@ -60,11 +53,9 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit);
-    this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action), recoil);
+    this.weapon = new WeaponController(projectiles, (action) => this.command(action), recoil);
     try {
-      const start = performance.now();
       this.terrainColliders.build();
-      this.terrainMs = performance.now() - start;
     } catch (error) {
       this.weapon.dispose();
       this.world.free();
@@ -73,13 +64,12 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.unsubscribe = terrain.onChange((change) => this.updateTerrain(change));
   }
 
-  setCharacterCount(count: CharacterCount) {
+  protected setCharacterCount(count: number) {
     if (!this.battle) this.resizeRoster(count);
   }
 
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
-    this.resetExtras();
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -241,7 +231,6 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   protected bringActiveCharacterToFront() {}
   protected actorAdded(_actor: Actor) {}
-  protected resetExtras() {}
 
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
@@ -261,14 +250,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   protected updateTerrain(change: TerrainChange) {
     this.terrainRevision++;
-    const start = performance.now();
     this.terrainColliders.update(change);
-    this.terrainMs = performance.now() - start;
     for (const character of this.characters) character.terrainChanged(change.restored);
-
-    this.changedChunks = change.chunks.length;
-    this.differenceMs = change.differenceMs;
-    this.triangulationMs = change.triangulationMs;
   }
 
   protected overlapsSolid(x: number, y: number, radius: number) {
@@ -288,21 +271,17 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
     this.weapon.projectiles.step();
     for (const character of this.characters) character.afterStep(timestep);
-    this.afterPhysicsStep();
     this.weapon.projectiles.resolve(timestep);
     this.battle?.step(timestep, this.weapon.projectiles.count,
       this.characters.some((character) => character.moving));
   }
 
-  protected afterPhysicsStep() {}
-
   dispose() {
     this.unsubscribe();
     this.weapon.dispose();
-    this.resetExtras();
     for (const character of this.characters) character.dispose();
     this.characters.length = 0;
     this.world.free();
-    this.boundaries.clear();
+    this.terrainColliders.boundaries.clear();
   }
 }
