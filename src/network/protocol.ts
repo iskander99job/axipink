@@ -7,6 +7,8 @@ import type { PresentationCue } from '../presentation-cue';
 import type { MapId } from '../maps';
 
 export const inviteExpiredCloseCode = 4100;
+export const duelConnectionReplacedCloseCode = 4101;
+export const duelJoinTimeoutMs = 60_000;
 export const snapshotIntervalMs = 50;
 export const inputSequenceVersion = 1;
 export const movementPredictionVersion = 1;
@@ -34,6 +36,7 @@ export interface MatchInfo {
   players: readonly Player[];
   fighters: readonly Fighter[];
   maxHp: number;
+  prepareTerrainBeforeReady?: true;
 }
 
 export type FighterPose = ReturnType<CharacterController['animationFrame']> & {

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Room } from '@colyseus/core';
+import { ClientState, matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
+import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import { maps, randomMapId } from '../src/maps';
 import type { MapId } from '../src/maps';
@@ -15,7 +16,8 @@ import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
-  inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks, movementPredictionVersion, snapshotIntervalMs,
+  duelConnectionReplacedCloseCode, duelJoinTimeoutMs, inputSequenceVersion, inviteExpiredCloseCode,
+  movementInputLifetimeTicks, movementPredictionVersion, snapshotIntervalMs,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
@@ -42,13 +44,26 @@ function inputSession(): InputSession {
   return { id: randomUUID(), lastReceived: 0, lastAccepted: 0, lastProcessed: 0, lastProcessedTick: 0 };
 }
 
+interface JoinAttempt {
+  slot: number;
+  order: number;
+  profile: DuelProfile;
+  lastSync: number;
+  reserved: boolean;
+  client?: Client;
+  timeout?: ReturnType<Room['clock']['setTimeout']>;
+}
+
 interface Seat {
+  client: Client;
   lastPresence?: number;
   slot: number;
   ready: boolean;
   lastSync: number;
   input: InputSession;
 }
+const participantCount = 2;
+const attemptsPerSlot = 2;
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
@@ -58,7 +73,8 @@ export class CreatorRoom extends Room {
   // Only the authenticated HTTP endpoint can issue a seat.
   static async onAuth(): Promise<never> { throw Error('Откройте дуэль из игры.'); }
 
-  maxClients = 2;
+  // Colyseus counts sockets and reservations. Only promoted sessions occupy gameplay slots.
+  maxClients = participantCount * (1 + attemptsPerSlot);
   maxMessagesPerSecond = 80;
   private markingStart = false;
   private inviteId!: string;
@@ -66,6 +82,8 @@ export class CreatorRoom extends Room {
   private profiles!: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
   private confirmedResult?: PlayedDuelResult;
   private readonly seats = new Map<string, Seat>();
+  private readonly joinAttempts = new Map<string, JoinAttempt>();
+  private readonly lastActivated = [0, 0];
   private readonly cues: PresentationCue[] = [];
   private terrain!: TerrainState;
   private physics!: BattlePhysics;
@@ -124,7 +142,7 @@ export class CreatorRoom extends Room {
     this.onMessage('info', (client) => this.sendInfo(client));
     this.onMessage('presence', (client, visible) => {
       const seat = this.seats.get(client.sessionId);
-      if (!seat || seat.lastPresence === undefined || typeof visible !== 'boolean' || this.rules.finished) return;
+      if (seat?.client !== client || seat.lastPresence === undefined || typeof visible !== 'boolean' || this.rules.finished) return;
       seat.lastPresence = Date.now();
       if (!visible) this.markAway(seat);
       else if (!seat.ready) this.ready(client);
@@ -141,28 +159,95 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
-  onJoin(client: Client) {
-    client.reconnectionToken = randomBytes(32).toString('base64url');
-    const { slot, profile } = client.auth as { slot: number; profile: DuelProfile };
-    if ([...this.seats.values()].some(entry => entry.slot === slot)) throw Error('Дуэль уже открыта.');
-
-    this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity, input: inputSession() });
-    const previous = this.profiles[slot];
-    if (previous.name !== profile.name || previous.xp !== profile.xp || previous.avatarUrl !== profile.avatarUrl) {
-      this.profiles[slot] = profile;
-      this.broadcast('duel-profiles', this.matchInfo(slot).players, { except: client });
+  async reserveParticipant(listing: Awaited<ReturnType<typeof matchMaker.createRoom>>, slot: number, order: number, profile: DuelProfile) {
+    for (const [id, attempt] of this.joinAttempts) {
+      if (attempt.reserved && !attempt.client && !this.hasReservedSeat(id)) this.joinAttempts.delete(id);
+    }
+    const pending = [...this.joinAttempts.values()].filter(attempt => attempt.slot === slot).length;
+    if (pending >= attemptsPerSlot || this.hasReachedMaxClients()) return;
+    const sessionId = randomUUID();
+    const attempt: JoinAttempt = { slot, order, profile, lastSync: -Infinity, reserved: false };
+    this.joinAttempts.set(sessionId, attempt);
+    try {
+      const reservation = await matchMaker.reserveSeatFor(listing, {}, { sessionId });
+      attempt.reserved = true;
+      return reservation;
+    } catch (error) {
+      this.joinAttempts.delete(sessionId);
+      throw error;
     }
   }
 
-  onDrop(client: Client) {
-    const seat = this.seats.get(client.sessionId);
-    if (seat) this.markAway(seat);
+  onJoin(client: Client) {
+    const attempt = this.joinAttempts.get(client.sessionId);
+    if (!attempt) throw Error('Нет подтверждённого места в поединке.');
+    client.reconnectionToken = randomBytes(32).toString('base64url');
+    attempt.client = client;
+    attempt.timeout = this.clock.setTimeout(() => {
+      this.removeAttempt(client);
+      client.leave();
+    }, duelJoinTimeoutMs);
   }
 
-  onLeave(client: Client) {
+  onDrop(client: Client) { this.removeClient(client); }
+
+  onLeave(client: Client) { this.removeClient(client); }
+
+  private removeAttempt(client: Client) {
+    const attempt = this.joinAttempts.get(client.sessionId);
+    if (attempt?.client !== client) return;
+    attempt.timeout?.clear();
+    this.joinAttempts.delete(client.sessionId);
+  }
+
+  private removeClient(client: Client) {
+    this.removeAttempt(client);
     const seat = this.seats.get(client.sessionId);
-    if (seat) this.markAway(seat);
+    if (seat?.client !== client) return;
     this.seats.delete(client.sessionId);
+    this.markAway(seat);
+  }
+
+  private activate(client: Client, attempt: JoinAttempt) {
+    const { slot, order, profile } = attempt;
+    if (order <= this.lastActivated[slot]) {
+      this.removeAttempt(client);
+      client.leave(duelConnectionReplacedCloseCode);
+      return;
+    }
+
+    const previous = [...this.seats.values()].find(seat => seat.slot === slot);
+    // Older clients can still join free slots. A takeover requires terrain preparation.
+    if (previous?.ready && attempt.lastSync === -Infinity) {
+      this.removeAttempt(client);
+      client.leave();
+      return;
+    }
+    const seat: Seat = { client, slot, ready: false, lastSync: attempt.lastSync, input: inputSession() };
+    this.removeAttempt(client);
+    this.lastActivated[slot] = order;
+    if (previous) {
+      this.seats.delete(previous.client.sessionId);
+      if (this.rules.core.turn.playerId === this.rules.core.participants.players[slot].id) {
+        this.discardMovement();
+        this.physics.weapon.cancelCharge();
+      }
+    }
+    this.seats.set(client.sessionId, seat);
+    previous?.client.leave(duelConnectionReplacedCloseCode);
+    for (const pending of this.joinAttempts.values()) {
+      if (pending.slot === slot && pending.order < order && pending.client) {
+        this.removeAttempt(pending.client);
+        pending.client.leave(duelConnectionReplacedCloseCode);
+      }
+    }
+
+    const oldProfile = this.profiles[slot];
+    if (oldProfile.name !== profile.name || oldProfile.xp !== profile.xp || oldProfile.avatarUrl !== profile.avatarUrl) {
+      this.profiles[slot] = profile;
+      this.broadcast('duel-profiles', this.matchInfo(slot).players);
+    }
+    return seat;
   }
 
   private markAway(seat: Seat) {
@@ -174,35 +259,40 @@ export class CreatorRoom extends Room {
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
       this.physics.weapon.cancel();
     }
-    this.broadcast('snapshot', this.liveSnapshot([]));
+    this.sendSnapshot(this.liveSnapshot([]));
   }
 
   private sendInfo(client: Client) {
-    const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
-    client.send('info', this.matchInfo(seat.slot));
+    const session = this.seats.get(client.sessionId) ?? this.joinAttempts.get(client.sessionId);
+    if (session?.client !== client) return;
+    client.send('info', this.matchInfo(session.slot));
   }
 
   private matchInfo(slot: number): MatchInfo {
     const { players, fighters } = this.rules.core.participants;
     return { mapId: this.mapId, slot, players: players.map((player, index) => ({ ...player, ...this.profiles[index] })),
-      fighters, maxHp: duelConfig.maxHp };
+      fighters, maxHp: duelConfig.maxHp, prepareTerrainBeforeReady: true };
   }
 
   private sendTerrain(client: Client) {
-    const seat = this.seats.get(client.sessionId);
+    const session = this.seats.get(client.sessionId) ?? this.joinAttempts.get(client.sessionId);
     const now = performance.now();
-    if (!seat || now - seat.lastSync < 1000) return;
-    seat.lastSync = now;
+    if (session?.client !== client || now - session.lastSync < 1000) return;
+    session.lastSync = now;
     client.send('terrain', { revision: this.revision, hash: this.hash, full: true,
       chunks: Array.from(this.terrain.solidChunks(), encodeChunk) } satisfies TerrainUpdate);
   }
 
   private ready(client: Client) {
-    const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
-    const deadline = returnDeadline(this.inviteId, seat.slot);
+    if (client.state !== ClientState.JOINED || !(client instanceof WebSocketClient) || client.readyState !== 1) return;
+    const attempt = this.joinAttempts.get(client.sessionId);
+    let seat = this.seats.get(client.sessionId);
+    const session = seat ?? attempt;
+    if (session?.client !== client) return;
+    const deadline = returnDeadline(this.inviteId, session.slot);
     if (deadline !== undefined && Date.now() >= deadline) { client.leave(); return; }
+    if (!seat && attempt) seat = this.activate(client, attempt);
+    if (!seat) return;
     seat.lastPresence = Date.now();
     clearReturn(this.inviteId, seat.slot);
     seat.ready = true;
@@ -244,7 +334,7 @@ export class CreatorRoom extends Room {
   private receive(client: Client, payload: unknown) {
     if (!payload || typeof payload !== 'object') return;
     const seat = this.seats.get(client.sessionId);
-    if (!seat) return;
+    if (seat?.client !== client) return;
     const command = payload as Record<string, unknown>;
     if (command.type === 'move') {
       this.receiveMovement(seat, command);
@@ -474,8 +564,13 @@ export class CreatorRoom extends Room {
     };
   }
 
+  private sendSnapshot(snapshot: BattleSnapshot) {
+    // An unready connection must not bind its input history to another session's ACK.
+    for (const { client } of this.seats.values()) client.send('snapshot', snapshot);
+  }
+
   private publish() {
-    this.broadcast('snapshot', this.liveSnapshot(this.cues.splice(0)));
+    this.sendSnapshot(this.liveSnapshot(this.cues.splice(0)));
   }
 
   onDispose() {

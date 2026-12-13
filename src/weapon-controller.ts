@@ -43,8 +43,12 @@ export class WeaponController {
   }
 
   cancel() {
-    this.charging = undefined;
+    this.cancelCharge();
     this.pending = undefined;
+  }
+
+  cancelCharge() {
+    this.charging = undefined;
     this.power = 0;
   }
 

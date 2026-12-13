@@ -42,6 +42,7 @@ function finishedDuel(id: string, result: DuelResult, slot: number) {
 
 export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   let timer: NodeJS.Timeout;
+  let joinOrder = 0;
   let running: Promise<void> | undefined;
   function cleanExpired() {
     running ??= pool.query('DELETE FROM duel_invites WHERE started_at IS NULL AND expires_at <= now()')
@@ -70,7 +71,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     return row;
   }
 
-  async function issueSeat(id: string, player: string, reply: FastifyReply, byCode = false) {
+  async function issueSeat(id: string, player: string, reply: FastifyReply, order: number, byCode = false) {
     const valid = await participant(id, player);
     if (!valid) return reply.code(410).send();
     const { slot, result, name, xp, avatarUrl } = valid;
@@ -78,7 +79,8 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const current = await currentBattle(pool, id, player);
     if (current) return reply.code(409).send({ current });
     try {
-      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined });
+      const seat = await reserveCreatorRoom(id, slot, order, { name, xp, avatarUrl: avatarUrl ?? undefined });
+      if (!seat) return reply.code(409).send({ error: 'connection_pending' });
       return byCode ? { battle_id: id, seat } : seat;
     } catch (error) {
       // The room may expire or finish between reading PostgreSQL and reserving the seat.
@@ -110,7 +112,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     if (!duelIdPattern.test(request.params.id)) return reply.code(400).send();
-    return issueSeat(request.params.id, sub, reply);
+    return issueSeat(request.params.id, sub, reply, ++joinOrder);
   });
 
   api.post<{ Body: { code?: string } }>('/api/duel-invites/open', async (request, reply) => {
@@ -120,6 +122,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const code = request.body?.code;
     if (typeof code !== 'string' || !duelInviteCodePattern.test(code)) return reply.code(400).send();
 
+    const order = ++joinOrder;
     const opened = await inviteTransaction<InviteAccess>(pool, async db => {
       const { rows: [invite] } = await db.query<Invite>(
         `SELECT battle_id, creator_id, opponent_id, started_at IS NOT NULL OR expires_at>clock_timestamp() AS valid,
@@ -146,7 +149,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
 
     if ('id' in opened) {
       // Colyseus may read the invite with another connection. Commit and release the lock first.
-      return issueSeat(opened.id, sub, reply, true);
+      return issueSeat(opened.id, sub, reply, order, true);
     }
     if (opened.status === 409) {
       return reply.code(409).send('current' in opened ? { current: opened.current } : { error: opened.error });

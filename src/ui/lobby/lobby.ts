@@ -1,6 +1,7 @@
 import { DuelInvites, DuelInviteError, type DuelEntry } from '../../network/duel-invites';
 import type { BattleClient } from '../../network/battle-client';
-import { duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
+import { duelJoinTimeoutMs } from '../../network/protocol';
+import { DuelConnectionReplaced, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
@@ -295,10 +296,11 @@ function showProgress(player: { rank?: number | null; xp: number; coins: number 
 async function openCreatorDuel(entry: DuelEntry) {
   if (pending || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
-  const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
+  const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(duelJoinTimeoutMs)]);
   inviteScreenRevision++;
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
+  let battleId: string | undefined;
   try {
     const invites = duelInvites;
     const opened = await invites.open(entry, signal);
@@ -321,9 +323,14 @@ async function openCreatorDuel(entry: DuelEntry) {
     }
     network = opened.network;
     const battle = network;
+    battleId = opened.battleId;
     invites.rememberBattle(opened.battleId);
     const { startOnlineBattle } = await import('../../main');
     await startOnlineBattle(orientation, battle, signal, reopenDuel => {
+      if (battle.connectionReplaced) {
+        showReplacedDuel(entry, opened.battleId);
+        return;
+      }
       if (battle.latest?.result) {
         invites.rememberBattle();
         void invites.progress().then(player => {
@@ -338,10 +345,12 @@ async function openCreatorDuel(entry: DuelEntry) {
       const current = battle.currentBattle;
       if (current) dialogs.busyDuel(() => void openCreatorDuel({ id: current }));
     });
-    hideLobby();
+    if (battle.connectionReplaced) showReplacedDuel(entry, opened.battleId);
+    else hideLobby();
   } catch (error) {
     network?.dispose();
-    if (attempt.signal.aborted) dialogs.hide();
+    if (error instanceof DuelConnectionReplaced || network?.connectionReplaced) showReplacedDuel(entry, battleId);
+    else if (attempt.signal.aborted) dialogs.hide();
     else dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.'));
   } finally {
     pending = undefined;
@@ -353,11 +362,30 @@ const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
+const replacedDuelLaunches = new Set<string>();
+
+function showReplacedDuel(entry: DuelEntry, battleId?: string) {
+  const id = battleId ?? ('id' in entry ? entry.id : undefined);
+  observedStart = duelLaunchParams();
+  replacedDuelLaunches.clear();
+  for (const start of observedStart) {
+    if (start) replacedDuelLaunches.add(start);
+  }
+  if (id) replacedDuelLaunches.add('play_' + id);
+  if ('code' in entry) {
+    replacedDuelLaunches.add(entry.code);
+    replacedDuelLaunches.add('accept_' + entry.code);
+  }
+  queuedStart = undefined;
+  closeModes(false);
+  showLobby();
+  dialogs.duelConnectionReplaced(new DuelConnectionReplaced().message, showLobby);
+}
 
 function duelErrorText(error: unknown, fallback: string) {
   if (error instanceof DuelInviteError) return error.message;
   if (error instanceof Error &&
-      (error.message === invalidDuelInvite || error.message === 'Дуэль уже открыта.')) return error.message;
+      error.message === invalidDuelInvite) return error.message;
   return fallback;
 }
 
@@ -371,7 +399,7 @@ function duelLaunchParams() {
 
 function readDuelLaunch() {
   const values = duelLaunchParams();
-  const changed = values.find((value, index) => value && value !== observedStart[index]);
+  const changed = values.find((value, index) => value && value !== observedStart[index] && !replacedDuelLaunches.has(value));
   if (changed) queuedStart = changed;
   observedStart = values;
 }
@@ -508,7 +536,9 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       }
       try {
         const id = await invites.resume();
-        if (id && invites === duelInvites && !observedStart.some(Boolean)) await openCreatorDuel({ id });
+        if (id && invites === duelInvites && !observedStart.some(Boolean) && !replacedDuelLaunches.has('play_' + id)) {
+          await openCreatorDuel({ id });
+        }
       } catch (error) {
         if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
       }
