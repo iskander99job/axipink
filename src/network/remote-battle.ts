@@ -148,7 +148,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
-      () => this.finished || this.network.paused, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
+      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender());
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
 

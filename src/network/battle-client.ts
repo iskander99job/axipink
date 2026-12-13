@@ -81,6 +81,7 @@ export class BattleClient {
   private lastRequest = -Infinity;
   private readonly events = new EventTarget();
   private closed = false;
+  private surrenderSubmitted = false;
   private closeError?: Error;
   private renderedTick = 0;
   private readonly unsubscribers: (() => void)[];
@@ -382,6 +383,23 @@ export class BattleClient {
     if (this.closed || !this.room.connection.isOpen || now - this.lastRequest < 1100) return;
     this.lastRequest = now;
     this.room.send('terrain-request');
+  }
+
+  get canSurrender() {
+    const latest = this.latest;
+    return this.connected && !!latest && latest.phase !== 'BATTLE_START' && !latest.result && !this.surrenderSubmitted;
+  }
+
+  async surrender() {
+    const latest = this.latest;
+    if (!latest || !this.canSurrender) return false;
+    this.surrenderSubmitted = true;
+    const payload: InputCommand = { type: 'surrender', turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
+    try {
+      if (await this.room.request<InputCommand, boolean | undefined>('input', payload) === true) return true;
+    } catch { /* The connection can close while the server is resolving the request. */ }
+    this.surrenderSubmitted = false;
+    return false;
   }
 
   send(command: Control) {

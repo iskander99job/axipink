@@ -302,7 +302,7 @@
   touch-action: none;
 }
 
-#battle-hud:has(.battle-inventory-overlay:not([hidden])) { z-index: 3; }
+#battle-hud:has(.battle-inventory-overlay:not([hidden]), ~ #online-notice:not([hidden])) { z-index: 3; }
 #battle-hud:has(.battle-inventory-overlay:not([hidden])) :is(.hud-top, .turn-controls, .hud-side-actions) {
   z-index: 2;
 }

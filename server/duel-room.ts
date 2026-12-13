@@ -60,6 +60,7 @@ export class CreatorRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 80;
   private saving = false;
+  private saveSurrenderAfterCheckpoint = false;
   private markingStart = false;
   private expiresAt?: number;
   private inviteId!: string;
@@ -238,6 +239,7 @@ export class CreatorRoom extends Room {
     clearReturn(this.inviteId, seat.slot);
     seat.ready = true;
     this.sendTerrain(client);
+    if (this.rules.finished && !this.saved?.snapshot.result) return;
     if (!this.started && !this.saved) client.send('snapshot', this.liveSnapshot([]));
     this.resumeOnline();
     if (this.saved) {
@@ -292,17 +294,11 @@ export class CreatorRoom extends Room {
       this.receiveMovement(seat, command);
       return;
     }
-    if (!this.acceptsInput(seat)) return;
+    if (command.type !== 'surrender' && !this.acceptsInput(seat)) return;
     const { core } = this.rules;
     const fighter = core.participants.fighters[seat.slot];
     if (command.characterId !== fighter.id) return;
-    if (command.type === 'surrender') {
-      if (core.turn.phase === 'BATTLE_START' || !this.rules.surrender(fighter.ownerId)) return;
-      this.ended = true;
-      this.tick++;
-      this.persistOnline();
-      return;
-    }
+    if (command.type === 'surrender') return this.receiveSurrender(seat);
     if (command.turn !== this.turn || fighter.ownerId !== core.turn.playerId) return;
     const dispatch = (action: Parameters<DuelRules['command']>[0]) =>
       this.rules.dispatch({ ...action, playerId: fighter.ownerId, characterId: fighter.id });
@@ -323,6 +319,26 @@ export class CreatorRoom extends Room {
         if (core.canControl) weapon.cancel();
         break;
     }
+  }
+
+  private receiveSurrender(seat: Seat) {
+    const { core } = this.rules;
+    if (!this.started || !seat.ready || this.rules.finished || core.turn.phase === 'BATTLE_START') return false;
+
+    const now = Date.now();
+    const opponentDeadline = returnDeadline(this.inviteId, 1 - seat.slot);
+    if (opponentDeadline !== undefined && opponentDeadline <= now) {
+      // The disconnect wins this race. Existing turn resolution and checkpoint rules still apply.
+      if (!this.saving) this.waitForOnlinePlayers(now);
+      return true;
+    }
+
+    if (!this.rules.surrender(core.participants.players[seat.slot].id)) return false;
+    this.ended = true;
+    this.tick++;
+    if (this.saving) this.saveSurrenderAfterCheckpoint = true;
+    else this.persistOnline();
+    return true;
   }
 
   private acceptsInput(seat: Seat) {
@@ -415,11 +431,11 @@ export class CreatorRoom extends Room {
     if (deadlines.length) return Math.max(0, Math.max(...deadlines) - Date.now());
   }
 
-  private waitForOnlinePlayers() {
+  private waitForOnlinePlayers(now = Date.now()) {
     if (this.onlinePauseMs === undefined) return false;
     const phase = this.rules.core.turn.phase;
     if (['RETREAT', 'PROJECTILE_FLIGHT', 'PHYSICS_SETTLING', 'TURN_END'].includes(phase)) return false;
-    const expired = [0, 1].filter(slot => (returnDeadline(this.inviteId, slot) ?? Infinity) <= Date.now());
+    const expired = [0, 1].filter(slot => (returnDeadline(this.inviteId, slot) ?? Infinity) <= now);
     if (expired.length === 2) {
       this.rules.core.result = { draw: true };
       this.rules.core.turn.finish();
@@ -457,10 +473,15 @@ export class CreatorRoom extends Room {
       ) SELECT creator_id FROM saved`,
         [this.inviteId, outcome ? null : frame, frame.snapshot.tick, rewards?.[0].xp, rewards?.[0].coins,
           rewards?.[1].xp, rewards?.[1].coins, summary]);
-      if (!result.rowCount) { await this.disconnect(); return; }
+      if (!result.rowCount && !this.saveSurrenderAfterCheckpoint) { await this.disconnect(); return; }
     } catch (error) {
       console.error('Ошибка сохранения состояния дуэли', error);
       this.clock.setTimeout(() => void this.saveBattleSnapshot(frame), 1500);
+      return;
+    }
+    if (this.saveSurrenderAfterCheckpoint) {
+      this.saveSurrenderAfterCheckpoint = false;
+      this.persistOnline();
       return;
     }
     this.saving = false;

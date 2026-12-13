@@ -65,7 +65,7 @@ export class BattleHud {
   constructor(private readonly world: Container, players: readonly Player[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
-    onOpen: () => void, surrender: () => boolean) {
+    onOpen: () => void, surrender: () => boolean | Promise<boolean>) {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const fighter of fighters) {
@@ -136,8 +136,9 @@ export class BattleHud {
         keepDialogFocus(event, this.inventoryOverlay);
       }
     };
-    this.surrenderButton.hidden = false;
+    this.surrenderButton.hidden = this.surrenderButton.disabled = false;
     this.surrenderDialog.hidden = true;
+    this.surrenderConfirm.disabled = this.surrenderCancel.disabled = false;
     this.surrenderButton.onclick = () => {
       if (locked() || !this.inventoryOverlay.hidden) return;
       this.surrenderDialog.hidden = false;
@@ -145,13 +146,31 @@ export class BattleHud {
       this.surrenderCancel.focus();
     };
     const cancel = () => {
+      if (this.surrenderCancel.disabled) return;
       this.surrenderDialog.hidden = true;
       this.surrenderButton.focus();
     };
     this.surrenderCancel.onclick = cancel;
-    this.surrenderConfirm.onclick = () => {
-      if (surrender()) this.surrenderDialog.hidden = true;
+    const confirm = () => {
+      if (this.surrenderConfirm.disabled || this.surrenderDialog.hidden || locked()) return;
+      const submitted = surrender();
+      if (typeof submitted === 'boolean') {
+        if (submitted) this.surrenderDialog.hidden = true;
+        return;
+      }
+      this.surrenderConfirm.disabled = this.surrenderCancel.disabled = true;
+      void submitted.then(accepted => {
+        if (this.surrenderConfirm.onclick !== confirm) return;
+        this.surrenderConfirm.disabled = this.surrenderCancel.disabled = false;
+        if (accepted) {
+          this.surrenderButton.disabled = true;
+          this.surrenderDialog.hidden = true;
+        } else if (!this.surrenderDialog.hidden) {
+          this.surrenderConfirm.focus();
+        }
+      });
     };
+    this.surrenderConfirm.onclick = confirm;
     this.surrenderDialog.onkeydown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
