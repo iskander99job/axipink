@@ -14,6 +14,13 @@ export const duelConfig = {
 
 export interface DuelReward { xp: number; coins: number }
 
+export const interruptedDuel = 'technical_interruption';
+export const interruptedDuelMessage = 'Поединок прерван по техническим причинам.';
+
+export type DuelResult =
+  | { kind?: never; winnerSlot: number | null; rewards?: readonly DuelReward[] }
+  | { kind: typeof interruptedDuel; winnerSlot: null };
+
 export function rewardText(reward: DuelReward) {
   return [reward.xp && `+${reward.xp} XP`, reward.coins && `+${reward.coins} монет`].filter(Boolean).join(' · ');
 }

@@ -5,7 +5,6 @@ CREATE TABLE duel_invites (
   started_at timestamptz,
   battle_snapshot jsonb,
   battle_result jsonb,
-  resume_after_restart boolean NOT NULL DEFAULT false,
   code text NOT NULL UNIQUE CHECK (code ~ '^duel_[0-9a-f]{32}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,

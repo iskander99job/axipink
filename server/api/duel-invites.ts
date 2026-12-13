@@ -1,11 +1,10 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
-import { duelConfig, duelIdPattern, duelInviteCodePattern, rewardText, type DuelReward } from '../../src/network/duel-config';
+import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
 import { canReturn, reserveCreatorRoom, returnDeadline, type DuelProfile } from '../creator-duel';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };
-type Result = { winnerSlot: number | null; rewards?: DuelReward[] };
-type Participant = DuelProfile & { slot: number; result: Result | null };
+type Participant = DuelProfile & { slot: number; result: DuelResult | null };
 type InviteAccess = { id: string } | { status: 403 | 410 }
   | { status: 409; current: string } | { status: 409; error: 'seat_taken' };
 
@@ -32,9 +31,13 @@ async function currentBattle(db: Pool | PoolClient, id: string, player: string):
   return active?.battle_id;
 }
 
-function outcome(result: Result, slot: number) {
-  return [result.winnerSlot === null ? 'Ничья' : result.winnerSlot === slot ? 'Победа' : 'Поражение',
+function finishedDuel(id: string, result: DuelResult, slot: number) {
+  if (result.kind === interruptedDuel) {
+    return { battle_id: id, kind: result.kind, outcome: interruptedDuelMessage };
+  }
+  const outcome = [result.winnerSlot === null ? 'Ничья' : result.winnerSlot === slot ? 'Победа' : 'Поражение',
     result.rewards?.[slot] && rewardText(result.rewards[slot])].filter(Boolean).join(' · ');
+  return { battle_id: id, outcome };
 }
 
 export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
@@ -71,8 +74,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const valid = await participant(id, player);
     if (!valid) return reply.code(410).send();
     const { slot, result, name, xp, avatarUrl } = valid;
-    const finished = (value: Result) => ({ battle_id: id, outcome: outcome(value, slot) });
-    if (result) return finished(result);
+    if (result) return finishedDuel(id, result, slot);
     const current = await currentBattle(pool, id, player);
     if (current) return reply.code(409).send({ current });
     try {
@@ -82,7 +84,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
       // The room may expire or finish between reading PostgreSQL and reserving the seat.
       const latest = await participant(id, player);
       if (!latest) return reply.code(410).send();
-      if (latest.result) return finished(latest.result);
+      if (latest.result) return finishedDuel(id, latest.result, slot);
       const deadline = returnDeadline(id, slot);
       if (deadline !== undefined && deadline <= Date.now()) {
         return reply.code(byCode ? 409 : 410).send({ error: 'return_expired' });

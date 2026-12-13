@@ -302,6 +302,14 @@ async function openCreatorDuel(entry: DuelEntry) {
   try {
     const invites = duelInvites;
     const opened = await invites.open(entry, signal);
+    if ('kind' in opened) {
+      invites.rememberBattle();
+      dialogs.duelInterrupted(() => {
+        closeModes(false);
+        showLobby();
+      });
+      return;
+    }
     if ('outcome' in opened) {
       invites.rememberBattle();
       dialogs.error(opened.outcome, 'Результат дуэли');

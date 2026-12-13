@@ -2,7 +2,7 @@ import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
 import type { BattleSnapshot, MatchInfo, TerrainUpdate } from '../src/network/protocol';
 
-import { duelConfig } from '../src/network/duel-config';
+import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
 
 export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl'>;
 
@@ -28,20 +28,11 @@ export function returnDeadline(id: string, slot: number) { return returns.get(id
 export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
 export function clearReturn(id: string, slot: number) { returns.delete(id + ':' + slot); }
 
-export async function markDuelsForRestart(pool: Pool) {
-  await pool.query(`UPDATE duel_invites SET resume_after_restart=true
-    WHERE battle_id=ANY($1::uuid[]) AND started_at IS NOT NULL
-    AND battle_result IS NULL`, [[...rooms.keys()]]);
-}
-
-export async function restoreRestartedDuels(pool: Pool) {
-  const { rows } = await pool.query(`UPDATE duel_invites SET resume_after_restart=false
-    WHERE resume_after_restart AND battle_result IS NULL RETURNING battle_id`);
-  for (const { battle_id } of rows) {
-    rememberDisconnect(battle_id, 0);
-    rememberDisconnect(battle_id, 1);
-    await getRoom(battle_id);
-  }
+export async function interruptUnfinishedDuels(pool: Pool) {
+  await pool.query(`UPDATE duel_invites
+    SET battle_result=$1, battle_snapshot=NULL
+    WHERE started_at IS NOT NULL AND battle_result IS NULL`,
+    [{ kind: interruptedDuel, winnerSlot: null } satisfies DuelResult]);
 }
 
 export function releaseCreatorRoom(id: string) { rooms.delete(id); clearReturn(id, 0); clearReturn(id, 1); }
@@ -65,18 +56,17 @@ export async function reserveCreatorRoom(id: string, slot: number, profile: Duel
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
-  expiresAt?: number; saved: DuelCheckpoint | null; profiles: DuelProfile[];
+  expiresAt: number; profiles: DuelProfile[];
 }> {
   const { rows: [row] } = await pool.query(
-    `SELECT i.expires_at, i.started_at, i.battle_snapshot, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
+    `SELECT i.expires_at, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
      FROM duel_invites i JOIN players p ON p.id=i.creator_id
      LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1 AND i.battle_result IS NULL
-     AND (i.started_at IS NOT NULL OR i.expires_at>now())`, [id]);
+     AND i.started_at IS NULL AND i.expires_at>now()`, [id]);
   if (!row) throw Error('Матч уже недействителен.');
   return {
-    expiresAt: row.started_at ? undefined : Number(row.expires_at),
-    saved: row.battle_snapshot as DuelCheckpoint | null,
+    expiresAt: Number(row.expires_at),
     profiles: [
       { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url ?? undefined },
       { name: row.rival ?? 'Соперник', xp: row.rival_xp ?? 100, avatarUrl: row.rival_avatar ?? undefined },

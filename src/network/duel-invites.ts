@@ -1,9 +1,9 @@
-import { duelIdPattern, invalidDuelInvite } from './duel-config';
+import { duelIdPattern, interruptedDuel, invalidDuelInvite } from './duel-config';
 import type { BattleClient, connectCreatorDuel } from './battle-client';
 
 type Seat = Parameters<typeof connectCreatorDuel>[1];
 export type DuelEntry = { code: string } | { id: string };
-type OpenedDuel = { current: string } | { outcome: string } | { battleId: string; network: BattleClient };
+type OpenedDuel = { current: string } | { kind: typeof interruptedDuel } | { outcome: string } | { battleId: string; network: BattleClient };
 
 export class DuelInviteError extends Error {}
 
@@ -65,7 +65,8 @@ export class DuelInvites {
     if (response.status === 400 || response.status === 410) throw new DuelInviteError(invalidDuelInvite);
     this.checkResponse(response, 'Не удалось открыть дуэль.');
 
-    const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string };
+    const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string; kind?: string };
+    if (data.kind === interruptedDuel) return { kind: interruptedDuel };
     if (typeof data.outcome === 'string') return { outcome: data.outcome };
     const battleId = 'id' in entry ? entry.id : 'battle_id' in data ? data.battle_id : undefined;
     const seat = 'roomId' in data ? data : data.seat;

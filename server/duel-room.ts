@@ -13,7 +13,7 @@ import type { PresentationCue } from '../src/presentation-cue';
 import { TerrainState } from '../src/terrain-state';
 import type { SolidSource } from '../src/terrain-state';
 import type { TerrainPolygons } from '../src/terrain-polygons';
-import { applyTerrainUpdate, encodeChunk, terrainHash } from '../src/network/terrain-sync';
+import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks, movementPredictionVersion, snapshotIntervalMs,
 } from '../src/network/protocol';
@@ -21,7 +21,7 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 
 import type { Pool } from 'pg';
 import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint, type DuelProfile } from './creator-duel';
-import { duelConfig as onlineConfig } from '../src/network/duel-config';
+import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
   pool: Pool;
@@ -93,32 +93,25 @@ export class CreatorRoom extends Room {
     await this.setPrivate();
     const duel = await loadCreatorDuel(pool, inviteId);
     this.expiresAt = duel.expiresAt;
-    if (returnDeadline(inviteId, 0) !== undefined && !duel.saved?.snapshot.result) {
-      this.started = true;
-      this.ended = !!duel.saved;
-      this.autoDispose = false;
-    }
-    if (duel.expiresAt) this.inviteTimeout = this.clock.setTimeout(() => {
+    this.inviteTimeout = this.clock.setTimeout(() => {
       if (!this.started) void this.disconnect(inviteExpiredCloseCode);
     }, Math.max(0, duel.expiresAt - Date.now()));
     this.profiles = duel.profiles;
-    this.saved = duel.saved ?? undefined;
 
-    // The invite UUID fixes the map and spawn draw across room disposal and restarts.
+    // The invite UUID fixes the map and spawn draw when an unstarted room is reopened.
     let seed = parseInt(inviteId.slice(0, 8), 16);
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 0x100000000;
     };
-    this.mapId = this.saved?.info.mapId ?? randomMapId(random);
+    this.mapId = randomMapId(random);
     const source = arenas.get(this.mapId);
     if (!source) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
     this.terrain = new TerrainState(polygons, source);
     this.hash = terrainHash(this.terrain);
     this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
       (cue) => this.cues.push(cue), (...args) => new CharacterController(...args));
-    const ids = this.saved && [...this.saved.info.players, ...this.saved.info.fighters].map(item => item.id);
-    this.rules = new DuelRules(this.physics, { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds }, () => ids?.shift() ?? randomUUID(), (event) => {
+    this.rules = new DuelRules(this.physics, { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds }, randomUUID, (event) => {
       if (event.damage) this.cues.push({ type: 'damage' });
       if (event.dead) this.cues.push({ type: 'death' });
     }, (phase) => {
@@ -126,27 +119,6 @@ export class CreatorRoom extends Room {
     });
     this.physics.resetScenario(2, this.rules, random);
     this.physics.weapon.aim.setDegrees(12);
-    if (this.saved) {
-      const { snapshot, terrain } = this.saved;
-      applyTerrainUpdate(this.terrain, terrain);
-      this.hash = terrain.hash;
-      this.revision = terrain.revision;
-      this.tick = snapshot.tick;
-      this.snapshotSequence = snapshot.sequence;
-      this.turn = snapshot.turn;
-      snapshot.fighters.forEach((pose, slot) => {
-        const fighter = this.rules.core.participants.fighters[slot];
-        this.rules.core.health.damage(fighter.id, duelConfig.maxHp - pose.hp);
-        this.physics.fighterAt(slot).spawnAt(pose, pose.facing);
-        if (!pose.visible) this.physics.fighterAt(slot).kill();
-      });
-      if (!snapshot.result) {
-        this.rules.core.turn.begin(this.rules.core.participants.players[snapshot.activeSlot].id);
-        this.rules.core.turn.restoreWind(snapshot.wind);
-        this.physics.selectCharacter(snapshot.activeSlot);
-        this.physics.weapon.aim.setDegrees(snapshot.angle * 180 / Math.PI);
-      }
-    }
     this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
       this.revision++;
       this.hash = terrainHash(this.terrain);
@@ -456,7 +428,7 @@ export class CreatorRoom extends Room {
           ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
       }
       const rewards = frame.snapshot.rewards;
-      const summary = outcome ? {
+      const summary: DuelResult | null = outcome ? {
         winnerSlot: 'winnerId' in outcome ? frame.info.players.findIndex(player => player.id === outcome.winnerId) : null,
         rewards,
       } : null;

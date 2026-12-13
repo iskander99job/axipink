@@ -1,4 +1,5 @@
 import './dialogs.css';
+import { interruptedDuelMessage } from '../../network/duel-config';
 import { keepDialogFocus } from './focus';
 
 const layer = document.querySelector<HTMLElement>('#lobby-popup-layer')!;
@@ -49,6 +50,11 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   };
 
   return {
+    duelInterrupted(close: () => void) {
+      this.error(interruptedDuelMessage, 'Поединок прерван');
+      acknowledge.textContent = 'В главное меню';
+      onDismiss = () => { hide(false); close(); };
+    },
     busyDuel(open: () => void) {
       this.error('У вас уже идёт бой.', 'Дуэль');
       openDuel.textContent = 'Вернуться в текущий бой';
