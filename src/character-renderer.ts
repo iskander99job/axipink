@@ -27,8 +27,6 @@ export async function loadCharacterArt() {
   });
 
   return {
-    vertices: parts.reduce((sum, { mesh }) => sum + mesh.vertices, 0),
-    triangles: parts.reduce((sum, { mesh }) => sum + mesh.triangles, 0),
     instantiate() {
       const layers = parts.map(({ name, mesh }) => ({ name, node: mesh.instantiate(name) }));
       return new CharacterRenderer(layers);

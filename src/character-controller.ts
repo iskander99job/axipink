@@ -6,6 +6,7 @@ import { characterConfig as config } from './character-config';
 import { unitsPerMeter as scale } from './physics-units';
 
 export type Jump = 'jump' | 'backflip';
+export type MovementState = ReturnType<CharacterController['exportMovementState']>;
 export interface CharacterCommand {
   direction: -1 | 0 | 1;
   jump?: Jump;
@@ -66,7 +67,7 @@ export class CharacterController {
     private readonly index: number,
     private readonly occupiedSpawn: (x: number, y: number) => boolean,
     private readonly characterObstacle: (collider: Rapier.Collider) => boolean,
-    private readonly onFall: () => boolean,
+    private readonly onFall: (touchesWater: boolean) => boolean,
     private readonly emit: EmitCue,
     private readonly spawnColumns: readonly number[],
     private readonly waterY?: number,
@@ -197,7 +198,7 @@ export class CharacterController {
     const margin = config.respawnMargin;
     const touchesWater = this.waterY !== undefined && y + height >= this.waterY;
     if (this.pendingSpawn || touchesWater || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
-      if (this.pendingSpawn || !this.onFall()) this.respawn();
+      if (this.pendingSpawn || !this.onFall(touchesWater)) this.respawn();
       return;
     }
     this.terrainDirty = false;
@@ -299,6 +300,14 @@ export class CharacterController {
     const distance = this.previousWalkDistance + (this.walkDistance - this.previousWalkDistance) * alpha;
     const walkDelta = distance - this.renderedWalkDistance;
     this.renderedWalkDistance = distance;
+    return this.pose(alpha, step, active, walkDelta);
+  }
+
+  movementPose(step: number) {
+    return this.pose(1, step, true, this.walkDistance - this.previousWalkDistance);
+  }
+
+  private pose(alpha: number, step: number, active: boolean, walkDelta: number) {
     return {
       grounded: this.grounded,
       facing: this.direction,
@@ -334,8 +343,41 @@ export class CharacterController {
     };
   }
 
+  exportMovementState() {
+    return { ...this.checkpointState(), walkDirection: this.walkDirection };
+  }
+
+  restoreMovementState(state: MovementState) {
+    const position = { x: state.bodyPosition.x / scale, y: state.bodyPosition.y / scale };
+    this.body.setEnabled(!state.dead);
+    this.body.setTranslation(position, true);
+    this.body.setNextKinematicTranslation(position);
+    this.world.propagateModifiedBodyPositionsToColliders();
+    Object.assign(this.current, state.position);
+    this.vx = state.velocity.x;
+    this.vy = state.velocity.y;
+    this.motionX = state.motion.x;
+    this.motionY = state.motion.y;
+    this.direction = state.facing;
+    this.grounded = state.grounded;
+    this.supportNormal = state.supportNormal ?? undefined;
+    this.airborne = state.airborne ?? undefined;
+    this.blastTime = state.blastTime;
+    this.flipDirection = state.flipDirection;
+    this.flipTime = state.flipTime;
+    this.walkDirection = state.walkDirection;
+    this.pendingSpawn = state.pendingSpawn;
+    this.terrainDirty = state.terrainDirty;
+    this.dead = state.dead;
+    this.visible = state.visible;
+    this.walkDistance = this.dustCooldown = 0;
+    this.resetInterpolation();
+  }
+
   get colliderHandle() { return this.collider.handle; }
   get onGround() { return this.grounded; }
+  get activeJump() { return this.airborne; }
+  get rising() { return this.vy < 0; }
   get canAim() { return this.visible && !this.pendingSpawn && this.airborne !== 'backflip'; }
 
   get moving() {
@@ -365,15 +407,6 @@ export class CharacterController {
 
   blocksSpawn(x: number, y: number, radius: number) {
     return this.visible && Math.hypot(x - this.current.x, y - this.current.y) < radius + height;
-  }
-
-  stats() {
-    const state = this.grounded ? (Math.abs(this.motionX) > 1 ? 'ходьба' : 'покой')
-      : this.airborne === 'backflip' ? 'backflip' : this.vy < 0 ? 'прыжок' : 'падение';
-    const normal = this.supportNormal;
-    const angle = normal && Math.atan2(normal.x, -normal.y) * 180 / Math.PI;
-    return { grounded: this.grounded, state, angle, x: this.current.x, y: this.current.y,
-      vx: this.motionX, vy: this.motionY };
   }
 
   dispose() {

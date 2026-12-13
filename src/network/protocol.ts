@@ -1,22 +1,16 @@
 import type { BattleResult } from '../battle/battle-manager';
 import type { Player, Fighter } from '../battle/player-manager';
 import type { TurnPhase } from '../battle/turn-manager';
-import type { CharacterCommand, CharacterController } from '../character-controller';
+import type { CharacterCommand, CharacterController, MovementState } from '../character-controller';
 import type { ProjectilePose } from '../projectile-manager';
 import type { PresentationCue } from '../presentation-cue';
 import type { MapId } from '../maps';
 
-export const duelRoom = 'lan-duel';
-export const privateDuelRoom = 'lan-private-duel';
-export const inviteLifetimeMs = 10 * 60 * 1000;
 export const inviteExpiredCloseCode = 4100;
-export const inviteRoomIdPattern = /^invite-[0-9a-f]{32}$/;
-export const lanResumeKey = 'wormix.lan.reconnection';
-export const lanPort = 2567;
 export const snapshotIntervalMs = 50;
-export const reconnectSeconds = 60;
-
-export class InviteError extends Error {}
+export const inputSequenceVersion = 1;
+export const movementPredictionVersion = 1;
+export const movementInputLifetimeTicks = 15;
 
 export type TerrainRevision = number;
 export type TerrainHash = string;
@@ -50,8 +44,21 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
   hp: number;
 };
 
+export interface MovementPredictionSeed {
+  // The snapshot's activeSlot owns this state and the held input.
+  fighter: MovementState;
+  heldDirection: CharacterCommand['direction'];
+  remainingTicks: number;
+}
+
 export interface BattleSnapshot {
   rewards?: readonly import('./duel-config').DuelReward[];
+  inputSequenceVersion?: typeof inputSequenceVersion;
+  inputSessions?: readonly [string | null, string | null];
+  lastProcessedInputSeq?: readonly [number, number];
+  lastProcessedInputTick?: readonly [number, number];
+  movementPredictionVersion?: typeof movementPredictionVersion;
+  movementPrediction?: MovementPredictionSeed;
   sequence: number;
   tick: number;
   turn: number;
@@ -78,3 +85,8 @@ export type Control =
   { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };
+
+export type SequencedMove = Extract<InputCommand, { type: 'move' }> & {
+  inputSession: string;
+  inputSeq: number;
+};

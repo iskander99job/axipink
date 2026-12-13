@@ -17,8 +17,6 @@ export interface SolidChunk {
 export interface TerrainChange {
   chunks: readonly SolidChunk[];
   restored: boolean;
-  differenceMs: number;
-  triangulationMs: number;
 }
 
 export interface Chunk extends SolidChunk {
@@ -77,18 +75,15 @@ export class TerrainState {
     }
     const crater = ringFromWorld(points);
     const updates: { chunk: Chunk; remaining: readonly Ring[] }[] = [];
-    let differenceMs = 0;
     for (let row = firstRow; row <= lastRow; row++) {
       for (let column = firstColumn; column <= lastColumn; column++) {
         const chunk = this.chunks.get(row * this.columns + column);
         if (!chunk?.remaining.length) continue;
-        const start = performance.now();
         const remaining = this.polygons.difference(chunk.remaining, crater);
-        differenceMs += performance.now() - start;
         if (remaining) updates.push({ chunk, remaining });
       }
     }
-    return this.commit(updates, false, differenceMs);
+    return this.commit(updates, false);
   }
 
   applyChunks(chunks: Iterable<SolidChunk>) {
@@ -97,23 +92,20 @@ export class TerrainState {
       if (!chunk) throw Error('Неизвестный чанк грунта.');
       return { chunk, remaining };
     });
-    return this.commit(updates, false, 0);
+    return this.commit(updates, false);
   }
 
-  protected prepare(_updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {
-    return { differenceMs: 0, triangulationMs: 0 };
-  }
+  protected prepare(_updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {}
 
-  private commit(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[], restored: boolean, cutMs: number) {
+  private commit(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[], restored: boolean) {
     if (!updates.length) return 0;
-    const { differenceMs, triangulationMs } = this.prepare(updates);
+    this.prepare(updates);
     for (const { chunk, remaining } of updates) {
       chunk.remaining = remaining;
       if (remaining === chunk.initial) this.changed.delete(chunk);
       else this.changed.add(chunk);
     }
-    const change = { chunks: updates.map(({ chunk }) => chunk), restored,
-      differenceMs: differenceMs + cutMs, triangulationMs };
+    const change = { chunks: updates.map(({ chunk }) => chunk), restored };
     for (const listener of this.listeners) listener(change);
     return updates.length;
   }
@@ -124,6 +116,6 @@ export class TerrainState {
   }
 
   reset() {
-    this.commit(Array.from(this.changed, (chunk) => ({ chunk, remaining: chunk.initial })), true, 0);
+    this.commit(Array.from(this.changed, (chunk) => ({ chunk, remaining: chunk.initial })), true);
   }
 }

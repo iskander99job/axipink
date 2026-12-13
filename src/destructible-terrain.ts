@@ -43,14 +43,10 @@ export class DestructibleTerrain extends TerrainState {
 
   protected override prepare(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {
     const meshes = new Map<Chunk, StencilMesh>();
-    let differenceMs = 0;
-    let triangulationMs = 0;
     try {
       for (const { chunk, remaining } of updates) {
         if (remaining === chunk.initial) continue;
         const result = this.polygons.removedMesh(chunk.initial, remaining);
-        differenceMs += result.differenceMs;
-        triangulationMs += result.triangulationMs;
         if (result.indices.length) meshes.set(chunk, createStencilMesh(result.positions, result.indices));
       }
     } catch (error) {
@@ -71,7 +67,6 @@ export class DestructibleTerrain extends TerrainState {
       this.visual.setMask({ mask: null });
       this.stencil.removeFromParent();
     }
-    return { differenceMs, triangulationMs };
   }
 
   override dispose() {

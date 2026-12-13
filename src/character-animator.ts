@@ -201,6 +201,4 @@ export class CharacterAnimator {
       }
     }
   }
-
-  get animation() { return this.state; }
 }

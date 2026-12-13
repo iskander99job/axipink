@@ -6,41 +6,20 @@ import type { SpawnPosition } from './battle/duel-spawn';
 import type { MapConfig } from './maps';
 import { characterConfig } from './character-config';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import type { TerrainState, SolidChunk, TerrainChange } from './terrain-state';
-import { containsSolid, exposedEdges } from './terrain-boundary';
-import type { Segment } from './terrain-boundary';
-import { polygonScale } from './terrain-polygons';
+import type { TerrainState, TerrainChange } from './terrain-state';
+import { TerrainColliders } from './terrain-colliders';
 
 import { CharacterController } from './character-controller';
 import type { CharacterCommand } from './character-controller';
-import { unitsPerMeter } from './physics-units';
+import { createMovementWorld, timestep, unitsPerMeter } from './physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
 import type { Point, WeaponConfig } from './weapon-config';
 import { WeaponController } from './weapon-controller';
-const polygonUnitsPerMeter = polygonScale * unitsPerMeter;
-export const timestep = 1 / 60;
-export const characterCounts = [1, 4, 8, 16] as const;
-export type CharacterCount = typeof characterCounts[number];
+export { timestep } from './physics-units';
 const idleCommand: CharacterCommand = { direction: 0 };
 const noInput = () => idleCommand;
-const friction = 0.7;
-
-interface Boundary {
-  edges: Segment[];
-  collider: Rapier.Collider;
-}
-
-function sameEdges(a: Segment[], b: Segment[]) {
-  return a.length === b.length && a.every((edge, i) => edge.every((value, j) => value === b[i][j]));
-}
-
-function distanceSquared([ax, ay, bx, by]: Segment, x: number, y: number) {
-  const dx = bx - ax, dy = by - ay;
-  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
-  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
-}
 
 export class BattlePhysics<Actor extends CharacterController = CharacterController> {
   protected readonly characters: Actor[] = [];
@@ -48,12 +27,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected battle?: BattlePort;
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
-  protected readonly boundaries = new Map<SolidChunk, Boundary>();
+  private readonly terrainColliders: TerrainColliders;
   private readonly unsubscribe: () => void;
-  protected terrainMs = 0;
-  protected changedChunks = 0;
-  protected differenceMs = 0;
-  protected triangulationMs = 0;
   private terrainRevision = 0;
   protected readonly width: number;
   protected readonly height: number;
@@ -73,17 +48,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.width = width;
     this.height = height;
     this.spawnColumns = spawnPoints.map(({ x }) => x);
-    this.world = new api.World({ x: 0, y: 9.81 });
-    this.world.timestep = timestep;
-    this.world.maxCcdSubsteps = 2;
+    this.world = createMovementWorld(api);
+    this.terrainColliders = new TerrainColliders(api, this.world, terrain);
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit);
-    this.weapon = new WeaponController(projectiles, explosions, (action) => this.command(action), recoil);
+    this.weapon = new WeaponController(projectiles, (action) => this.command(action), recoil);
     try {
-      const start = performance.now();
-      for (const chunk of terrain.solidChunks()) this.updateBoundary(chunk);
-      this.terrainMs = performance.now() - start;
+      this.terrainColliders.build();
     } catch (error) {
       this.weapon.dispose();
       this.world.free();
@@ -92,13 +64,12 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.unsubscribe = terrain.onChange((change) => this.updateTerrain(change));
   }
 
-  setCharacterCount(count: CharacterCount) {
+  protected setCharacterCount(count: number) {
     if (!this.battle) this.resizeRoster(count);
   }
 
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
-    this.resetExtras();
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -260,7 +231,6 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   protected bringActiveCharacterToFront() {}
   protected actorAdded(_actor: Actor) {}
-  protected resetExtras() {}
 
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
@@ -278,79 +248,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     }
   }
 
-  private updateBoundary(chunk: SolidChunk) {
-    const edges = exposedEdges(this.terrain, chunk);
-    const previous = this.boundaries.get(chunk);
-    if (previous && sameEdges(previous.edges, edges)) return;
-
-    if (edges.length) {
-      const positions: number[] = [];
-      const indices: number[] = [];
-      const vertices = new Map<string, number>();
-      function vertex(x: number, y: number) {
-        const px = Math.fround(x / polygonUnitsPerMeter);
-        const py = Math.fround(y / polygonUnitsPerMeter);
-        const key = `${px},${py}`;
-        const existing = vertices.get(key);
-        if (existing !== undefined) return existing;
-        const index = positions.length / 2;
-        vertices.set(key, index);
-        positions.push(px, py);
-        return index;
-      }
-      for (const [ax, ay, bx, by] of edges) {
-        const a = vertex(ax, ay), b = vertex(bx, by);
-        // Clipper can preserve edges shorter than Rapier's Float32 resolution.
-        if (a !== b) indices.push(a, b);
-      }
-      if (indices.length) {
-        const collider = this.world.createCollider(this.api.ColliderDesc.polyline(
-          new Float32Array(positions), new Uint32Array(indices), this.api.PolylineFlags.ORIENTED,
-        ).setFriction(friction));
-        this.boundaries.set(chunk, { edges, collider });
-        if (previous) this.world.removeCollider(previous.collider, true);
-        return;
-      }
-    }
-    this.boundaries.delete(chunk);
-    if (previous) this.world.removeCollider(previous.collider, true);
-  }
-
   protected updateTerrain(change: TerrainChange) {
     this.terrainRevision++;
-    const start = performance.now();
-    const affected = new Set(change.chunks);
-    for (const { column, row } of change.chunks) {
-      // A cut can reveal the neighboring side of a seam without changing its solid polygon.
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const neighbor = this.terrain.solidChunk(column + dx, row + dy);
-        if (neighbor) affected.add(neighbor);
-      }
-    }
-    for (const chunk of affected) this.updateBoundary(chunk);
-    this.terrainMs = performance.now() - start;
+    this.terrainColliders.update(change);
     for (const character of this.characters) character.terrainChanged(change.restored);
-
-    this.changedChunks = change.chunks.length;
-    this.differenceMs = change.differenceMs;
-    this.triangulationMs = change.triangulationMs;
   }
 
   protected overlapsSolid(x: number, y: number, radius: number) {
-    const size = this.terrain.chunkSize;
-    for (let row = Math.floor((y - radius) / size); row <= Math.floor((y + radius) / size); row++) {
-      for (let column = Math.floor((x - radius) / size); column <= Math.floor((x + radius) / size); column++) {
-        const chunk = this.terrain.solidChunk(column, row);
-        if (!chunk) continue;
-        const px = x * polygonScale, py = y * polygonScale;
-        if (containsSolid(chunk, px, py)) return true;
-        const boundary = this.boundaries.get(chunk);
-        if (boundary?.edges.some((edge) => distanceSquared(edge, px, py) <= (radius * polygonScale) ** 2)) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return this.terrainColliders.overlapsSolid(x, y, radius);
   }
 
   fixedStep(readInput: () => CharacterCommand) {
@@ -366,21 +271,17 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.weapon.beforeStep(timestep, this.character, this.battle?.wind ?? 0);
     this.weapon.projectiles.step();
     for (const character of this.characters) character.afterStep(timestep);
-    this.afterPhysicsStep();
     this.weapon.projectiles.resolve(timestep);
     this.battle?.step(timestep, this.weapon.projectiles.count,
       this.characters.some((character) => character.moving));
   }
 
-  protected afterPhysicsStep() {}
-
   dispose() {
     this.unsubscribe();
     this.weapon.dispose();
-    this.resetExtras();
     for (const character of this.characters) character.dispose();
     this.characters.length = 0;
     this.world.free();
-    this.boundaries.clear();
+    this.terrainColliders.boundaries.clear();
   }
 }

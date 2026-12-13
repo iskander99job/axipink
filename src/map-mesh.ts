@@ -103,7 +103,7 @@ export async function loadVectorLayer(url: string, label: string) {
   if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
   const mesh = decodeVectorLayer(await response.arrayBuffer());
   return { layer: mesh.instantiate(label), width: mesh.width, height: mesh.height,
-    vertices: mesh.vertices, triangles: mesh.triangles, dispose: mesh.dispose };
+    dispose: mesh.dispose };
 }
 
 export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = false) {
@@ -115,8 +115,6 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
   const colorShader = Shader.from({ gl: { vertex: withOpacity(colorVertex, opacity), fragment: withOpacity(colorFragment, opacity), name: 'svg-color' } });
 
   let offset = byteOffset + 12;
-  let vertices = 0;
-  let triangles = 0;
   for (let i = 0; i < batchCount; i++) {
     const vertexCount = view.getUint32(offset, true);
     const indexCount = view.getUint32(offset + 4, true);
@@ -145,11 +143,9 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
       indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
     });
     batches.push({ geometry, shader });
-    vertices += vertexCount;
-    triangles += indexCount / 3;
   }
   return {
-    width, height, vertices, triangles,
+    width, height,
     instantiate(label: string) {
       const layer = new Container({ label, eventMode: 'none' });
       for (const batch of batches) layer.addChild(new Mesh({ ...batch, eventMode: 'none' }));

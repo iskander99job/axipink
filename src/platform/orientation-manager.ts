@@ -1,4 +1,3 @@
-import type { Container } from 'pixi.js';
 import type { OrientationRoot } from './orientation-root';
 import { MaxBridge } from './max';
 import type { ViewportSize } from './max';
@@ -30,7 +29,6 @@ export class OrientationManager {
   private readonly browserIsMobile = mobileBrowser();
   private nativeSize?: ViewportSize;
   private physical = browserViewport();
-  private cssMatrix = new DOMMatrixReadOnly();
   private cssInverse = new DOMMatrixReadOnly();
   private layoutKey = '';
   private sizeKey = '';
@@ -178,8 +176,7 @@ export class OrientationManager {
       if (sizeKey !== this.sizeKey) {
         this.sizeKey = sizeKey;
         const matrix = rotate ? [0, 1, -1, 0, availableWidth, 0] : [1, 0, 0, 1, 0, 0];
-        this.cssMatrix = new DOMMatrixReadOnly(matrix);
-        this.cssInverse = this.cssMatrix.inverse();
+        this.cssInverse = new DOMMatrixReadOnly(matrix).inverse();
         this.shell.style.width = `${availableWidth}px`;
         this.shell.style.height = `${availableHeight}px`;
         this.viewport.style.width = `${this.canvasWidth}px`;
@@ -201,20 +198,6 @@ export class OrientationManager {
     if (this.angle === 90 && this.root) return this.root.localTransform.applyInverse(local);
     const game = this.cssInverse.transformPoint(local);
     return { x: game.x, y: game.y };
-  }
-
-  gameToScreen(point: { x: number; y: number }) {
-    const local = this.angle === 90 && this.root ? this.root.localTransform.apply(point) : this.cssMatrix.transformPoint(point);
-    return { x: local.x + this.origin.x, y: local.y + this.origin.y };
-  }
-
-  viewportToWorld(point: { x: number; y: number }, world: Container) {
-    world.updateLocalTransform();
-    return world.localTransform.applyInverse(point);
-  }
-
-  contains(point: { x: number; y: number }) {
-    return point.x >= 0 && point.y >= 0 && point.x < this.width && point.y < this.height;
   }
 
   dispose() {

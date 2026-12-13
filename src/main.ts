@@ -10,38 +10,32 @@ import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
 import { mapIds, maps, randomMapId } from './maps';
 import type { MapId } from './maps';
-import { characterCounts, PhysicsWorld } from './physics-world';
-import { terrainControls } from './terrain-input';
+import { PhysicsWorld } from './physics-world';
 import { bindWeaponInput } from './weapon-input';
 import type { OrientationManager } from './platform/orientation-manager';
 import { OrientationRoot } from './platform/orientation-root';
-import { bindViewportRange } from './viewport-range';
-import type { LanClient } from './network/lan-client';
+import type { BattleClient } from './network/battle-client';
 import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
+
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
   return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission);
 }
 
-export function startLanBattle(orientation: OrientationManager, network: LanClient, signal: AbortSignal, returnToMenu: () => void) {
+export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: () => void) {
   return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal });
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: () => void, mapId: MapId,
-  difficulty?: BotDifficulty, lan?: { network: LanClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void) {
+  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
-  const mode = document.querySelector<HTMLSelectElement>('#app-mode')!;
-  mode.value = 'battle';
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
-  const panel = document.querySelector<HTMLDetailsElement>('#debug-panel')!;
-  const follow = document.querySelector<HTMLInputElement>('#camera-follow')!;
-  const roster = document.querySelector<HTMLSelectElement>('#character-count')!;
-  const activeCharacter = document.querySelector<HTMLSelectElement>('#active-character')!;
+  let followCamera = true;
   if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
   const mapConfig = maps[mapId];
   const map = await createMap(mapId);
@@ -65,11 +59,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     try { audio.receive(cue); } catch (error: unknown) { console.error(error); }
   };
   try {
-    lan?.signal.throwIfAborted();
+    online?.signal.throwIfAborted();
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
-    if (lan) {
+    if (online) {
       const { RemoteBattle } = await import('./network/remote-battle');
-      remote = await RemoteBattle.load(lan.network, world, terrain, emit, lan.signal);
+      remote = await RemoteBattle.load(online.network, world, terrain, emit, online.signal);
     } else {
       physics = await PhysicsWorld.load(world, terrain, mapConfig, emit);
     }
@@ -85,20 +79,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   viewport.append(renderer.canvas);
   const camera = new Camera(world, mapWidth, mapHeight);
   const presentationInput = new AbortController();
-  const fxControl = document.querySelector<HTMLInputElement>('#effects-enabled')!;
-  const shakeControl = document.querySelector<HTMLInputElement>('#shake-enabled')!;
-  const soundControl = document.querySelector<HTMLInputElement>('#sound-enabled')!;
-  const volume = document.querySelector<HTMLInputElement>('#sound-volume')!;
-  const applyPresentationSettings = () => {
-    effects.setEnabled(fxControl.checked);
-    effects.setShake(shakeControl.checked);
-    audio.setEnabled(soundControl.checked);
-    audio.setVolume(volume.valueAsNumber);
-  };
-  for (const input of [fxControl, shakeControl, soundControl, volume]) {
-    input.addEventListener('input', applyPresentationSettings, { signal: presentationInput.signal });
-  }
-  applyPresentationSettings();
   const unlockAudio = (event: Event) => { if (event.isTrusted) audio.unlock(); };
   const unlockOptions = { capture: true, signal: presentationInput.signal };
   document.addEventListener('pointerup', unlockAudio, unlockOptions);
@@ -142,48 +122,18 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   const session = () => remote ?? battle;
   const movementLocked = () => controlsLocked() || !(session()?.canMove ?? !physics?.weapon.projectiles.count);
   const weaponLocked = () => controlsLocked() || !(session()?.canControl ?? !physics?.weapon.projectiles.count);
-  const characterInput = bindCharacterInput(movementLocked);
+  const onlineBattle = remote;
+  const characterInput = bindCharacterInput(
+    () => movementLocked() || (!!onlineBattle && document.hidden),
+    onlineBattle && ((input) => onlineBattle.updateMovement(input)),
+  );
   const weaponInput = bindWeaponInput(weaponLocked, () => !battle?.botTurn);
-  const controls = terrainControls(world, orientation, () => inputLocked() || !!(remote ?? battle), (message) => console.warn(message));
-
-  function syncRoster(simulation: PhysicsWorld) {
-    const { count, active } = simulation.characterStats();
-    roster.value = String(count);
-    activeCharacter.replaceChildren(...Array.from({ length: count }, (_, index) =>
-      new Option(String(index + 1), String(index), false, index === active)));
-    roster.disabled = false;
-    activeCharacter.disabled = count < 2;
-  }
-
-  roster.onchange = () => {
-    if (!physics || battle) return;
-    const count = characterCounts.find((value) => value === Number(roster.value));
-    if (!inputLocked() && count !== undefined) {
-      characterInput.clear();
-      weaponInput.cancel();
-      physics.setCharacterCount(count);
-    }
-    syncRoster(physics);
-  };
-  activeCharacter.onchange = () => {
-    if (!physics || battle) return;
-    if (!inputLocked()) {
-      characterInput.clear();
-      weaponInput.cancel();
-      physics.selectCharacter(Number(activeCharacter.value));
-    }
-    activeCharacter.value = String(physics.characterStats().active);
-  };
-  const resetVolume = bindViewportRange(volume, orientation, presentationInput.signal);
   let cameraInput: ReturnType<typeof bindCameraInput> | undefined;
-  let mapInput: ReturnType<typeof controls.bind> | undefined;
   function resetGestures() {
     cameraInput?.reset();
-    mapInput?.reset();
     characterInput.clear();
     weaponInput.cancel();
-    remote?.stopInput();
-    resetVolume();
+    remote?.cancel();
   }
 
   orientation.setScene(orientationRoot, () => {
@@ -192,30 +142,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     resize();
   });
 
-  function changeMode(duel: boolean) {
-    if (!physics) return;
-    resetBattleFps();
-    characterInput.clear();
-    weaponInput.cancel();
-    battle?.dispose();
-    battle = undefined;
-    effects.clear();
-    audio.clear();
-    document.body.dataset.mode = duel ? 'battle' : 'sandbox';
-    if (duel) {
-      panel.open = false;
-      follow.checked = true;
-      physics.setDebug(false);
-      battle = new BattleSession(physics, world, inputLocked, emit, difficulty);
-    } else {
-      physics.resetScenario(1);
-      syncRoster(physics);
-    }
-    controls.resetTools();
-    orientation.bridge.setBattleActive(duel);
-  }
-
-  mode.onchange = () => changeMode(mode.value === 'battle');
   restartBattle.onclick = () => {
     if (!battle?.finished || disposed || !restartMission) return;
     dispose();
@@ -223,17 +149,9 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     restartMission(mapIds[nextMapIndex]);
   };
 
-  function bindCanvas(canvas: HTMLCanvasElement) {
-    cameraInput?.dispose();
-    mapInput?.dispose();
-    cameraInput = bindCameraInput(canvas, camera, orientation, inputLocked, () => { follow.checked = false; });
-    mapInput = controls.bind(canvas);
-  }
-  bindCanvas(renderer.canvas);
+  cameraInput = bindCameraInput(renderer.canvas, camera, orientation, inputLocked, () => { followCamera = false; });
   const local = physics;
   if (local) {
-    controls.setTerrain(terrain);
-    controls.setPhysics(local);
     local.weapon.aim.setDegrees(12);
     weaponInput.enable({
       get angle() { return local.weapon.aim.angle; },
@@ -248,13 +166,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   }
   if (remote) {
     weaponInput.enable(remote);
-    remote.bindInput(characterInput.read, () => {
-      characterInput.clear();
-      weaponInput.cancel();
-    });
+    remote.bindInput(characterInput.clear, weaponInput.cancel);
   }
-  follow.disabled = false;
-  mode.disabled = !!remote;
   restartBattle.hidden = !!remote;
 
   const weaponControls = document.querySelector<HTMLElement>('#weapon-controls')!;
@@ -265,8 +178,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let battleFpsFrames = 0;
   let battleFpsSeconds = 0;
   let battleFpsLastFrame: number | undefined;
-  const unsubscribeFps = lan?.network.onChange(() => {
-    if (lan.network.paused) battleFpsLastFrame = undefined;
+  const unsubscribeFps = online?.network.onChange(() => {
+    if (online.network.paused) battleFpsLastFrame = undefined;
   });
   function resetBattleFps() {
     battleFpsFrames = 0;
@@ -284,9 +197,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
+    online?.network.advancePrediction(now);
     const locked = movementLocked();
     if (locked !== wasMovementLocked) {
-      if (locked) characterInput.clear();
+      if (locked && !remote) characterInput.clear();
       characterInput.setEnabled(!locked);
       wasMovementLocked = locked;
     }
@@ -296,7 +210,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       : battle?.retreating ? actor : physics?.followTarget ?? actor;
     const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
     weaponControls.classList.toggle('facing-left', facing === -1);
-    if (target?.visible && follow.checked) camera.follow(target.position, delta);
+    if (target?.visible && followCamera) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
@@ -304,7 +218,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const current = session();
     const battleActive = !!current && !current.finished;
     orientation.bridge.setBattleActive(battleActive);
-    if (battleActive && !lan?.network.paused && !document.hidden) {
+    if (battleActive && !online?.network.paused && !document.hidden) {
       if (battleFpsLastFrame !== undefined && now > battleFpsLastFrame) {
         battleFpsFrames++;
         battleFpsSeconds += (now - battleFpsLastFrame) / 1000;
@@ -339,7 +253,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     audio.setVisible(!document.hidden);
     if (document.hidden) {
       resetGestures();
+      online?.network.suspendPrediction();
     } else if (!disposed) {
+      online?.network.resumePrediction();
+      remote?.resumeLocalPresentation(performance.now());
       frameId = requestAnimationFrame(render);
     }
   }
@@ -360,7 +277,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     physics?.dispose();
     physics = undefined;
     cameraInput?.dispose();
-    mapInput?.dispose();
     orientation.setScene(null, () => {});
     orientation.bridge.setBattleActive(false);
     presentationInput.abort();
@@ -371,13 +287,13 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     terrain?.dispose();
     disposeMap();
     renderer.destroy({ removeView: true });
-    menuButton.onclick = restartBattle.onclick = mode.onchange = roster.onchange = activeCharacter.onchange = null;
+    menuButton.onclick = restartBattle.onclick = null;
     restartBattle.hidden = false;
     delete document.body.dataset.mode;
   }
 
   const leaveDuel = document.querySelector<HTMLButtonElement>('#leave-duel')!;
-  leaveDuel.hidden = !lan?.network.creatorDuel;
+  leaveDuel.hidden = !online;
   if (!leaveDuel.hidden) {
     leaveDuel.addEventListener('click', () => {
       dispose();
@@ -396,14 +312,13 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
   document.addEventListener('visibilitychange', syncVisibility, { signal: presentationInput.signal });
   try {
-    if (remote) {
-      panel.open = false;
-      follow.checked = true;
-      document.body.dataset.mode = 'battle';
-      orientation.bridge.setBattleActive(!remote.finished);
-    } else {
-      changeMode(true);
+    document.body.dataset.mode = 'battle';
+    if (physics) {
+      characterInput.clear();
+      weaponInput.cancel();
+      battle = new BattleSession(physics, world, inputLocked, emit, difficulty);
     }
+    orientation.bridge.setBattleActive(remote ? !remote.finished : true);
     // Draw the scene before returning to the lobby, which then dismisses the loading dialog.
     render(performance.now(), false);
   } catch (error) {

@@ -48,13 +48,9 @@ export class TerrainPolygons {
       try {
         const removed = new this.clipper.PolyPath64();
         try {
-          const differenceStart = performance.now();
           this.clipper.BooleanOpOut64(this.clipper.ClipType.Difference,
             this.clipper.FillRule.NonZero, subject, clip, removed);
-          const differenceMs = performance.now() - differenceStart;
-          const triangulationStart = performance.now();
-          const mesh = this.triangulate(removed);
-          return { ...mesh, differenceMs, triangulationMs: performance.now() - triangulationStart };
+          return this.triangulate(removed);
         } finally {
           removed.delete();
         }

@@ -1,7 +1,6 @@
 import type { BattleAction } from './battle/battle-manager';
 import type { CharacterController } from './character-controller';
 import { AimController } from './aim-controller';
-import type { ExplosionSystem } from './explosion-system';
 import type { ProjectileManager } from './projectile-manager';
 import { weapons } from './weapon-config';
 import type { WeaponConfig } from './weapon-config';
@@ -16,21 +15,12 @@ export class WeaponController {
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
-    private readonly explosions: ExplosionSystem,
     private readonly authorize: (action: BattleAction) => boolean,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {
     this.select(defaultWeapon);
   }
 
   get selected() { return Object.hasOwn(weapons, this.key) ? weapons[this.key] : undefined; }
-
-  checkpointState(slotOf: (actor: CharacterController) => number) {
-    return {
-      available: [defaultWeapon], ammo: null, equipped: this.key, angle: this.aim.angle, power: this.power,
-      chargingSlot: this.charging ? slotOf(this.charging) : null,
-      pendingShot: this.pending ? { slot: slotOf(this.pending.shooter), power: this.pending.power } : null,
-    };
-  }
 
   select(key: string) {
     this.detach();
@@ -74,11 +64,8 @@ export class WeaponController {
     this.recoil?.(active, held);
   }
 
-  stats() { return { projectiles: this.projectiles.count, explosionMs: this.explosions.lastMs }; }
-
   reset() {
     this.projectiles.clear();
-    this.explosions.lastMs = 0;
     this.select(defaultWeapon);
   }
 
