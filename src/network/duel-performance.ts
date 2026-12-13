@@ -187,12 +187,15 @@ export class DuelPerformance {
   private opponentPose = 0;
   private opponentFacing = 0;
   private opponentAngle?: number;
-  private opponentAim?: number;
-  private lastAimChange = -Infinity;
   private poseChanges = 0;
   private poseTime = 0;
+  private aimFrames = 0;
   private angleChanges = 0;
   private aimTime = 0;
+  private aimStillMs = 0;
+  private longestAimStillMs = 0;
+  private weaponDryFrames = 0;
+  private weaponDryMs = 0;
   private maxPositionDelta = 0;
   private maxAngleDelta = 0;
   private stationaryMovingFrames = 0;
@@ -229,8 +232,7 @@ export class DuelPerformance {
     this.opponentVisible = this.dryFrames = false;
     this.recoverOnSeed = false;
     this.opponentAngle = undefined;
-    this.opponentAim = undefined;
-    this.lastAimChange = -Infinity;
+    this.aimStillMs = 0;
     this.bufferExhausted = false;
     this.terrainPeaks.close();
     this.explosionPeaks.close();
@@ -435,9 +437,8 @@ export class DuelPerformance {
     this.explosionPeaks.open(now);
   }
 
-  opponent(now: number, turn: number, slot: number, visible: boolean, x: number, y: number,
-    pose: number, moving: boolean, facing: number, angle: number | undefined, aim: number | undefined,
-    aimChanging: boolean) {
+  opponent(turn: number, slot: number, visible: boolean, x: number, y: number,
+    pose: number, moving: boolean, facing: number, angle: number | undefined, confirmedAimTurn: boolean) {
     if (!this.active) return;
     const dt = this.frameDelta;
     const same = visible && this.opponentVisible && this.opponentTurn === turn && this.opponentSlot === slot;
@@ -451,17 +452,27 @@ export class DuelPerformance {
       if (this.bufferExhausted && !this.dryFrames) this.dryPeriods++;
     }
     this.dryFrames = same && this.bufferExhausted;
-    if (same && facing === this.opponentFacing && angle !== undefined && this.opponentAngle !== undefined) {
+    if (!same || facing !== this.opponentFacing || angle === undefined || this.opponentAngle === undefined) {
+      this.aimStillMs = 0;
+    } else if (this.bufferExhausted) {
+      this.weaponDryFrames++;
+      this.weaponDryMs += dt;
+      this.aimStillMs = 0;
+    } else if (confirmedAimTurn) {
       const diff = angle - this.opponentAngle;
       const change = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
-      if (aimChanging || aim !== this.opponentAim) this.lastAimChange = now;
-      if (now - this.lastAimChange <= 100) {
-        this.aimTime += dt;
-        if (change > 1e-6) this.angleChanges++;
-        this.maxAngleDelta = Math.max(this.maxAngleDelta, change);
+      this.aimFrames++;
+      this.aimTime += dt;
+      if (change > 1e-6) {
+        this.angleChanges++;
+        this.aimStillMs = 0;
+      } else {
+        this.aimStillMs += dt;
+        this.longestAimStillMs = Math.max(this.longestAimStillMs, this.aimStillMs);
       }
+      this.maxAngleDelta = Math.max(this.maxAngleDelta, change);
     } else {
-      this.lastAimChange = -Infinity;
+      this.aimStillMs = 0;
     }
     this.opponentTurn = turn;
     this.opponentSlot = slot;
@@ -471,7 +482,6 @@ export class DuelPerformance {
     this.opponentPose = pose;
     this.opponentFacing = facing;
     this.opponentAngle = angle;
-    this.opponentAim = aim;
   }
 
   report() {
@@ -508,6 +518,8 @@ export class DuelPerformance {
       `Соперник · обновления позы ${number(rate(this.poseChanges, this.poseTime))}/с · исчерпаний буфера ${this.dryPeriods}, суммарно ${number(this.dryMs)} мс`,
       `Кадры без сдвига при движении ${this.stationaryMovingFrames} · макс. сдвиг ${number(this.maxPositionDelta)} ед. карты`,
       `Оружие · обновления угла при повороте ${number(rate(this.angleChanges, this.aimTime))}/с · макс. изменение ${number(this.maxAngleDelta * 180 / Math.PI)}°`,
+      `Подтверждённый поворот · кадров ${this.aimFrames} · с изменением угла ${this.angleChanges} (${number(this.angleChanges * 100 / this.aimFrames)}%) · самая долгая остановка ${number(this.longestAimStillMs)} мс`,
+      `Оружие при исчерпанном буфере · кадров ${this.weaponDryFrames} · ${number(this.weaponDryMs)} мс`,
       '',
       `Грунт · применено пакетов ${this.terrain.changed.count} · чанки, сред./макс. · изменено ${this.terrain.changed.describe()} · перестроено ${this.terrain.rebuilt.describe()}`,
       `Этапы грунта, мс, сред./макс. · декодирование чанков ${this.terrain.decode.describe()} · хеш ${this.terrain.hash.describe()} · геометрия ${this.terrain.geometry.describe()} · коллайдеры ${this.terrain.colliders.describe()}`,

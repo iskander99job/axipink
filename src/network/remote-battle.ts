@@ -11,7 +11,7 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
-import { weapons } from '../weapon-config';
+import { maxAimAngle, minAimAngle, weapons } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { BattleClient } from './battle-client';
@@ -29,6 +29,38 @@ const temporaryInterruptions = new Set([
 ]);
 
 const mix = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
+const minAim = minAimAngle * Math.PI / 180;
+const maxAim = maxAimAngle * Math.PI / 180;
+const aimCenter = (minAim + maxAim) / 2;
+const fullTurn = 2 * Math.PI;
+const aimEpsilon = 1e-10;
+
+function equippedAt(snapshot: BattleSnapshot) {
+  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? weapons.bazooka : undefined;
+}
+
+function aimInRange(angle: number) {
+  if (!Number.isFinite(angle)) return;
+  if (angle >= minAim && angle <= maxAim) return angle;
+
+  // Canonicalize equivalent rotations in the weapon's facing-relative coordinates.
+  let relative = (angle - aimCenter) % fullTurn;
+  if (relative < -Math.PI) relative += fullTurn;
+  else if (relative > Math.PI) relative -= fullTurn;
+  const normalized = relative + aimCenter;
+  if (normalized < minAim - aimEpsilon || normalized > maxAim + aimEpsilon) return;
+  return Math.max(minAim, Math.min(maxAim, normalized));
+}
+
+function compatibleAim(from: BattleSnapshot, to: BattleSnapshot, equipped: WeaponConfig) {
+  if (to.tick <= from.tick || from.turn !== to.turn || from.activeSlot !== to.activeSlot ||
+      from.phase !== to.phase || equippedAt(from) !== equipped || equippedAt(to) !== equipped ||
+      !from.canAim || !to.canAim || from.pauseMs !== undefined || to.pauseMs !== undefined) return false;
+  const first = from.fighters[from.activeSlot];
+  const next = to.fighters[to.activeSlot];
+  return !!first?.visible && !!next?.visible && first.hp > 0 && next.hp > 0 && first.canAim && next.canAim &&
+    (first.facing === 1 || first.facing === -1) && first.facing === next.facing;
+}
 
 class RemoteFighter {
   readonly view = new Container({ visible: false, eventMode: 'none' });
@@ -407,10 +439,29 @@ export class RemoteBattle implements WeaponInputPort {
       if (cue.type === 'rocket-shot') this.fighters[latest.activeSlot]?.renderer.playRecoil(weapons.bazooka.held);
       this.emit(cue);
     }
-    const equipped = shown.phase === 'PLAYER_CONTROL' && !this.finished ? weapons.bazooka : undefined;
-    const angle = shown.activeSlot === this.network.info.slot && shown.turn === latest.turn ? this.angle : shown.angle;
-    this.weaponView.mount(actor, equipped, angle);
     const localSlot = this.network.info.slot;
+    let equipped = this.finished ? undefined : equippedAt(shown);
+    let angle = shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.angle;
+    let confirmedAimTurn = false;
+    if (equipped && shown.activeSlot !== localSlot) {
+      if (!Number.isFinite(angle)) {
+        equipped = undefined;
+        angle = 0;
+      } else {
+        const shownAngle = aimInRange(angle);
+        angle = shownAngle ?? angle;
+        if (shownAngle !== undefined && compatibleAim(from, to, equipped)) {
+          const otherAngle = aimInRange(alpha < 1 ? to.angle : from.angle);
+          if (otherAngle !== undefined) {
+            confirmedAimTurn = Math.abs(shownAngle - otherAngle) > aimEpsilon;
+            // Both angles lie in the same legal arc. Interpolate within it,
+            // even for the two endpoints of a half turn.
+            if (alpha < 1) angle = mix(shownAngle, otherAngle, alpha);
+          }
+        }
+      }
+    }
+    this.weaponView.mount(actor, equipped, angle);
     const localFocus = this.renderLocalFighter(now, delta, latest, from, to, alpha, exploded);
     this.fighters.forEach((fighter, slot) => {
       if (slot !== localSlot) fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta);
@@ -433,9 +484,9 @@ export class RemoteBattle implements WeaponInputPort {
       const poseFlags = Number(pose.grounded) + Number(pose.rising) * 2 + Number(pose.walking) * 4 +
         Number(opponent.facing > 0) * 8 + (flip ?? 0) * 0.5;
       const aiming = equipped && actor === opponent && opponent.canAim && opponent.view.visible;
-      stats.opponent(now, shown.turn, shown.activeSlot, compatible && opponent.view.visible, opponent.view.x, opponent.view.y,
+      stats.opponent(shown.turn, shown.activeSlot, compatible && opponent.view.visible, opponent.view.x, opponent.view.y,
         poseFlags, moving, opponent.facing, aiming ? opponent.renderer.renderedWeaponAngle : undefined,
-        aiming ? angle : undefined, !!aiming && compatible && !stats.bufferExhausted && from.angle !== to.angle);
+        confirmedAimTurn);
     }
 
     if (!shown.projectiles.length) {
