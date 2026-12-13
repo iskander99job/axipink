@@ -1,17 +1,14 @@
-import { duelConfig, duelIdPattern, invalidDuelInvite } from './duel-config';
+import { duelIdPattern, invalidDuelInvite } from './duel-config';
 import type { BattleClient, connectCreatorDuel } from './battle-client';
 
 type Seat = Parameters<typeof connectCreatorDuel>[1];
 export type DuelEntry = { code: string } | { id: string };
-export type PreparedInvite = { code: string; expiresAt: number };
 type OpenedDuel = { current: string } | { outcome: string } | { battleId: string; network: BattleClient };
 
 export class DuelInviteError extends Error {}
 
 export class DuelInvites {
   private readonly lastBattleKey: string;
-  private draft?: { code: string; createdAt: number; prepared?: PreparedInvite };
-  private preparation?: Promise<PreparedInvite>;
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
@@ -91,74 +88,11 @@ export class DuelInvites {
     return (await response.json()).battle_id;
   }
 
-  get prepared() {
-    const invite = this.draft?.prepared;
-    return invite && invite.expiresAt > performance.now() ? invite : undefined;
-  }
-
-  forgetPrepared(invite: PreparedInvite) {
-    if (this.draft?.prepared === invite) this.draft = undefined;
-  }
-
-  prepare(signal: AbortSignal) {
-    if (this.preparation) return this.preparation;
-    if (this.prepared) return Promise.resolve(this.prepared);
-    if (!this.draft || this.draft.prepared ||
-        performance.now() - this.draft.createdAt >= duelConfig.unstartedDuelTimeoutHours * 3600000) {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-      this.draft = { code, createdAt: performance.now() };
-    }
-    const draft = this.draft;
-    this.preparation = this.register(draft.code, signal).then(invite => {
-      draft.prepared = invite;
-      return invite;
-    }).finally(() => { this.preparation = undefined; });
-    return this.preparation;
-  }
-
-  private async register(code: string, signal: AbortSignal): Promise<PreparedInvite> {
-    const offline = 'Подключитесь к интернету, чтобы создать приглашение.';
-    if (!navigator.onLine) throw new DuelInviteError(offline);
-    const post = async () => {
-      signal.throwIfAborted();
-      const timeout = AbortSignal.timeout(8000);
-      try {
-        return await this.request('/api/duel-invites', {
-          method: 'POST', code, signal: AbortSignal.any([signal, timeout]),
-        });
-      } catch (error) {
-        signal.throwIfAborted();
-        if (!navigator.onLine) throw new DuelInviteError(offline);
-        if (timeout.aborted) throw new DuelInviteError('Сервер не ответил вовремя. Попробуйте ещё раз.');
-        throw error;
-      }
-    };
-    let startedAt = performance.now();
-    const response = await post().then(first => {
-      if (first.status === 502 || first.status === 504) throw new DuelInviteError('Ответ сервера потерян.');
-      return first;
-    }).catch(() => {
-      // The first response can be lost after COMMIT. Retry with exactly the same code.
-      signal.throwIfAborted();
-      if (!navigator.onLine) throw new DuelInviteError(offline);
-      startedAt = performance.now();
-      return post();
-    });
-    if (response.status === 409 || response.status === 410) {
-      this.draft = undefined;
-      throw new DuelInviteError('Подготовьте новое приглашение.');
-    }
-    this.checkResponse(response, 'Не удалось подготовить приглашение.');
-    const { battle_id, expires_in_ms } = await response.json() as { battle_id?: string; expires_in_ms?: number };
-    if (!battle_id || !duelIdPattern.test(battle_id) || typeof expires_in_ms !== 'number' || !Number.isFinite(expires_in_ms)) {
-      throw new DuelInviteError('Сервер пока не поддерживает прямые приглашения.');
-    }
-    const expiresAt = startedAt + expires_in_ms;
-    if (expiresAt <= performance.now()) {
-      this.draft = undefined;
-      throw new DuelInviteError(invalidDuelInvite);
-    }
-    return { code, expiresAt };
+  async registerShared(code: string): Promise<string> {
+    const response = await this.request('/api/duel-invites', { method: 'POST', code, signal: AbortSignal.timeout(8000) });
+    this.checkResponse(response, 'Сервер отклонил регистрацию.');
+    const { battle_id } = await response.json() as { battle_id?: string };
+    if (!battle_id || !duelIdPattern.test(battle_id)) throw new DuelInviteError('Сервер не подтвердил регистрацию.');
+    return battle_id;
   }
 }

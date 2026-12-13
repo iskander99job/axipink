@@ -134,8 +134,7 @@ function selectTab(tab: HTMLButtonElement) {
     candidate.tabIndex = active ? 0 : -1;
     document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
-  if (tab === tabs[0]) updateInviteButton();
-  else leaveInviteScreen();
+  if (tab !== tabs[0]) inviteScreenRevision++;
 }
 
 function openModes() {
@@ -147,7 +146,7 @@ function openModes() {
 
 function closeModes(restoreFocus = true) {
   if (!modes.open) return;
-  leaveInviteScreen();
+  inviteScreenRevision++;
   modes.close();
   home.inert = false;
   if (restoreFocus) play.focus({ preventScroll: true });
@@ -265,8 +264,7 @@ const orientation = new OrientationManager(
 
     requestedInitData = initData;
     duelInvites = undefined;
-    leaveInviteScreen();
-    updateInviteButton();
+    inviteScreenRevision++;
     showProfileStatus();
     const session = arsenalSession = loadPlayer(initData, apiUrl);
     void session.then(() => {
@@ -298,7 +296,7 @@ async function openCreatorDuel(entry: DuelEntry) {
   if (pending || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
-  leaveInviteScreen();
+  inviteScreenRevision++;
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
   try {
@@ -344,10 +342,6 @@ async function openCreatorDuel(entry: DuelEntry) {
 }
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
-const inviteSpinner = inviteFriend.querySelector<HTMLElement>('.game-popup-spinner')!;
-const inviteLabel = inviteFriend.querySelector<HTMLElement>('[aria-live]')!;
-let preparingInvite: AbortController | undefined;
-let sharingInvite = false;
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
@@ -377,7 +371,7 @@ function readDuelLaunch() {
 function handleDuelLaunch() {
   if (!duelInvites) return;
   readDuelLaunch();
-  if (!queuedStart || menu.hidden || pending || sharingInvite) return;
+  if (!queuedStart || menu.hidden || pending || inviteFriend.disabled) return;
   const start = queuedStart;
   queuedStart = undefined;
   const code = start.startsWith('accept_') ? start.slice(7) : start;
@@ -394,20 +388,6 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) handleDuelLaunch();
 });
 
-function leaveInviteScreen() {
-  inviteScreenRevision++;
-  preparingInvite?.abort();
-}
-
-function updateInviteButton() {
-  const creating = !!preparingInvite;
-  inviteFriend.disabled = creating || sharingInvite;
-  inviteFriend.setAttribute('aria-busy', String(creating));
-  inviteSpinner.hidden = !creating;
-  inviteLabel.textContent = creating ? 'Создание приглашения…'
-    : duelInvites?.prepared ? 'Отправить приглашение' : 'Пригласить друга';
-}
-
 inviteFriend.addEventListener('click', async () => {
   if (inviteFriend.disabled || pending || !modes.open || tabs[0].getAttribute('aria-selected') !== 'true') return;
   const invites = duelInvites;
@@ -421,43 +401,31 @@ inviteFriend.addEventListener('click', async () => {
   }
 
   const revision = inviteScreenRevision;
-  const isCurrent = () => revision === inviteScreenRevision && invites === duelInvites && !menu.hidden;
-  const invite = invites.prepared;
-  if (!invite) {
-    if (inviteLabel.textContent === 'Отправить приглашение') {
-      updateInviteButton();
-      dialogs.error('Срок действия приглашения истёк. Создайте новое приглашение.');
-      return;
-    }
-    const attempt = preparingInvite = new AbortController();
-    updateInviteButton();
-    try {
-      await invites.prepare(attempt.signal);
-    } catch (error) {
-      if (isCurrent()) dialogs.error(duelErrorText(error, 'Не удалось создать приглашение.'));
-    } finally {
-      preparingInvite = undefined;
-      updateInviteButton();
-    }
-    return;
-  }
-
-  sharingInvite = true;
-  updateInviteButton();
+  const isCurrent = () => revision === inviteScreenRevision && invites === duelInvites && modes.open && !menu.hidden;
+  inviteFriend.disabled = true;
+  let shared = false;
   try {
-    // MAX checks the gesture. Call the native method before awaiting anything.
-    const share = orientation.bridge.shareDuelInvite(invite.code);
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    // MAX checks the gesture. Call shareMaxContent before awaiting anything.
+    const share = orientation.bridge.shareDuelInvite(code);
     if (!share) throw Error();
     const { status } = await share;
-    if (status === 'shared') {
-      invites.forgetPrepared(invite);
-      if (isCurrent()) dialogs.inviteSent(() => void openCreatorDuel({ code: invite.code }), () => closeModes());
+    if (status !== 'shared') return;
+    shared = true;
+    const battleId = await invites.registerShared(code);
+    if (isCurrent()) dialogs.inviteSent(() => void openCreatorDuel({ id: battleId }), () => closeModes());
+  } catch (error) {
+    if (isCurrent()) {
+      if (shared) {
+        const detail = duelErrorText(error, 'Сервер не подтвердил регистрацию.');
+        dialogs.error(`Не удалось зарегистрировать отправленное приглашение. ${detail}`);
+      } else {
+        dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+      }
     }
-  } catch {
-    if (isCurrent()) dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
   } finally {
-    sharingInvite = false;
-    updateInviteButton();
+    inviteFriend.disabled = false;
     if (isCurrent()) handleDuelLaunch();
   }
 });
@@ -521,7 +489,6 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
-    updateInviteButton();
     const invites = duelInvites;
     observedStart = [];
     void lobbyReady.then(async () => {
