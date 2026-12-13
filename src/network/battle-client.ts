@@ -1,8 +1,8 @@
 import { Client } from '@colyseus/sdk';
-import { DuelConnectionReplaced, invalidDuelInvite } from './duel-config';
+import { invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelConnectionReplacedCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
+  inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -15,7 +15,6 @@ import type { PendingMove } from './input-history';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function connectionError(code?: number) {
-  if (code === duelConnectionReplacedCloseCode) return new DuelConnectionReplaced();
   return code === inviteExpiredCloseCode
     ? Error(invalidDuelInvite)
     : Error('Соединение прервано.');
@@ -75,7 +74,6 @@ export class BattleClient {
   private readonly predictionRoundTrips = new RecentTiming();
   private predictionOffset?: number;
   private terrainGap = false;
-  private fullTerrainReceived = false;
   private predictionAfter = -Infinity;
   private revision = 0;
   private hash = '';
@@ -84,7 +82,6 @@ export class BattleClient {
   private lastRequest = -Infinity;
   private readonly events = new EventTarget();
   private closed = false;
-  private disposed = false;
   private surrenderSubmitted = false;
   private surrenderUnconfirmed = false;
   private closeError?: Error;
@@ -137,7 +134,6 @@ export class BattleClient {
 
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
-  get connectionReplaced() { return this.closeError instanceof DuelConnectionReplaced; }
   get disconnectMessage() {
     return this.closeError?.message === invalidDuelInvite ? invalidDuelInvite : 'Соединение прервано';
   }
@@ -319,7 +315,6 @@ export class BattleClient {
   }
 
   private readonly disconnect = (code?: number) => {
-    if (this.closed) return;
     this.resetPrediction('Connection');
     this.inputHistory.clear();
     this.closeError = connectionError(code);
@@ -337,30 +332,16 @@ export class BattleClient {
         this.events.removeEventListener('change', changed);
         signal.removeEventListener('abort', aborted);
       };
-      const prepareTerrain = this.info.prepareTerrainBeforeReady === true;
-      let sentReady = false;
-      const sendReady = () => {
-        sentReady = true;
-        this.room.send('ready');
-      };
       const changed = () => {
-        if (this.closed) {
-          clear();
-          reject(this.closeError ?? connectionError());
-        } else if (prepareTerrain && !sentReady && this.fullTerrainReceived && !this.terrainGap) {
-          sendReady();
-        } else if (sentReady && this.terrainMatches) {
-          clear();
-          resolve();
-        }
+        if (!this.closed && !this.terrainMatches) return;
+        clear();
+        if (this.closed) reject(this.closeError ?? connectionError());
+        else resolve();
       };
       const aborted = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', aborted, { once: true });
       this.events.addEventListener('change', changed);
-      if (this.room.connection.isOpen) {
-        if (prepareTerrain) this.requestTerrain();
-        else sendReady();
-      }
+      if (this.room.connection.isOpen) this.room.send('ready');
     });
   }
 
@@ -377,7 +358,6 @@ export class BattleClient {
       this.hash = applyTerrainUpdate(this.terrain, update);
       if (this.hash === update.hash) {
         this.revision = update.revision;
-        if (update.full) this.fullTerrainReceived = true;
         this.terrainGap = false;
       } else if (update.full) throw Error('Геометрия грунта не совпадает с сервером.');
       else {
@@ -516,8 +496,6 @@ export class BattleClient {
   }
 
   dispose(preserve = false) {
-    if (this.disposed) return;
-    this.disposed = true;
     this.prediction?.dispose();
     this.prediction = undefined;
     this.inputHistory.clear();

@@ -50,7 +50,6 @@ export class DuelInvites {
     if (response.status === 409) {
       const conflict = await response.json() as { current?: string; error?: string };
       if (conflict.current && duelIdPattern.test(conflict.current)) return { current: conflict.current };
-      if (conflict.error === 'connection_pending') throw new DuelInviteError('Подключение уже выполняется. Попробуйте открыть поединок ещё раз.');
       if (conflict.error === 'seat_taken') throw new DuelInviteError('Место в поединке уже занято');
       if (conflict.error === 'return_expired') throw new DuelInviteError('Время переподключения истекло.');
     }

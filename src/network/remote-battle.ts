@@ -155,20 +155,13 @@ export class RemoteBattle implements WeaponInputPort {
   static async load(network: BattleClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal) {
     const art = await loadCharacterArt();
     let weaponArt: WeaponArt | undefined;
-    let battle: RemoteBattle | undefined;
     try {
       weaponArt = await loadWeaponArt();
-      signal.throwIfAborted();
-      battle = new RemoteBattle(network, world, emit, art, weaponArt);
       await network.ready(terrain, signal);
-      battle.lastHp = Array.from(battle.fighters.keys(), battle.hpAt);
-      return battle;
+      return new RemoteBattle(network, world, emit, art, weaponArt);
     } catch (error) {
-      if (battle) battle.dispose();
-      else {
-        weaponArt?.dispose();
-        art.dispose();
-      }
+      weaponArt?.dispose();
+      art.dispose();
       throw error;
     }
   }

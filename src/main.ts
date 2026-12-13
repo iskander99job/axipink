@@ -15,7 +15,6 @@ import { bindWeaponInput } from './weapon-input';
 import type { OrientationManager } from './platform/orientation-manager';
 import { OrientationRoot } from './platform/orientation-root';
 import type { BattleClient } from './network/battle-client';
-import { DuelConnectionReplaced } from './network/duel-config';
 import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
@@ -99,7 +98,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   }
   let battle: BattleSession | undefined;
   let disposed = false;
-  let unsubscribeConnection: (() => void) | undefined;
   function resize() {
     const nextWidth = orientation.width;
     const nextHeight = orientation.height;
@@ -267,7 +265,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
-    unsubscribeConnection?.();
     document.querySelector<HTMLButtonElement>('#leave-duel')!.hidden = true;
     cancelAnimationFrame(frameId);
     resetGestures();
@@ -341,14 +338,5 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     dispose();
     throw error;
   }
-  if (online?.network.connectionReplaced) {
-    dispose();
-    throw new DuelConnectionReplaced();
-  }
-  unsubscribeConnection = online?.network.onChange(() => {
-    if (!online.network.connectionReplaced) return;
-    dispose();
-    returnToMenu();
-  });
   syncVisibility();
 }
