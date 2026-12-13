@@ -108,9 +108,7 @@ MAX Bridge загружается асинхронно. Во время неза
 
 ## Публикация
 
-Workflow `pages.yml` собирает и публикует клиент для `online` и `online-max-fix`. Источник GitHub Pages — GitHub Actions. Рабочий URL — `/axipink/`. На основной сборке `MAIN_API_URL` передаётся Vite как `VITE_API_URL`.
-
-До обновления рабочего API сборка `online-max-fix` публикуется по пути `/axipink/online-max-fix/`, а корневой URL продолжает обслуживать сборку ветки `online`. Для сквозной проверки укажите URL отдельного тестового API в переменной GitHub Actions `MAX_DUEL_PREVIEW_API_URL` и имя отдельного тестового бота в `MAX_DUEL_PREVIEW_BOT_USERNAME`. Его Mini App должно открывать адрес предпросмотра. Без этой переменной опубликованная сборка не подключается к API. Для её активации в корне после обновления рабочего сервера задайте `MAX_DIRECT_DUELS_LIVE=true` и запустите `Deploy GitHub Pages` для `online-max-fix`. Публикация с ветки `online` по-прежнему может заменить сайт. [Порядок обновления и сценарии проверки](ONLINE_MAX_DIRECT_LINKS.md)
+Workflow `pages.yml` собирает клиент из ветки, в которую сделан push (`online` или `online-max-fix`), и публикует его по общему адресу [GitHub Pages](https://iskander99job.github.io/axipink/). Версию на сайте определяет последний успешный деплой. Workflow можно запустить вручную для любой из этих двух веток. Источник GitHub Pages — GitHub Actions. При сборке `MAIN_API_URL` передаётся Vite как `VITE_API_URL`. [Совместимость с API и сценарии проверки](ONLINE_MAX_DIRECT_LINKS.md)
 
 ### Приглашения в чате MAX
 
