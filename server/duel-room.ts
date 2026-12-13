@@ -20,7 +20,7 @@ import {
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
-import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint, type DuelProfile } from './creator-duel';
+import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -52,6 +52,7 @@ interface Seat {
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
+type PlayedDuelResult = Exclude<DuelResult, { kind: string }>;
 
 export class CreatorRoom extends Room {
   // Only the authenticated HTTP endpoint can issue a seat.
@@ -59,21 +60,17 @@ export class CreatorRoom extends Room {
 
   maxClients = 2;
   maxMessagesPerSecond = 80;
-  private saving = false;
-  private saveSurrenderAfterCheckpoint = false;
   private markingStart = false;
-  private expiresAt?: number;
   private inviteId!: string;
   private pool!: Pool;
   private profiles!: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
-  private saved?: DuelCheckpoint;
+  private confirmedResult?: PlayedDuelResult;
   private readonly seats = new Map<string, Seat>();
   private readonly cues: PresentationCue[] = [];
   private terrain!: TerrainState;
   private physics!: BattlePhysics;
   private rules!: DuelRules;
   private started = false;
-  private ended = false;
   private tick = 0;
   private snapshotSequence = 0;
   private turn = 0;
@@ -92,7 +89,6 @@ export class CreatorRoom extends Room {
     this.pool = pool;
     await this.setPrivate();
     const duel = await loadCreatorDuel(pool, inviteId);
-    this.expiresAt = duel.expiresAt;
     this.inviteTimeout = this.clock.setTimeout(() => {
       if (!this.started) void this.disconnect(inviteExpiredCloseCode);
     }, Math.max(0, duel.expiresAt - Date.now()));
@@ -134,7 +130,7 @@ export class CreatorRoom extends Room {
       else if (!seat.ready) this.ready(client);
     });
     this.clock.setInterval(() => {
-      if (this.expiresAt !== undefined && this.clients.length) void this.resumeOnline();
+      if (!this.started && this.clients.length) void this.tryStart();
       for (const seat of this.seats.values()) {
         if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= 8000) this.markAway(seat);
       }
@@ -188,7 +184,7 @@ export class CreatorRoom extends Room {
   }
 
   private matchInfo(slot: number): MatchInfo {
-    const { players, fighters } = this.saved?.info ?? this.rules.core.participants;
+    const { players, fighters } = this.rules.core.participants;
     return { mapId: this.mapId, slot, players: players.map((player, index) => ({ ...player, ...this.profiles[index] })),
       fighters, maxHp: duelConfig.maxHp };
   }
@@ -198,7 +194,7 @@ export class CreatorRoom extends Room {
     const now = performance.now();
     if (!seat || now - seat.lastSync < 1000) return;
     seat.lastSync = now;
-    client.send('terrain', this.saved?.terrain ?? { revision: this.revision, hash: this.hash, full: true,
+    client.send('terrain', { revision: this.revision, hash: this.hash, full: true,
       chunks: Array.from(this.terrain.solidChunks(), encodeChunk) } satisfies TerrainUpdate);
   }
 
@@ -211,48 +207,36 @@ export class CreatorRoom extends Room {
     clearReturn(this.inviteId, seat.slot);
     seat.ready = true;
     this.sendTerrain(client);
-    if (this.rules.finished && !this.saved?.snapshot.result) return;
-    if (!this.started && !this.saved) client.send('snapshot', this.liveSnapshot([]));
-    this.resumeOnline();
-    if (this.saved) {
-      client.send('snapshot', this.withInputAck({ ...this.saved.snapshot, pauseMs: this.onlinePauseMs }));
-    } else if (this.started) {
-      client.send('snapshot', this.liveSnapshot([]));
-    }
+    if (!this.rules.finished || this.confirmedResult) client.send('snapshot', this.liveSnapshot([]));
+    if (!this.started) void this.tryStart();
   }
 
-  private async resumeOnline() {
-    if (this.saving || (this.started && !this.saved) || this.saved?.snapshot.result) return;
+  private async tryStart() {
+    if (this.started || this.markingStart) return;
     const bothReady = () => this.seats.size === 2 && [...this.seats.values()].every(seat => seat.ready);
-    if (this.markingStart || (!bothReady() && this.expiresAt === undefined)) return;
-    if (this.expiresAt !== undefined) {
-      this.markingStart = true;
-      try {
-        const status = await inspectDuelStart(this.pool, this.inviteId, bothReady);
-        if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
-        for (const client of this.clients) {
-          const slot = this.seats.get(client.sessionId)?.slot;
-          if (slot !== undefined) client.send('duel-busy', {
-            current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
-          });
-        }
-        if (!status.start) return;
-        this.expiresAt = undefined;
-        this.inviteTimeout?.clear();
-      } catch {
-        void this.disconnect();
-        return;
-      } finally { this.markingStart = false; }
-      // A client can leave while PostgreSQL is committing the start.
-      for (const slot of [0, 1]) {
-        if (![...this.seats.values()].some(seat => seat.slot === slot && seat.ready)) {
-          rememberDisconnect(this.inviteId, slot);
-        }
+    this.markingStart = true;
+    try {
+      const status = await inspectDuelStart(this.pool, this.inviteId, bothReady);
+      if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
+      for (const client of this.clients) {
+        const slot = this.seats.get(client.sessionId)?.slot;
+        if (slot !== undefined) client.send('duel-busy', {
+          current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
+        });
+      }
+      if (!status.start) return;
+      this.inviteTimeout?.clear();
+    } catch {
+      void this.disconnect();
+      return;
+    } finally { this.markingStart = false; }
+    // A client can leave while PostgreSQL is committing the start.
+    for (const slot of [0, 1]) {
+      if (![...this.seats.values()].some(seat => seat.slot === slot && seat.ready)) {
+        rememberDisconnect(this.inviteId, slot);
       }
     }
-    this.saved = undefined;
     this.started = true;
-    this.ended = false;
     this.autoDispose = false;
     this.publish();
   }
@@ -300,21 +284,19 @@ export class CreatorRoom extends Room {
     const now = Date.now();
     const opponentDeadline = returnDeadline(this.inviteId, 1 - seat.slot);
     if (opponentDeadline !== undefined && opponentDeadline <= now) {
-      // The disconnect wins this race. Existing turn resolution and checkpoint rules still apply.
-      if (!this.saving) this.waitForOnlinePlayers(now);
+      // The disconnect wins this race. Let the current turn resolve under the usual pause rules.
+      this.waitForOnlinePlayers(now);
       return true;
     }
 
     if (!this.rules.surrender(core.participants.players[seat.slot].id)) return false;
-    this.ended = true;
     this.tick++;
-    if (this.saving) this.saveSurrenderAfterCheckpoint = true;
-    else this.persistOnline();
+    this.finishBattle();
     return true;
   }
 
   private acceptsInput(seat: Seat) {
-    return this.started && !this.ended && seat.ready && this.onlinePauseMs === undefined;
+    return this.started && !this.rules.finished && seat.ready && this.onlinePauseMs === undefined;
   }
 
   private receiveMovement(seat: Seat, command: Record<string, unknown>) {
@@ -364,8 +346,7 @@ export class CreatorRoom extends Room {
   }
 
   private advance() {
-    if (this.started && !this.rules.finished && !this.saving && this.waitForOnlinePlayers()) return;
-    if (!this.started || this.ended) return;
+    if (!this.started || this.rules.finished || this.waitForOnlinePlayers()) return;
     this.tick++;
     const previous = this.rules.core.turn.playerId;
     let consumedInput = false;
@@ -376,25 +357,14 @@ export class CreatorRoom extends Room {
       return input;
     });
     if (consumedInput) this.finishPendingInput();
-    if (this.rules.finished || previous !== this.rules.core.turn.playerId) {
-      this.ended = true;
-      this.turn++;
-      this.discardMovement();
-      this.persistOnline();
+    const changedTurn = previous !== this.rules.core.turn.playerId;
+    if (changedTurn || this.rules.finished) this.turn++;
+    if (this.rules.finished) {
+      this.finishBattle();
       return;
     }
-    if (this.tick % snapshotSteps === 0 || this.rules.finished) this.publish();
-  }
-
-  private persistOnline() {
-    if (this.rules.finished) this.discardMovement();
-    this.saving = true;
-    const frame = {
-      info: this.matchInfo(0), snapshot: this.snapshot([]),
-      terrain: { revision: this.revision, hash: this.hash, full: true,
-        chunks: Array.from(this.terrain.solidChunks(), encodeChunk) },
-    };
-    void this.saveBattleSnapshot(frame);
+    if (changedTurn) this.discardMovement();
+    if (changedTurn || this.tick % snapshotSteps === 0) this.publish();
   }
 
   private get onlinePauseMs() {
@@ -415,53 +385,48 @@ export class CreatorRoom extends Room {
       this.rules.surrender(this.rules.core.participants.players[expired[0]].id);
     } else return true;
     this.tick++;
-    this.ended = true;
-    this.persistOnline();
+    this.finishBattle();
     return true;
   }
 
-  private async saveBattleSnapshot(frame: DuelCheckpoint) {
+  private finishBattle() {
+    const { result, participants } = this.rules.core;
+    if (!result) return;
+    this.discardMovement();
+    const winnerSlot = 'winnerId' in result ? participants.players.findIndex(player => player.id === result.winnerId) : null;
+    const rewards = winnerSlot === null ? undefined : participants.players.map((_, slot) => slot === winnerSlot
+      ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
+    void this.saveBattleResult({ winnerSlot, rewards });
+  }
+
+  private async saveBattleResult(summary: PlayedDuelResult) {
+    const [creator, opponent] = summary.rewards ?? [];
     try {
-      const outcome = frame.snapshot.result;
-      if (outcome && 'winnerId' in outcome) {
-        frame.snapshot.rewards = frame.info.players.map(player => player.id === outcome.winnerId
-          ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
-      }
-      const rewards = frame.snapshot.rewards;
-      const summary: DuelResult | null = outcome ? {
-        winnerSlot: 'winnerId' in outcome ? frame.info.players.findIndex(player => player.id === outcome.winnerId) : null,
-        rewards,
-      } : null;
-      const result = await this.pool.query(`WITH saved AS (
-        UPDATE duel_invites SET battle_snapshot=$2, battle_result=$8
-        WHERE battle_id=$1 AND battle_result IS NULL
-          AND COALESCE((battle_snapshot->'snapshot'->>'tick')::bigint,-1)<$3
+      const { rows: [result] } = await this.pool.query<{ confirmed: boolean }>(`WITH saved AS (
+        UPDATE duel_invites SET battle_result=$2
+        WHERE battle_id=$1 AND started_at IS NOT NULL AND battle_result IS NULL
         RETURNING creator_id, opponent_id
       ), credited AS (
         UPDATE players p SET
-          xp=p.xp+CASE WHEN p.id=s.creator_id THEN $4::int ELSE $6::int END,
-          coins=p.coins+CASE WHEN p.id=s.creator_id THEN $5::int ELSE $7::int END
-        FROM saved s WHERE $4::int IS NOT NULL AND p.id IN (s.creator_id,s.opponent_id)
-      ) SELECT creator_id FROM saved`,
-        [this.inviteId, outcome ? null : frame, frame.snapshot.tick, rewards?.[0].xp, rewards?.[0].coins,
-          rewards?.[1].xp, rewards?.[1].coins, summary]);
-      if (!result.rowCount && !this.saveSurrenderAfterCheckpoint) { await this.disconnect(); return; }
+          xp=p.xp+CASE WHEN p.id=s.creator_id THEN $3::int ELSE $5::int END,
+          coins=p.coins+CASE WHEN p.id=s.creator_id THEN $4::int ELSE $6::int END
+        FROM saved s WHERE $3::int IS NOT NULL AND p.id IN (s.creator_id,s.opponent_id)
+      )
+      SELECT EXISTS (SELECT 1 FROM saved) OR EXISTS (
+        SELECT 1 FROM duel_invites WHERE battle_id=$1 AND battle_result=$2
+      ) AS confirmed`,
+      [this.inviteId, summary, creator?.xp, creator?.coins, opponent?.xp, opponent?.coins]);
+      // A retry after a lost response can confirm the same committed result without crediting again.
+      if (!result.confirmed) { await this.disconnect(); return; }
     } catch (error) {
-      console.error('Ошибка сохранения состояния дуэли', error);
-      this.clock.setTimeout(() => void this.saveBattleSnapshot(frame), 1500);
+      console.error('Ошибка сохранения результата дуэли', error);
+      this.clock.setTimeout(() => void this.saveBattleResult(summary), 1500);
       return;
     }
-    if (this.saveSurrenderAfterCheckpoint) {
-      this.saveSurrenderAfterCheckpoint = false;
-      this.persistOnline();
-      return;
-    }
-    this.saving = false;
-    this.saved = frame;
-    this.broadcast('snapshot', this.withInputAck({ ...frame.snapshot, pauseMs: this.onlinePauseMs }));
-    this.autoDispose = !!frame.snapshot.result;
-    if (this.autoDispose && !this.clients.length) void this.disconnect();
-    else this.resumeOnline();
+    this.confirmedResult = summary;
+    this.publish();
+    this.autoDispose = true;
+    if (!this.clients.length) void this.disconnect();
   }
 
   private withInputAck(snapshot: BattleSnapshot): BattleSnapshot {
@@ -497,7 +462,8 @@ export class CreatorRoom extends Room {
     const { weapon, character } = this.physics;
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs: this.onlinePauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
-      phase, remaining, wind, result: core.result, canMove: core.canMove, canAim: core.canControl && character.canAim,
+      phase, remaining, wind, result: core.result, rewards: this.confirmedResult?.rewards,
+      canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);
@@ -509,9 +475,7 @@ export class CreatorRoom extends Room {
   }
 
   private publish() {
-    if (this.rules.finished) this.discardMovement();
     this.broadcast('snapshot', this.liveSnapshot(this.cues.splice(0)));
-    if (this.rules.finished) this.ended = true;
   }
 
   onDispose() {

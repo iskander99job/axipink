@@ -1,16 +1,10 @@
 import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
-import type { BattleSnapshot, MatchInfo, TerrainUpdate } from '../src/network/protocol';
+import type { MatchInfo } from '../src/network/protocol';
 
 import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
 
 export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl'>;
-
-export interface DuelCheckpoint {
-  info: MatchInfo;
-  snapshot: BattleSnapshot;
-  terrain: TerrainUpdate;
-}
 
 export const creatorRoom = 'creator-duel';
 const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();
@@ -30,7 +24,7 @@ export function clearReturn(id: string, slot: number) { returns.delete(id + ':' 
 
 export async function interruptUnfinishedDuels(pool: Pool) {
   await pool.query(`UPDATE duel_invites
-    SET battle_result=$1, battle_snapshot=NULL
+    SET battle_result=$1
     WHERE started_at IS NOT NULL AND battle_result IS NULL`,
     [{ kind: interruptedDuel, winnerSlot: null } satisfies DuelResult]);
 }
