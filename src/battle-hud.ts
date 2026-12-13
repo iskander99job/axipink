@@ -14,6 +14,7 @@ export interface HudState {
   wind: number;
   result?: BattleResult;
   disconnected?: string;
+  surrenderRecovery?: boolean;
   pauseStatus?: string;
 }
 
@@ -49,6 +50,8 @@ export class BattleHud {
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
   private readonly surrenderCancel = document.querySelector<HTMLButtonElement>('#surrender-cancel')!;
+  private readonly surrenderLoading = document.querySelector<HTMLElement>('#surrender-loading')!;
+  private readonly recoverButton = document.querySelector<HTMLButtonElement>('#battle-recover')!;
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
   private readonly winArt = document.querySelector<HTMLElement>('#result-art-win')!;
   private readonly loseArt = document.querySelector<HTMLElement>('#result-art-lose')!;
@@ -61,6 +64,7 @@ export class BattleHud {
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
   private players: readonly Player[] = [];
+  private surrenderErrorUntil = 0;
 
   constructor(private readonly world: Container, players: readonly Player[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
@@ -103,7 +107,7 @@ export class BattleHud {
     }
     this.setPlayers(players);
     this.hud.hidden = this.overhead.hidden = false;
-    this.result.hidden = true;
+    this.result.hidden = this.surrenderLoading.hidden = this.recoverButton.hidden = true;
     const weaponName = weapons.bazooka.label;
     this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!.textContent = weaponName;
     this.inventorySlot.setAttribute('aria-label', `${weaponName}, неограниченный боезапас`);
@@ -116,7 +120,7 @@ export class BattleHud {
         closeInventory();
         return;
       }
-      if (this.inventoryButton.disabled || !this.result.hidden || !this.surrenderDialog.hidden) return;
+      if (this.inventoryButton.disabled || !this.result.hidden || !this.inputOpen) return;
       this.inventoryOverlay.hidden = false;
       this.inventoryButton.setAttribute('aria-expanded', 'true');
       onOpen();
@@ -136,38 +140,36 @@ export class BattleHud {
         keepDialogFocus(event, this.inventoryOverlay);
       }
     };
-    this.surrenderButton.hidden = this.surrenderButton.disabled = false;
+    this.surrenderButton.hidden = false;
     this.surrenderDialog.hidden = true;
-    this.surrenderConfirm.disabled = this.surrenderCancel.disabled = false;
     this.surrenderButton.onclick = () => {
-      if (locked() || !this.inventoryOverlay.hidden) return;
+      if (locked() || !this.surrenderLoading.hidden || !this.inventoryOverlay.hidden) return;
       this.surrenderDialog.hidden = false;
       onOpen();
       this.surrenderCancel.focus();
     };
     const cancel = () => {
-      if (this.surrenderCancel.disabled) return;
       this.surrenderDialog.hidden = true;
       this.surrenderButton.focus();
     };
     this.surrenderCancel.onclick = cancel;
     const confirm = () => {
-      if (this.surrenderConfirm.disabled || this.surrenderDialog.hidden || locked()) return;
+      if (this.surrenderDialog.hidden || locked()) return;
       const submitted = surrender();
       if (typeof submitted === 'boolean') {
         if (submitted) this.surrenderDialog.hidden = true;
         return;
       }
-      this.surrenderConfirm.disabled = this.surrenderCancel.disabled = true;
-      void submitted.then(accepted => {
-        if (this.surrenderConfirm.onclick !== confirm) return;
-        this.surrenderConfirm.disabled = this.surrenderCancel.disabled = false;
-        if (accepted) {
-          this.surrenderButton.disabled = true;
-          this.surrenderDialog.hidden = true;
-        } else if (!this.surrenderDialog.hidden) {
-          this.surrenderConfirm.focus();
-        }
+      this.surrenderErrorUntil = 0;
+      this.surrenderDialog.hidden = true;
+      this.surrenderLoading.hidden = false;
+      this.surrenderLoading.querySelector<HTMLElement>('[role="dialog"]')!.focus({ preventScroll: true });
+      void submitted.then(resolved => {
+        if (resolved || this.surrenderConfirm.onclick !== confirm || this.surrenderLoading.hidden) return;
+        this.surrenderLoading.hidden = true;
+        this.surrenderErrorUntil = performance.now() + 5000;
+        this.surrenderButton.hidden = false;
+        this.surrenderButton.focus();
       });
     };
     this.surrenderConfirm.onclick = confirm;
@@ -179,6 +181,7 @@ export class BattleHud {
         keepDialogFocus(event, this.surrenderDialog);
       }
     };
+    this.surrenderLoading.onkeydown = (event) => keepDialogFocus(event, this.surrenderLoading);
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
@@ -205,7 +208,7 @@ export class BattleHud {
     });
   }
 
-  get inputOpen() { return this.surrenderDialog.hidden && this.inventoryOverlay.hidden; }
+  get inputOpen() { return this.surrenderDialog.hidden && this.surrenderLoading.hidden && this.inventoryOverlay.hidden; }
 
   damage(damage: number, x: number, y: number) {
     const element = document.createElement('div');
@@ -217,16 +220,18 @@ export class BattleHud {
 
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
-    const hideSurrender = state.phase === 'BATTLE_START' || !!state.result || !!state.disconnected;
+    const hideSurrender = state.phase === 'BATTLE_START' || !!state.result || !!state.disconnected || !this.surrenderLoading.hidden;
     if (this.surrenderButton.hidden !== hideSurrender) this.surrenderButton.hidden = hideSurrender;
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
     const canOpenInventory = localId !== undefined && state.playerId === localId &&
-      state.phase === 'PLAYER_CONTROL' && !state.result && !state.disconnected;
+      state.phase === 'PLAYER_CONTROL' && !state.result && !state.disconnected && this.surrenderLoading.hidden;
     if (this.inventoryButton.disabled === canOpenInventory) this.inventoryButton.disabled = !canOpenInventory;
     if (!canOpenInventory && !this.inventoryOverlay.hidden) this.hideInventory();
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';
-    const status = state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
+    const status = now < this.surrenderErrorUntil
+      ? 'Не удалось завершить поединок. Попробуйте ещё раз.'
+      : state.pauseStatus ?? (state.phase === 'PLAYER_CONTROL' ? turnLabel : phaseLabels[state.phase]);
     if (this.status.textContent !== status) this.status.textContent = status;
 
     const seconds = Math.max(0, Math.ceil(state.remaining - 1e-9));
@@ -289,8 +294,11 @@ export class BattleHud {
       notice.element.style.opacity = String(1 - progress);
     }
     const result = state.result;
-    if ((result || state.disconnected) && this.result.hidden) {
-      this.surrenderButton.hidden = this.surrenderDialog.hidden = true;
+    const showRecovery = !!state.surrenderRecovery && !result;
+    const recoveryChanged = showRecovery !== !this.recoverButton.hidden;
+    if ((result || state.disconnected) && (this.result.hidden || recoveryChanged)) {
+      this.surrenderButton.hidden = this.surrenderDialog.hidden = this.surrenderLoading.hidden = true;
+      this.recoverButton.hidden = !showRecovery;
       this.inventoryButton.hidden = true;
       this.hideInventory();
       if (state.disconnected) {
@@ -324,8 +332,8 @@ export class BattleHud {
     this.inventoryOverlay.onkeydown = null;
     this.hideInventory();
     this.surrenderButton.onclick = this.surrenderConfirm.onclick = this.surrenderCancel.onclick = null;
-    this.surrenderDialog.onkeydown = this.result.onkeydown = null;
-    this.surrenderDialog.hidden = true;
+    this.surrenderDialog.onkeydown = this.surrenderLoading.onkeydown = this.result.onkeydown = null;
+    this.surrenderDialog.hidden = this.surrenderLoading.hidden = true;
     this.hud.hidden = this.overhead.hidden = this.result.hidden = true;
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();

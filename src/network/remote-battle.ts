@@ -166,7 +166,7 @@ export class RemoteBattle implements WeaponInputPort {
     }
   }
 
-  get finished() { return this.network.disconnected || !!this.network.latest?.result; }
+  get finished() { return this.network.disconnected || this.network.surrenderNeedsRecovery || !!this.network.latest?.result; }
   get localFacing() { return this.fighters[this.network.info.slot].facing; }
   get retreating() { return this.network.latest?.phase === 'RETREAT'; }
   private get localTurn() { return this.network.latest?.activeSlot === this.network.info.slot; }
@@ -505,7 +505,9 @@ export class RemoteBattle implements WeaponInputPort {
     hud.result = state.result;
     hud.rewards = state.rewards;
     hud.pauseStatus = pauseStatus;
-    hud.disconnected = !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;
+    hud.surrenderRecovery = this.network.surrenderNeedsRecovery;
+    hud.disconnected = hud.surrenderRecovery ? 'Не удалось получить результат. Проверьте поединок.'
+      : !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;
     this.hud.render(now, shake, hud, this.hpAt, this.viewAt);
   }
 

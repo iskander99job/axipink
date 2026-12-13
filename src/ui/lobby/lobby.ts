@@ -313,7 +313,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     const battle = network;
     invites.rememberBattle(opened.battleId);
     const { startOnlineBattle } = await import('../../main');
-    await startOnlineBattle(orientation, battle, signal, () => {
+    await startOnlineBattle(orientation, battle, signal, reopenDuel => {
       if (battle.latest?.result) {
         invites.rememberBattle();
         void invites.progress().then(player => {
@@ -321,6 +321,10 @@ async function openCreatorDuel(entry: DuelEntry) {
         }).catch(() => dialogs.error('Не удалось обновить профиль. Откройте игру ещё раз.'));
       }
       showLobby();
+      if (reopenDuel) {
+        void openCreatorDuel({ id: opened.battleId });
+        return;
+      }
       const current = battle.currentBattle;
       if (current) dialogs.busyDuel(() => void openCreatorDuel({ id: current }));
     });

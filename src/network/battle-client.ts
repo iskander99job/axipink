@@ -21,6 +21,7 @@ function connectionError(code?: number) {
 }
 
 const tickMs = 1000 / 60;
+const surrenderResultTimeoutMs = 45_000;
 const interpolationDelayMs = snapshotIntervalMs * 2;
 const snapshotGapMs = snapshotIntervalMs * 5;
 const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 7;
@@ -82,6 +83,7 @@ export class BattleClient {
   private readonly events = new EventTarget();
   private closed = false;
   private surrenderSubmitted = false;
+  private surrenderUnconfirmed = false;
   private closeError?: Error;
   private renderedTick = 0;
   private readonly unsubscribers: (() => void)[];
@@ -390,16 +392,52 @@ export class BattleClient {
     return this.connected && !!latest && latest.phase !== 'BATTLE_START' && !latest.result && !this.surrenderSubmitted;
   }
 
+  get surrenderNeedsRecovery() {
+    return this.surrenderSubmitted && !this.latest?.result && (this.surrenderUnconfirmed || !this.connected);
+  }
+
   async surrender() {
     const latest = this.latest;
     if (!latest || !this.canSurrender) return false;
     this.surrenderSubmitted = true;
     const payload: InputCommand = { type: 'surrender', turn: latest.turn, characterId: this.info.fighters[this.info.slot].id };
     try {
-      if (await this.room.request<InputCommand, boolean | undefined>('input', payload) === true) return true;
-    } catch { /* The connection can close while the server is resolving the request. */ }
-    this.surrenderSubmitted = false;
-    return false;
+      const accepted = await this.room.request<InputCommand, boolean | undefined>('input', payload);
+      if (accepted === false && this.connected && !this.latest?.result) {
+        this.surrenderSubmitted = false;
+        return false;
+      }
+      if (accepted === true) await this.waitForSurrenderResult();
+    } catch { /* The server can finish the duel even if the request times out locally. */ }
+    this.surrenderUnconfirmed = !this.latest?.result;
+    return true;
+  }
+
+  private waitForSurrenderResult() {
+    if (this.latest?.result || !this.connected) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      const done = () => {
+        unsubscribe();
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const unsubscribe = this.onChange(() => {
+        if (this.latest?.result || !this.connected) done();
+      });
+      const timer = window.setTimeout(done, surrenderResultTimeoutMs);
+    });
+  }
+
+  async leaveForRecovery() {
+    let timer: number | undefined;
+    try {
+      await Promise.race([
+        this.room.leave().catch(() => undefined),
+        new Promise<void>(resolve => { timer = window.setTimeout(resolve, 2000); }),
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
 
   send(command: Control) {
@@ -462,6 +500,7 @@ export class BattleClient {
     this.prediction = undefined;
     this.inputHistory.clear();
     this.closed = true;
+    if (this.surrenderSubmitted) this.events.dispatchEvent(new Event('change'));
     this.room.onLeave.remove(this.disconnect);
     this.room.onDrop.remove(this.onDrop);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
@@ -474,7 +513,20 @@ export class BattleClient {
 }
 
 export async function connectCreatorDuel(endpoint: string, seat: Parameters<Client['consumeSeatReservation']>[0], signal: AbortSignal) {
-  const room = await new Client(new URL(endpoint).origin).consumeSeatReservation(seat);
+  signal.throwIfAborted();
+  const join = new Client(new URL(endpoint).origin).consumeSeatReservation(seat);
+  const room = await new Promise<Room>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    void join.then(joined => {
+      signal.removeEventListener('abort', abort);
+      if (signal.aborted) void joined.leave();
+      else resolve(joined);
+    }, error => {
+      signal.removeEventListener('abort', abort);
+      reject(error);
+    });
+  });
 
   room.reconnection.enabled = false;
   try {

@@ -25,15 +25,16 @@ export function startMission(orientation: OrientationManager, difficulty: BotDif
   return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission);
 }
 
-export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: () => void) {
+export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void) {
   return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal });
 }
 
-async function startBattle(orientation: OrientationManager, returnToMenu: () => void, mapId: MapId,
+async function startBattle(orientation: OrientationManager, returnToMenu: (reopenDuel?: boolean) => void, mapId: MapId,
   difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
+  const recoverButton = document.querySelector<HTMLButtonElement>('#battle-recover')!;
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
   let followCamera = true;
   if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
@@ -287,7 +288,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     terrain?.dispose();
     disposeMap();
     renderer.destroy({ removeView: true });
-    menuButton.onclick = restartBattle.onclick = null;
+    menuButton.onclick = recoverButton.onclick = restartBattle.onclick = null;
     restartBattle.hidden = false;
     delete document.body.dataset.mode;
   }
@@ -305,6 +306,18 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     dispose();
     returnToMenu();
   };
+  recoverButton.disabled = false;
+  recoverButton.onclick = online ? async () => {
+    recoverButton.disabled = true;
+    try {
+      await online.network.leaveForRecovery();
+    } finally {
+      if (!disposed) {
+        dispose();
+        returnToMenu(true);
+      }
+    }
+  } : null;
   window.addEventListener('pagehide', (event) => {
     battleFpsLastFrame = undefined;
     if (!event.persisted) dispose(true);
