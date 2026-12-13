@@ -33,7 +33,7 @@ export class TerrainColliders {
     for (const chunk of this.terrain.solidChunks()) this.updateBoundary(chunk);
   }
 
-  update(change: TerrainChange) {
+  update(change: TerrainChange, metrics?: { rebuilt: number }) {
     const affected = new Set(change.chunks);
     for (const { column, row } of change.chunks) {
       // A cut can reveal the neighboring side of a seam without changing its solid polygon.
@@ -42,13 +42,15 @@ export class TerrainColliders {
         if (neighbor) affected.add(neighbor);
       }
     }
-    for (const chunk of affected) this.updateBoundary(chunk);
+    for (const chunk of affected) {
+      if (this.updateBoundary(chunk) && metrics) metrics.rebuilt++;
+    }
   }
 
   private updateBoundary(chunk: SolidChunk) {
     const edges = exposedEdges(this.terrain, chunk);
     const previous = this.boundaries.get(chunk);
-    if (previous && sameEdges(previous.edges, edges)) return;
+    if (previous && sameEdges(previous.edges, edges)) return false;
 
     if (edges.length) {
       const positions: number[] = [];
@@ -76,11 +78,12 @@ export class TerrainColliders {
         ).setFriction(friction));
         this.boundaries.set(chunk, { edges, collider });
         if (previous) this.world.removeCollider(previous.collider, true);
-        return;
+        return true;
       }
     }
     this.boundaries.delete(chunk);
     if (previous) this.world.removeCollider(previous.collider, true);
+    return previous !== undefined;
   }
 
   overlapsSolid(x: number, y: number, radius: number) {

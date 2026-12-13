@@ -12,6 +12,7 @@ import { MovementPrediction } from './movement-prediction';
 import { InputHistory } from './input-history';
 import type { PendingMove } from './input-history';
 import type { PredictionDiagnostics } from './prediction-diagnostics';
+import type { DuelPerformance, PredictionMode } from './duel-performance';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function connectionError(code?: number) {
@@ -65,6 +66,7 @@ interface ReceivedSnapshot { state: BattleSnapshot; at: number; acknowledgedMove
 export class BattleClient {
   readonly inputHistory = new InputHistory();
   predictionDiagnostics?: PredictionDiagnostics;
+  performanceStats?: DuelPerformance;
   private readonly received: ReceivedSnapshot[] = [];
   private terrain?: TerrainState;
   private prediction?: MovementPrediction;
@@ -90,11 +92,21 @@ export class BattleClient {
   constructor(private readonly room: Room, readonly info: MatchInfo) {
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
+        const stats = this.performanceStats;
+        const started = stats?.start();
         const slot = this.info.slot;
         const prior = this.received.at(-1);
         const previous = prior?.state;
         if (!newerSnapshot(state, previous) || !this.inputHistory.acceptsSnapshot(state, slot)) return;
         const at = performance.now();
+        if (stats) this.updatePerformanceActivity(at, state);
+        if (state.turn !== previous?.turn) stats?.changeTurn();
+        stats?.snapshot(at);
+        if (stats?.active) {
+          for (const cue of state.cues) {
+            if (cue.type === 'explosion') stats.explosion(at);
+          }
+        }
         this.predictionDiagnostics?.recordSnapshot(at);
         if (prior && at - prior.at > snapshotGapMs) this.prediction?.noteSnapshotGap();
         const acknowledgedMove = this.inputHistory.commandForAck(state.lastProcessedInputSeq?.[slot]);
@@ -108,6 +120,7 @@ export class BattleClient {
         if (this.received.length > 8) this.received.shift();
         this.checkTerrain();
         this.finishSync();
+        if (stats?.active) stats.end('Снимки (после декодирования SDK)', started ?? at);
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
     ];
@@ -187,6 +200,18 @@ export class BattleClient {
   get predictedMovement() { return this.prediction?.state; }
   get predictedPose() { return this.prediction?.renderPose; }
 
+  get performanceMode(): PredictionMode {
+    const state = this.latest;
+    if (state?.activeSlot !== this.info.slot) return 3;
+    const fighter = state.fighters[this.info.slot];
+    return this.prediction?.performanceMode ?? (!fighter?.grounded ? 2 : fighter.walking ? 1 : 0);
+  }
+
+  updatePerformanceActivity(now: number, state = this.latest) {
+    this.performanceStats?.setActive(now, !!state && state.phase !== 'BATTLE_START' &&
+      !state.result && state.pauseMs === undefined && this.connected && !document.hidden);
+  }
+
   private observePredictionTime(state: BattleSnapshot, previous: BattleSnapshot | undefined, at: number, move?: PendingMove) {
     if (state.movementPredictionVersion !== movementPredictionVersion) return;
     const slot = this.info.slot;
@@ -202,7 +227,10 @@ export class BattleClient {
           processed >= 0 && processed <= state.tick) {
         // Exclude the wait between processing the input and publishing its ACK.
         const roundTrip = at - sentAt - (state.tick - processed) * tickMs;
-        if (roundTrip >= 0 && roundTrip <= maxRoundTripSampleMs) this.predictionRoundTrips.add(roundTrip);
+        if (roundTrip >= 0 && roundTrip <= maxRoundTripSampleMs) {
+          this.predictionRoundTrips.add(roundTrip);
+          this.performanceStats?.roundTrip(roundTrip);
+        }
       }
     }
     if (this.predictionOffset !== undefined && state.tick === previous?.tick) return;
@@ -286,7 +314,8 @@ export class BattleClient {
       this.loadingPrediction = true;
       void loadRapier().then((api) => {
         if (this.closed || !this.terrain) return;
-        this.prediction = new MovementPrediction(api, this.terrain, maps[this.info.mapId], slot, this.predictionDiagnostics);
+        this.prediction = new MovementPrediction(api, this.terrain, maps[this.info.mapId], slot,
+          this.predictionDiagnostics, this.performanceStats);
         this.syncPrediction();
       }).catch((error: unknown) => this.disablePrediction(error)).finally(() => {
         this.loadingPrediction = false;
@@ -306,6 +335,7 @@ export class BattleClient {
     this.resetPredictionClock();
     this.predictionRoundTrips.clear();
     this.resetPrediction('Connection');
+    this.performanceStats?.setActive(performance.now(), false);
     this.inputHistory.clear();
     this.events.dispatchEvent(new Event('change'));
   };
@@ -322,6 +352,7 @@ export class BattleClient {
 
   private readonly disconnect = (code?: number) => {
     this.resetPrediction('Connection');
+    this.performanceStats?.setActive(performance.now(), false);
     this.inputHistory.clear();
     this.closeError = connectionError(code);
     this.closed = true;
@@ -361,8 +392,13 @@ export class BattleClient {
       this.events.dispatchEvent(new Event('change'));
       return;
     }
+    const stats = this.performanceStats;
+    const metrics = stats?.beginTerrain();
+    const started = metrics ? performance.now() : 0;
+    let completed = false;
     try {
-      this.hash = applyTerrainUpdate(this.terrain, update);
+      this.hash = applyTerrainUpdate(this.terrain, update, metrics);
+      completed = true;
       this.terrainText = undefined;
       if (this.hash === update.hash) {
         this.revision = update.revision;
@@ -377,6 +413,8 @@ export class BattleClient {
       console.error(error);
       this.disconnect();
       void this.room.leave();
+    } finally {
+      if (metrics) stats?.finishTerrain(started, completed);
     }
   }
 
@@ -417,6 +455,7 @@ export class BattleClient {
       inputSeq, sentAt, turn: move.turn, characterId: move.characterId, direction: move.direction, jump: move.jump,
     };
     this.inputHistory.record(sentMove);
+    this.performanceStats?.recordPending(this.inputHistory.pending.length);
     this.predictionDiagnostics?.recordInput(inputSession, sentMove);
     if (this.inputHistory.continuous) this.prediction?.accept(inputSession, sentMove);
     else this.resetPrediction('Input history');
@@ -428,6 +467,7 @@ export class BattleClient {
     if (!latest) return;
     const estimate = latest.state.tick + (now - latest.at - interpolationDelayMs) / tickMs;
     const target = this.renderedTick = Math.min(latest.state.tick, Math.max(this.renderedTick, estimate));
+    if (this.performanceStats?.active) this.performanceStats.bufferExhausted = target === latest.state.tick;
     let previous = this.received[0];
     for (const next of this.received) {
       if (next.state.tick >= target) {
@@ -452,6 +492,8 @@ export class BattleClient {
   }
 
   dispose(preserve = false) {
+    this.performanceStats?.setActive(performance.now(), false);
+    this.performanceStats = undefined;
     this.predictionDiagnostics?.dispose();
     this.predictionDiagnostics = undefined;
     this.prediction?.dispose();

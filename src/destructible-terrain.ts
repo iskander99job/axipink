@@ -6,6 +6,7 @@ import { TerrainState } from './terrain-state';
 import type { Chunk, SolidSource } from './terrain-state';
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
 import type { MapId } from './maps';
+import type { TerrainUpdateMetrics } from './network/terrain-sync';
 
 const sources = import.meta.glob<string>('./generated/maps/*/terrain-solid.json', {
   eager: true, query: '?url', import: 'default',
@@ -21,6 +22,7 @@ function destroyMesh(mesh: StencilMesh) {
 }
 
 export class DestructibleTerrain extends TerrainState {
+  geometryMetrics?: () => TerrainUpdateMetrics | undefined;
   private readonly meshes = new Map<Chunk, StencilMesh>();
   private readonly stencil = new Container({ label: 'terrain-cuts', eventMode: 'none' });
 
@@ -42,6 +44,8 @@ export class DestructibleTerrain extends TerrainState {
   }
 
   protected override prepare(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {
+    const metrics = this.geometryMetrics?.();
+    const started = metrics ? performance.now() : 0;
     const meshes = new Map<Chunk, StencilMesh>();
     let differenceMs = 0;
     let triangulationMs = 0;
@@ -71,6 +75,7 @@ export class DestructibleTerrain extends TerrainState {
       this.visual.setMask({ mask: null });
       this.stencil.removeFromParent();
     }
+    if (metrics) metrics.geometryMs = performance.now() - started;
     return { differenceMs, triangulationMs };
   }
 

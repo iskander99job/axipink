@@ -55,7 +55,17 @@ function sameGeometry(a: readonly BigInt64Array[], b: readonly BigInt64Array[]) 
     ring.length === b[i].length && ring.every((point, j) => point === b[i][j]));
 }
 
-export function applyTerrainUpdate(terrain: TerrainState, update: TerrainUpdate) {
+export interface TerrainUpdateMetrics {
+  changed: number;
+  rebuilt: number;
+  decodeMs: number;
+  hashMs: number;
+  geometryMs: number;
+  colliderMs: number;
+}
+
+export function applyTerrainUpdate(terrain: TerrainState, update: TerrainUpdate, metrics?: TerrainUpdateMetrics) {
+  const decodeAt = metrics ? performance.now() : 0;
   const chunks: SolidChunk[] = [];
   for (const { column, row, rings } of update.chunks) {
     const chunk = terrain.solidChunk(column, row);
@@ -65,6 +75,13 @@ export function applyTerrainUpdate(terrain: TerrainState, update: TerrainUpdate)
       chunks.push({ column, row, remaining: sameGeometry(chunk.initial, decoded) ? chunk.initial : decoded });
     }
   }
+  if (metrics) {
+    metrics.decodeMs = performance.now() - decodeAt;
+    metrics.changed = chunks.length;
+  }
   terrain.applyChunks(chunks);
-  return terrainHash(terrain);
+  const hashAt = metrics ? performance.now() : 0;
+  const hash = terrainHash(terrain);
+  if (metrics) metrics.hashMs = performance.now() - hashAt;
+  return hash;
 }

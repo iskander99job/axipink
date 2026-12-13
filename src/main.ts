@@ -18,11 +18,14 @@ import { OrientationRoot } from './platform/orientation-root';
 import { bindViewportRange } from './viewport-range';
 import type { BattleClient } from './network/battle-client';
 import { PredictionDiagnostics } from './network/prediction-diagnostics';
+import { DuelPerformance } from './network/duel-performance';
+import { DuelGpuTiming } from './network/duel-gpu-timing';
 import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
 const PREDICTION_DEBUG_ENABLED = false;
+const CREATOR_DUEL_DIAGNOSTICS_ENABLED = true;
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId()) {
@@ -58,6 +61,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     disposeMap();
     throw error;
   });
+  const performanceStats = online && CREATOR_DUEL_DIAGNOSTICS_ENABLED
+    ? new DuelPerformance(mapId, `WebGL ${renderer.context.webGLVersion}`) : undefined;
+  const gpuTiming = performanceStats ? DuelGpuTiming.create(renderer.gl) : undefined;
+  if (performanceStats) performanceStats.gpuAvailable = !!gpuTiming;
+  if (online) online.network.performanceStats = performanceStats;
   let terrain: DestructibleTerrain | undefined;
   let physics: PhysicsWorld | undefined;
   let remote: RemoteBattle | undefined;
@@ -70,6 +78,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   try {
     online?.signal.throwIfAborted();
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
+    if (performanceStats) terrain.geometryMetrics = () => performanceStats.terrainMetrics;
     if (online) {
       const { RemoteBattle } = await import('./network/remote-battle');
       if (PREDICTION_DEBUG_ENABLED) {
@@ -82,6 +91,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     map.bringWaterToFront();
   } catch (error) {
     online?.network.predictionDiagnostics?.dispose();
+    gpuTiming?.dispose();
     terrain?.dispose();
     effects.dispose();
     audio.dispose();
@@ -136,6 +146,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     const dimensionsChanged = nextWidth !== width || nextHeight !== height;
     width = nextWidth;
     height = nextHeight;
+    performanceStats?.resize(width, height, renderer.canvas.width, renderer.canvas.height, nextDpr);
 
     if (dimensionsChanged) {
       resizeBackground(width, height);
@@ -288,11 +299,16 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
   function render(now: number, scheduleNext = true) {
+    if (performanceStats && online) performanceStats.frame(performance.now(),
+      online.network.performanceMode, online.network.inputHistory.pending.length);
+    const stats = performanceStats?.active ? performanceStats : undefined;
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
     weaponInput.update(Math.min(delta, 0.1));
     physics?.frame(now, characterInput.read);
+    const predictionAt = stats?.start();
     online?.network.advancePrediction(now);
+    stats?.end('Prediction', predictionAt);
     if (online?.network.predictionDiagnostics) online.network.renderPredictionDiagnostics(now);
     const locked = movementLocked();
     if (locked !== wasMovementLocked) {
@@ -301,16 +317,22 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       wasMovementLocked = locked;
     }
     const actor = physics?.character.view;
+    const sceneAt = stats?.start();
     const target = remote
       ? remote.renderScene(now, Math.min(delta, 0.1))
       : battle?.retreating ? actor : physics?.followTarget ?? actor;
     const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
     weaponControls.classList.toggle('facing-left', facing === -1);
     if (target?.visible && follow.checked) camera.follow(target.position, delta);
+    stats?.end('Сцена', sceneAt);
+    const effectsAt = stats?.start();
     effects.frame(delta);
+    stats?.end('Эффекты', effectsAt);
     const shake = effects.offset;
     battle?.render(now, shake);
+    const hudAt = stats?.start();
     remote?.renderHud(now, shake);
+    stats?.end('HUD', hudAt);
     const current = session();
     const battleActive = !!current && !current.finished;
     orientation.bridge.setBattleActive(battleActive);
@@ -335,8 +357,22 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
       fpsFrames = 0;
     }
     orientationRoot.shake(shake);
+    const waterAt = stats?.start();
     map.updateWater(delta, -shake.x, width, height - shake.y);
-    renderer.render(orientationRoot);
+    stats?.end('Вода', waterAt);
+    if (stats) {
+      gpuTiming?.begin(stats);
+      const renderAt = stats.start();
+      try {
+        renderer.render(orientationRoot);
+      } finally {
+        stats.end('Рендер CPU', renderAt);
+        gpuTiming?.end();
+      }
+    } else {
+      gpuTiming?.dispose();
+      renderer.render(orientationRoot);
+    }
     if (scheduleNext) frameId = requestAnimationFrame(render);
   }
   function syncVisibility() {
@@ -347,6 +383,12 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     fpsFrames = 0;
     battleFpsLastFrame = undefined;
     audio.setVisible(!document.hidden);
+    if (performanceStats) {
+      const at = performance.now();
+      performanceStats.visibility(at, document.hidden);
+      online?.network.updatePerformanceActivity(at);
+      if (document.hidden) gpuTiming?.dispose();
+    }
     if (document.hidden) {
       resetGestures();
       online?.network.suspendPrediction();
@@ -383,6 +425,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     audio.dispose();
     terrain?.dispose();
     disposeMap();
+    gpuTiming?.dispose();
     renderer.destroy({ removeView: true });
     menuButton.onclick = restartBattle.onclick = mode.onchange = roster.onchange = activeCharacter.onchange = null;
     restartBattle.hidden = false;
@@ -419,6 +462,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: () => 
     }
     // Draw the scene before returning to the lobby, which then dismisses the loading dialog.
     render(performance.now(), false);
+    if (performanceStats) performanceStats.armed = true;
   } catch (error) {
     dispose();
     throw error;

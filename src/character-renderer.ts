@@ -117,6 +117,11 @@ export class CharacterRenderer {
     return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1, visible ? this.recoil : 0);
   }
 
+  get renderedWeaponAngle() {
+    const node = this.equipped?.node;
+    if (node && node.alpha > 0) return this.turn.rotation + this.mirror.scale.x * node.rotation;
+  }
+
   private setWeaponLayers(front: boolean) {
     if (this.front === front) return;
     this.front = front;

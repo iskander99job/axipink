@@ -18,6 +18,7 @@ import type { BattleClient } from './battle-client';
 import { movementPredictionVersion, snapshotIntervalMs } from './protocol';
 import type { BattleSnapshot, FighterPose } from './protocol';
 import { PredictionSmoothing } from './prediction-smoothing';
+import { CopyDuelDiagnostics } from './copy-duel-diagnostics';
 
 const inputHeartbeatMs = 50;
 const visualHoldMs = 150;
@@ -78,6 +79,7 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly projectileView: ProjectileView;
   private readonly weaponView: WeaponView;
   private readonly hud: BattleHud;
+  private readonly diagnosticsCopy?: CopyDuelDiagnostics;
   private readonly hudState: HudState = { phase: 'BATTLE_START', remaining: 0, wind: 0 };
   private readonly notice = new OnlineNotice();
   private noticeStatus?: string;
@@ -118,6 +120,8 @@ export class RemoteBattle implements WeaponInputPort {
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
       () => this.finished || this.network.paused, () => this.stopInput(), () => this.network.send({ type: 'surrender' }));
+    const performanceStats = network.performanceStats;
+    if (performanceStats) this.diagnosticsCopy = new CopyDuelDiagnostics(() => performanceStats.report());
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
     this.indicator.hidden = false;
   }
@@ -415,6 +419,25 @@ export class RemoteBattle implements WeaponInputPort {
       ? mix(from.power, to.power, alpha) : shown.power;
     this.weaponView.render(equipped, angle, this.network.paused ? 0 : power);
 
+    const stats = this.network.performanceStats;
+    if (stats?.active) {
+      const opponentSlot = 1 - localSlot;
+      const opponent = this.fighters[opponentSlot];
+      const first = from.fighters[opponentSlot];
+      const next = to.fighters[opponentSlot];
+      const pose = shown.fighters[opponentSlot];
+      const compatible = from.turn === to.turn && from.activeSlot === to.activeSlot && first.visible === next.visible;
+      const moving = pose.walking || !pose.grounded || (compatible && (first.x !== next.x || first.y !== next.y));
+      const flip = first.flipProgress !== undefined && next.flipProgress !== undefined
+        ? mix(first.flipProgress, next.flipProgress, alpha) : pose.flipProgress;
+      const poseFlags = Number(pose.grounded) + Number(pose.rising) * 2 + Number(pose.walking) * 4 +
+        Number(opponent.facing > 0) * 8 + (flip ?? 0) * 0.5;
+      const aiming = equipped && actor === opponent && opponent.canAim && opponent.view.visible;
+      stats.opponent(now, shown.turn, shown.activeSlot, compatible && opponent.view.visible, opponent.view.x, opponent.view.y,
+        poseFlags, moving, opponent.facing, aiming ? opponent.renderer.renderedWeaponAngle : undefined,
+        aiming ? angle : undefined, !!aiming && compatible && !stats.bufferExhausted && from.angle !== to.angle);
+    }
+
     if (!shown.projectiles.length) {
       this.projectileView.clear();
     } else {
@@ -464,6 +487,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.rewards = state.rewards;
     hud.pauseStatus = pauseStatus;
     hud.disconnected = !state.result && this.network.disconnected;
+    if (hud.result || hud.disconnected) this.diagnosticsCopy?.show();
     this.hud.render(now, shake, hud, this.hpAt, this.viewAt);
   }
 
@@ -473,6 +497,7 @@ export class RemoteBattle implements WeaponInputPort {
     window.clearInterval(this.interval);
     this.unsubscribe?.();
     this.network.dispose(preserve);
+    this.diagnosticsCopy?.dispose();
     this.hud.dispose();
     this.notice.dispose();
     this.indicator.hidden = true;

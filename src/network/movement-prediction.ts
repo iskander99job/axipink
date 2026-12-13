@@ -9,6 +9,7 @@ import { TerrainColliders } from '../terrain-colliders';
 import type { TerrainState } from '../terrain-state';
 import type { PendingMove } from './input-history';
 import type { PredictionDiagnostics } from './prediction-diagnostics';
+import type { DuelPerformance, PredictionMode } from './duel-performance';
 import { PredictionSmoothing } from './prediction-smoothing';
 import { predictionSmoothingConfig } from './prediction-smoothing-config';
 import { movementInputLifetimeTicks, snapshotIntervalMs } from './protocol';
@@ -143,7 +144,7 @@ export class MovementPrediction {
   private accumulator = 0;
 
   constructor(api: typeof Rapier, terrain: TerrainState, map: MapConfig, private readonly slot: number,
-    private readonly diagnostics?: PredictionDiagnostics) {
+    private readonly diagnostics?: PredictionDiagnostics, private readonly performanceStats?: DuelPerformance) {
     this.world = createMovementWorld(api);
     this.visualCapsule = new api.Capsule(characterConfig.halfSegment / unitsPerMeter, characterConfig.radius / unitsPerMeter);
     this.visualQueryFlags = api.QueryFilterFlags.ONLY_FIXED | api.QueryFilterFlags.EXCLUDE_SENSORS;
@@ -160,7 +161,14 @@ export class MovementPrediction {
     this.unsubscribe = terrain.onChange((change) => {
       this.reset('Terrain changed');
       try {
-        this.colliders.update(change);
+        const stats = this.performanceStats;
+        const metrics = stats?.terrainMetrics;
+        const started = metrics ? performance.now() : 0;
+        this.colliders.update(change, metrics);
+        if (metrics && stats) {
+          metrics.colliderMs = performance.now() - started;
+          stats.sample('Коллайдеры', metrics.colliderMs);
+        }
         this.queriesDirty = true;
       } catch (error) {
         this.terrainError = new Error('Не удалось обновить коллайдеры предсказания.', { cause: error });
@@ -169,6 +177,9 @@ export class MovementPrediction {
   }
 
   get active() { return this.basis !== undefined; }
+  get performanceMode(): PredictionMode | undefined {
+    if (this.basis) return !this.actor.onGround ? 2 : this.actor.moving ? 1 : 0;
+  }
 
   get state() {
     const basis = this.basis;
@@ -427,11 +438,13 @@ export class MovementPrediction {
     const recovering = !!previous &&
       (this.recoveryReason !== undefined || backlog > normalBacklogSteps || projectedSteps > maxReplaySteps);
     const diagnostics = this.diagnostics;
+    const stats = this.performanceStats;
+    const replayAt = stats?.startReplay();
     // A one-tick probe covers corrections that used to be skipped when the
     // seed was one tick ahead. It shares the same total replay budget.
     if (previous && anchor === this.tick + 1 &&
         steps < (extended ? maxRecoveryReplaySteps : maxReplaySteps)) {
-      this.step(this.boundary(anchor), previous.ack, true);
+      this.step(this.boundary(anchor), previous.ack, true, true);
     }
     const comparisonTick = previous && !this.fell && this.tick >= anchor && this.tick <= target ? this.tick : undefined;
     const beforeX = comparisonTick === undefined ? 0 : this.actor.position.x;
@@ -485,9 +498,11 @@ export class MovementPrediction {
         diagnostics?.recordCorrection(now, this.boundary(comparisonTick), dx, dy, candidate.session, snapshot.turn, candidate.ack);
         if (!seed.fighter.terrainDirty) {
           const result = this.smoothing.compensate(now, -dx, -dy);
+          stats?.correction(dx, dy, result);
           this.smoothedThisFrame = result === 'smoothed';
           if (result === 'snap') diagnostics?.recordHardSnap();
         } else {
+          stats?.correction(dx, dy, 'snap');
           this.smoothing.reset();
         }
       } else {
@@ -499,11 +514,12 @@ export class MovementPrediction {
         this.inputPhaseOffset = undefined;
       }
     }
+    stats?.endReplay(replayAt, !!this.basis, recovering);
     return 'applied';
   }
 
   private replayTo(tick: number, ack: number) {
-    while (this.basis && this.tick < tick) this.step(this.boundary(this.tick + 1), ack);
+    while (this.basis && this.tick < tick) this.step(this.boundary(this.tick + 1), ack, false, true);
   }
 
   private matchesCommand(candidate: AuthoritativeMovement, command: PendingMove, characterId: string) {
@@ -531,6 +547,7 @@ export class MovementPrediction {
     // Register the current terrain in Rapier before the controller's first sweep.
     // The actor's current and next body transforms are identical for this step.
     this.world.step();
+    this.performanceStats?.queryWarmup();
     this.queriesDirty = false;
   }
 
@@ -574,7 +591,15 @@ export class MovementPrediction {
     this.smoothing.advance(now);
     this.smoothedThisFrame = false;
     this.advancePhysics(now, pending, characterId);
-    if (this.updateVisualPosition() && this.smoothedThisFrame) this.diagnostics?.recordSmoothed();
+    const offsetApplied = this.updateVisualPosition();
+    if (this.smoothedThisFrame) {
+      if (offsetApplied) {
+        this.diagnostics?.recordSmoothed();
+        this.performanceStats?.smoothed();
+      } else {
+        this.performanceStats?.rejectedSmoothing();
+      }
+    }
   }
 
   private advancePhysics(now: number, pending: readonly PendingMove[], characterId: string) {
@@ -616,10 +641,13 @@ export class MovementPrediction {
       this.accumulator = now - boundary;
     }
     this.verifyPhaseJump();
-    if (this.basis && backlog > normalBacklogSteps && !this.recoveryReason) this.diagnostics?.recovered();
+    if (this.basis && backlog > normalBacklogSteps && !this.recoveryReason) {
+      this.diagnostics?.recovered();
+      this.performanceStats?.recovered();
+    }
   }
 
-  private step(boundary: number, baseAck: number, probe = false) {
+  private step(boundary: number, baseAck: number, probe = false, replay = false) {
     this.tick++;
     const canMove = !this.phaseJump && this.tick <= this.movementThrough;
     if (canMove) this.applyCommands(boundary);
@@ -627,6 +655,7 @@ export class MovementPrediction {
     this.consumed = false;
     this.actor.beforeStep(timestep, this.readInput);
     this.world.step();
+    this.performanceStats?.physicsStep(replay);
     this.actor.afterStep(timestep);
     if (probe) return;
     if (this.fell) {
@@ -676,7 +705,10 @@ export class MovementPrediction {
       this.waterJump = false;
     }
     this.smoothing.reset();
-    if (this.basis) this.diagnostics?.fallback(reason);
+    if (this.basis) {
+      this.diagnostics?.fallback(reason);
+      this.performanceStats?.fallback(reason);
+    }
     this.inputPhaseOffset = undefined;
     this.recoveryReason = undefined;
     if (this.commandCount) this.clearCommands();
