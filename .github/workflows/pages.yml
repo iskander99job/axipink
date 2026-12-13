@@ -12,6 +12,9 @@ concurrency:
   group: github-pages
   cancel-in-progress: false
 
+env:
+  STAGE_MAX_DUELS: ${{ github.ref == 'refs/heads/online-max-fix' && vars.MAX_DIRECT_DUELS_LIVE != 'true' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,7 +25,30 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - if: env.STAGE_MAX_DUELS != 'true'
+        run: npm run build
+        env:
+          VITE_API_URL: ${{ vars.MAIN_API_URL }}
+      - name: Build staged MAX client
+        if: env.STAGE_MAX_DUELS == 'true'
+        run: npm run build -- --base="/${GITHUB_REPOSITORY#*/}/online-max-fix/"
+        env:
+          VITE_API_URL: ${{ vars.MAX_DUEL_PREVIEW_API_URL }}
+          VITE_MAX_BOT_USERNAME: ${{ vars.MAX_DUEL_PREVIEW_BOT_USERNAME }}
+      - name: Check out stable client
+        if: env.STAGE_MAX_DUELS == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: online
+          path: stable-pages
+      - name: Build stable client for the root URL
+        if: env.STAGE_MAX_DUELS == 'true'
+        working-directory: stable-pages
+        run: |
+          npm ci
+          npm run build
+          mv ../dist dist/online-max-fix
+          mv dist ../dist
         env:
           VITE_API_URL: ${{ vars.MAIN_API_URL }}
       - uses: actions/upload-pages-artifact@v4
@@ -38,7 +64,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ env.STAGE_MAX_DUELS == 'true' && format('{0}online-max-fix/', steps.deployment.outputs.page_url) || steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy
         id: deployment

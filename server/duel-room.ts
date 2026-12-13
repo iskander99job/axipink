@@ -20,7 +20,7 @@ import {
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
-import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint } from './creator-duel';
+import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelCheckpoint, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -174,10 +174,15 @@ export class CreatorRoom extends Room {
 
   onJoin(client: Client) {
     client.reconnectionToken = randomBytes(32).toString('base64url');
-    const slot = client.auth.slot;
+    const { slot, profile } = client.auth as { slot: number; profile: DuelProfile };
     if ([...this.seats.values()].some(entry => entry.slot === slot)) throw Error('Дуэль уже открыта.');
 
     this.seats.set(client.sessionId, { slot, ready: false, lastSync: -Infinity, input: inputSession() });
+    const previous = this.profiles[slot];
+    if (previous.name !== profile.name || previous.xp !== profile.xp || previous.avatarUrl !== profile.avatarUrl) {
+      this.profiles[slot] = profile;
+      this.broadcast('duel-profiles', this.matchInfo(slot).players, { except: client });
+    }
   }
 
   onDrop(client: Client) {

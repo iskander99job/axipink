@@ -13,7 +13,7 @@ export interface HudState {
   remaining: number;
   wind: number;
   result?: BattleResult;
-  disconnected?: boolean;
+  disconnected?: string;
   pauseStatus?: string;
 }
 
@@ -55,12 +55,14 @@ export class BattleHud {
   private readonly resultText = document.querySelector<HTMLElement>('#battle-result-text')!;
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
-  private readonly labels: (FighterLabel & { x?: number; y?: number })[] = [];
-  private readonly scores: (FighterLabel & { hp: HTMLProgressElement })[] = [];
+  private readonly labels: (FighterLabel & { name: HTMLElement; x?: number; y?: number })[] = [];
+  private readonly scores: (FighterLabel & { hp: HTMLProgressElement; avatar: HTMLElement; nickname: HTMLElement })[] = [];
   private readonly anchor = new Point();
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
-  constructor(private readonly world: Container, private readonly players: readonly Player[],
+  private players: readonly Player[] = [];
+
+  constructor(private readonly world: Container, players: readonly Player[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
     onOpen: () => void, surrender: () => boolean) {
@@ -71,11 +73,10 @@ export class BattleHud {
       const tag = document.createElement('div');
       tag.className = 'fighter-label';
       const label = document.createElement('div');
-      label.textContent = player.name;
       const number = document.createElement('span');
       tag.append(label, number);
       this.overhead.append(tag);
-      this.labels.push({ root: tag, number });
+      this.labels.push({ root: tag, name: label, number });
       const score = document.createElement('div');
       const local = player.id === (localPlayerId ?? players[0]?.id);
       score.style.order = local ? '0' : '1';
@@ -90,25 +91,17 @@ export class BattleHud {
       health.className = 'health';
       const bar = document.createElement('progress');
       bar.max = this.maxHp;
-      bar.setAttribute('aria-label', `Здоровье: ${player.name}`);
       const value = document.createElement('span');
       value.setAttribute('aria-hidden', 'true');
       health.append(bar, value);
       const nickname = document.createElement('div');
       nickname.className = 'nickname';
-      nickname.textContent = player.xp === undefined ? player.name : `${player.name} · ${player.xp} XP`;
-      if (player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl)) {
-        const image = document.createElement('img');
-        image.src = player.avatarUrl;
-        image.alt = '';
-        image.onerror = () => image.remove();
-        avatar.append(image);
-      }
       stats.append(health, nickname);
       score.append(avatar, stats);
       this.scoreboard.append(score);
-      this.scores.push({ root: score, hp: bar, number: value });
+      this.scores.push({ root: score, hp: bar, number: value, avatar, nickname });
     }
+    this.setPlayers(players);
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = true;
     const weaponName = weapons.bazooka.label;
@@ -168,6 +161,29 @@ export class BattleHud {
       }
     };
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
+  }
+
+  setPlayers(players: readonly Player[]) {
+    if (players === this.players) return;
+    this.players = players;
+    this.fighters.forEach((fighter, slot) => {
+      const player = players.find(({ id }) => id === fighter.ownerId);
+      if (!player) return;
+      const { avatar, hp, nickname } = this.scores[slot];
+      this.labels[slot].name.textContent = player.name;
+      hp.setAttribute('aria-label', `Здоровье: ${player.name}`);
+      nickname.textContent = player.xp === undefined ? player.name : `${player.name} · ${player.xp} XP`;
+      const url = player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl) ? player.avatarUrl : undefined;
+      if (avatar.firstElementChild?.getAttribute('src') === url) return;
+      avatar.replaceChildren();
+      if (url) {
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = '';
+        image.onerror = () => image.remove();
+        avatar.append(image);
+      }
+    });
   }
 
   get inputOpen() { return this.surrenderDialog.hidden && this.inventoryOverlay.hidden; }
@@ -259,7 +275,7 @@ export class BattleHud {
       this.inventoryButton.hidden = true;
       this.hideInventory();
       if (state.disconnected) {
-        this.resultText.textContent = 'Соединение прервано';
+        this.resultText.textContent = state.disconnected;
       } else if (!result || 'draw' in result) {
         this.resultText.textContent = 'Ничья';
       } else if (this.localPlayerId) {

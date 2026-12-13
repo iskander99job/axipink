@@ -484,6 +484,7 @@ export class RemoteBattle implements WeaponInputPort {
   renderHud(now: number, shake: { x: number; y: number }) {
     const state = this.network.latest;
     if (!state) return;
+    this.hud.setPlayers(this.network.info.players);
     this.fighters.forEach(({ view }, slot) => {
       const hp = this.hpAt(slot);
       if (hp < this.lastHp[slot]) this.hud.damage(this.lastHp[slot] - hp, view.x, view.y);
@@ -504,7 +505,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.result = state.result;
     hud.rewards = state.rewards;
     hud.pauseStatus = pauseStatus;
-    hud.disconnected = !state.result && this.network.disconnected;
+    hud.disconnected = !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;
     this.hud.render(now, shake, hud, this.hpAt, this.viewAt);
   }
 

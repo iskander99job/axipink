@@ -1,6 +1,7 @@
 import { readMaxProfile } from './user-profile';
 
 const sdkUrl = 'https://st.max.ru/js/max-web-app.js';
+const duelBot = (import.meta.env.VITE_MAX_BOT_USERNAME ?? 'se15169209_bot').trim();
 export type MaxPlatform = 'ios' | 'android' | 'desktop' | 'web';
 export type BridgeStatus = 'loading' | 'connected' | 'browser' | 'unavailable';
 export interface ViewportSize { width: number; height: number }
@@ -54,6 +55,7 @@ export class MaxBridge {
 
   get initData() { return this.app?.initData; }
   get startParam() { return this.app?.initDataUnsafe?.start_param; }
+  get canShareDuelInvite() { return !!duelBot && typeof this.app?.shareMaxContent === 'function'; }
   get profile() { return readMaxProfile(this.app?.initDataUnsafe?.user); }
   get platform() { return this.app?.platform ?? null; }
 
@@ -75,9 +77,10 @@ export class MaxBridge {
   }
 
   shareDuelInvite(code: string) {
+    if (!duelBot) return;
     return this.app?.shareMaxContent?.({
       text: 'Приглашаю тебя на дуэль!',
-      link: `https://max.ru/se15169209_bot?start=${code}`,
+      link: `https://max.ru/${encodeURIComponent(duelBot)}?startapp=${code}`,
     });
   }
 

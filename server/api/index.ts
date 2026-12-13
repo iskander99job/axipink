@@ -4,7 +4,6 @@ import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
 import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
-import { registerMaxDuelBot } from './max-duel-bot';
 import { registerMaxAuth } from './max-auth';
 
 const issuer = 'axpkgameissuer';
@@ -31,7 +30,6 @@ export async function createApi(pool: Pool) {
   }
 
   registerMaxAuth(api, pool, botToken);
-  registerMaxDuelBot(api, pool, botToken);
   registerArsenal(api, pool);
   registerDuelInvites(api, pool);
   api.get('/api/player', async (request, reply) => {

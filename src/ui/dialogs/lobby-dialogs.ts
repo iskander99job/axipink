@@ -56,7 +56,7 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       openDuel.onclick = () => { hide(false); open(); };
     },
     inviteSent(open: () => void, close: () => void) {
-      this.error('Когда игрок примет или не примет приглашение, бот отправит вам сообщение.', 'Приглашение отправлено');
+      this.error('Откройте дуэль и дождитесь соперника. Он войдёт по ссылке из вашей переписки.', 'Приглашение отправлено');
       openDuel.textContent = 'Открыть дуэль';
       acknowledge.textContent = 'Закрыть';
       openDuel.hidden = false;

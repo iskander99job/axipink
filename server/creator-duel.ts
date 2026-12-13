@@ -4,6 +4,8 @@ import type { BattleSnapshot, MatchInfo, TerrainUpdate } from '../src/network/pr
 
 import { duelConfig } from '../src/network/duel-config';
 
+export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl'>;
+
 export interface DuelCheckpoint {
   info: MatchInfo;
   snapshot: BattleSnapshot;
@@ -56,13 +58,15 @@ function getRoom(id: string) {
   return room;
 }
 
-export async function reserveCreatorRoom(id: string, slot: number) {
+export async function reserveCreatorRoom(id: string, slot: number, profile: DuelProfile) {
   const deadline = returnDeadline(id, slot);
   if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
-  return matchMaker.reserveSeatFor(await getRoom(id), {}, { slot });
+  return matchMaker.reserveSeatFor(await getRoom(id), {}, { slot, profile });
 }
 
-export async function loadCreatorDuel(pool: Pool, id: string) {
+export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
+  expiresAt?: number; saved: DuelCheckpoint | null; profiles: DuelProfile[];
+}> {
   const { rows: [row] } = await pool.query(
     `SELECT i.expires_at, i.started_at, i.battle_snapshot, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
@@ -74,8 +78,8 @@ export async function loadCreatorDuel(pool: Pool, id: string) {
     expiresAt: row.started_at ? undefined : Number(row.expires_at),
     saved: row.battle_snapshot as DuelCheckpoint | null,
     profiles: [
-      { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url },
-      { name: row.rival ?? 'Соперник', xp: row.rival_xp ?? 100, avatarUrl: row.rival_avatar },
+      { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url ?? undefined },
+      { name: row.rival ?? 'Соперник', xp: row.rival_xp ?? 100, avatarUrl: row.rival_avatar ?? undefined },
     ],
   };
 }

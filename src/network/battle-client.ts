@@ -1,4 +1,5 @@
 import { Client } from '@colyseus/sdk';
+import { invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
   inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
@@ -15,7 +16,7 @@ import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function connectionError(code?: number) {
   return code === inviteExpiredCloseCode
-    ? Error('Срок действия приглашения истёк.')
+    ? Error(invalidDuelInvite)
     : Error('Соединение прервано.');
 }
 
@@ -106,6 +107,7 @@ export class BattleClient {
         this.finishSync();
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
+      room.onMessage('duel-profiles', (players: MatchInfo['players']) => { this.info.players = players; }),
     ];
     this.unsubscribers.push(room.onMessage('duel-busy', (state: { current: string | null; opponent: boolean }) => {
       this.currentBattle = state.current ?? undefined;
@@ -129,6 +131,9 @@ export class BattleClient {
 
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
+  get disconnectMessage() {
+    return this.closeError?.message === invalidDuelInvite ? invalidDuelInvite : 'Соединение прервано';
+  }
   get paused() { return this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
     if (this.latest?.phase === 'BATTLE_START') {

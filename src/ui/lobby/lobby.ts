@@ -1,4 +1,6 @@
-import { DuelInvites } from '../../network/duel-invites';
+import { DuelInvites, DuelInviteError, type DuelEntry } from '../../network/duel-invites';
+import type { BattleClient } from '../../network/battle-client';
+import { duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
@@ -132,6 +134,7 @@ function selectTab(tab: HTMLButtonElement) {
     candidate.tabIndex = active ? 0 : -1;
     document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
+  if (tab === tabs[0] && modes.open) void prepareInvite();
 }
 
 function openModes() {
@@ -139,6 +142,7 @@ function openModes() {
   if (modes.open) return;
   home.inert = true;
   modes.show();
+  void prepareInvite();
 }
 
 function closeModes(restoreFocus = true) {
@@ -152,6 +156,7 @@ function showLobby() {
   shell.classList.add('menu-open');
   menu.hidden = false;
   play.focus({ preventScroll: true });
+  queueMicrotask(handleDuelLaunch);
 }
 
 function hideLobby() {
@@ -286,87 +291,172 @@ function showProgress(player: { rank?: number | null; xp: number; coins: number 
   showCoinBalance(player.coins);
 }
 
-async function openCreatorDuel(id: string) {
-  if (pending || !duelInvites) return;
+async function openCreatorDuel(entry: DuelEntry) {
+  if (pending || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
-  let network;
+  let network: BattleClient | undefined;
   try {
     const invites = duelInvites;
-    const opened = await invites.open(id, signal);
-    if (typeof opened === 'string') {
+    const opened = await invites.open(entry, signal);
+    if ('outcome' in opened) {
       invites.rememberBattle();
-      dialogs.error(opened, 'Результат дуэли');
+      dialogs.error(opened.outcome, 'Результат дуэли');
       return;
     }
     if ('current' in opened) {
-      dialogs.busyDuel(() => void openCreatorDuel(opened.current));
+      dialogs.busyDuel(() => void openCreatorDuel({ id: opened.current }));
       return;
     }
-    network = opened;
-    invites.rememberBattle(id);
+    network = opened.network;
+    const battle = network;
+    invites.rememberBattle(opened.battleId);
     const { startOnlineBattle } = await import('../../main');
-    await startOnlineBattle(orientation, network, signal, () => {
-      if (opened.latest?.result) {
+    await startOnlineBattle(orientation, battle, signal, () => {
+      if (battle.latest?.result) {
         invites.rememberBattle();
         void invites.progress().then(player => {
           if (invites === duelInvites) showProgress(player);
         }).catch(() => dialogs.error('Не удалось обновить профиль. Откройте игру ещё раз.'));
       }
       showLobby();
-      if (opened.currentBattle) dialogs.busyDuel(() => void openCreatorDuel(opened.currentBattle!));
+      const current = battle.currentBattle;
+      if (current) dialogs.busyDuel(() => void openCreatorDuel({ id: current }));
     });
     hideLobby();
   } catch (error) {
     network?.dispose();
     if (attempt.signal.aborted) dialogs.hide();
-    else dialogs.error(error instanceof Error && error.message === 'Матч уже недействителен.'
-      ? error.message : 'Не удалось открыть дуэль. Откройте игру ещё раз.');
+    else dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.'));
   } finally {
     pending = undefined;
+    queueMicrotask(handleDuelLaunch);
   }
 }
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
-function retrySharedInvites() {
-  void duelInvites?.retryPending().catch(error => {
-    dialogs.error(error instanceof Error ? error.message : 'Не удалось сохранить приглашение.');
-  });
+let preparingInvite = false;
+let sharingInvite = false;
+let observedStart: (string | null | undefined)[] = [];
+let queuedStart: string | undefined;
+
+function duelErrorText(error: unknown, fallback: string) {
+  if (error instanceof DuelInviteError) return error.message;
+  if (error instanceof Error &&
+      (error.message === invalidDuelInvite || error.message === 'Дуэль уже открыта.')) return error.message;
+  return fallback;
 }
-window.addEventListener('online', retrySharedInvites);
+
+function duelLaunchParams() {
+  return [
+    new URLSearchParams(orientation.bridge.initData).get('start_param'),
+    orientation.bridge.startParam,
+    new URLSearchParams(location.search).get('WebAppStartParam'),
+  ];
+}
+
+function readDuelLaunch() {
+  const values = duelLaunchParams();
+  const changed = values.find((value, index) => value && value !== observedStart[index]);
+  if (changed) queuedStart = changed;
+  observedStart = values;
+}
+
+function handleDuelLaunch() {
+  if (!duelInvites) return;
+  readDuelLaunch();
+  if (!queuedStart || menu.hidden || pending || sharingInvite) return;
+  const start = queuedStart;
+  queuedStart = undefined;
+  const code = start.startsWith('accept_') ? start.slice(7) : start;
+  const id = start.startsWith('play_') ? start.slice(5) : undefined;
+  if (duelInviteCodePattern.test(code)) void openCreatorDuel({ code });
+  else if (id && duelIdPattern.test(id)) void openCreatorDuel({ id });
+  else dialogs.error(invalidDuelInvite);
+}
+
+for (const event of ['pageshow', 'focus', 'popstate', 'hashchange']) {
+  window.addEventListener(event, handleDuelLaunch);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) handleDuelLaunch();
+});
+
+async function prepareInvite(showFailure = false) {
+  const invites = duelInvites;
+  if (preparingInvite || sharingInvite || !invites || invites.prepared || !orientation.bridge.canShareDuelInvite) return;
+  preparingInvite = true;
+  inviteFriend.disabled = true;
+  inviteFriend.textContent = 'Готовим приглашение…';
+  try {
+    await invites.prepare();
+  } catch (error) {
+    if (showFailure && invites === duelInvites && modes.open) {
+      dialogs.error(duelErrorText(error, 'Не удалось подготовить приглашение.'));
+    }
+  } finally {
+    preparingInvite = false;
+    inviteFriend.disabled = false;
+    inviteFriend.textContent = 'Пригласить друга';
+  }
+}
+
+window.addEventListener('online', () => {
+  if (modes.open && tabs[0].getAttribute('aria-selected') === 'true') void prepareInvite();
+});
 
 inviteFriend.addEventListener('click', async () => {
-  if (inviteFriend.disabled) return;
+  if (inviteFriend.disabled || pending) return;
   const invites = duelInvites;
   if (!invites) {
     dialogs.error('Для приглашения друга войдите в игру через MAX.');
     return;
   }
+  if (!orientation.bridge.canShareDuelInvite) {
+    dialogs.error('Отправка приглашений недоступна в этой версии MAX.');
+    return;
+  }
+  const invite = invites.prepared;
+  if (!invite) {
+    await prepareInvite(true);
+    return;
+  }
+  sharingInvite = true;
   inviteFriend.disabled = true;
   try {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-    const share = orientation.bridge.shareDuelInvite(code);
-    if (!share) throw Error('Отправка приглашений недоступна в этой версии MAX.');
-    const { status } = await share.catch(() => {
-      throw Error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
-    });
+    // MAX checks the gesture. Call the native method before awaiting anything.
+    const share = orientation.bridge.shareDuelInvite(invite.code);
+    if (!share) throw Error();
+    const { status } = await share;
     if (status === 'shared') {
-      const id = await invites.recordShared(code);
-      dialogs.inviteSent(() => void openCreatorDuel(id), () => closeModes());
+      invites.forgetPrepared(invite);
+      if (modes.open && invites === duelInvites) {
+        dialogs.inviteSent(() => void openCreatorDuel({ code: invite.code }), () => closeModes());
+      }
     }
-  } catch (error) {
-    dialogs.error(error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)
-      ? error.message : 'Не удалось связаться с сервисом приглашений. Проверьте соединение.');
+  } catch {
+    if (modes.open) dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
   } finally {
+    sharingInvite = false;
     inviteFriend.disabled = false;
+    handleDuelLaunch();
   }
 });
 
 async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
   showCoinBalance();
   let failure = 'Не удалось войти через MAX';
+  function unavailable(message: string) {
+    if (!duelLaunchParams().some(Boolean)) {
+      showStartupError();
+      return;
+    }
+    showProfileStatus(message);
+    void lobbyReady.then(() => {
+      if (requestedInitData === initData && !menu.hidden) dialogs.error(message);
+    });
+  }
   try {
     const endpoint = new URL('/api/auth/max', apiUrl);
     const headers = new Headers({ 'Content-Type': 'text/plain' });
@@ -381,11 +471,11 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       return;
     }
     if (login.status >= 500) {
-      showStartupError();
+      unavailable('Сервис входа через MAX временно недоступен.');
       return;
     }
     if (!login.ok) {
-      showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : `${failure} (HTTP ${login.status})`);
+      showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : failure);
       return;
     }
     const session = await login.json() as { accessToken?: string };
@@ -402,34 +492,33 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       return;
     }
     if (response.status >= 500) {
-      showStartupError();
+      unavailable('Сервис игрового профиля временно недоступен.');
       return;
     }
     if (!response.ok) {
-      showProfileStatus(`${failure} (HTTP ${response.status})`);
+      showProfileStatus(failure);
       return;
     }
     const player = await response.json() as { id: string; nickname: string; avatarUrl: string | null;
       rank?: number | null; xp: number; coins: number };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
-    const start = new URLSearchParams(initData).get('start_param') ?? orientation.bridge.startParam;
     const invites = duelInvites;
+    observedStart = [];
     void lobbyReady.then(async () => {
       if (invites !== duelInvites) return;
+      readDuelLaunch();
+      if (queuedStart) {
+        handleDuelLaunch();
+        return;
+      }
       try {
-        let id;
-        if (start?.startsWith('accept_')) {
-          dialogs.loading('Открываем дуэль…');
-          id = await invites.accept(start.slice(7));
-        } else if (start?.startsWith('play_')) id = start.slice(5);
-        else id = await invites.resume();
-        if (id && invites === duelInvites) await openCreatorDuel(id);
+        const id = await invites.resume();
+        if (id && invites === duelInvites && !observedStart.some(Boolean)) await openCreatorDuel({ id });
       } catch (error) {
-        dialogs.error(error instanceof Error ? error.message : 'Не удалось открыть дуэль.');
+        if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
       }
     });
-    retrySharedInvites();
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
     return (purchase, signal) => {
@@ -445,7 +534,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       });
     };
   } catch {
-    if (requestedInitData === initData) showStartupError();
+    if (requestedInitData === initData) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
   }
 }
 
