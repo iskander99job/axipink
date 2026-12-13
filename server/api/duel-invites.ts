@@ -79,6 +79,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (current) return reply.code(409).send({ current });
     try {
       const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined });
+      if (!seat) return reply.code(409).send({ error: 'duel_already_open' });
       return byCode ? { battle_id: id, seat } : seat;
     } catch (error) {
       // The room may expire or finish between reading PostgreSQL and reserving the seat.

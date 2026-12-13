@@ -50,6 +50,11 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   };
 
   return {
+    duelAlreadyOpen(message: string, close: () => void) {
+      this.error(message, 'Поединок уже открыт');
+      acknowledge.textContent = 'В главное меню';
+      onDismiss = () => { hide(false); close(); };
+    },
     duelInterrupted(close: () => void) {
       this.error(interruptedDuelMessage, 'Поединок прерван');
       acknowledge.textContent = 'В главное меню';

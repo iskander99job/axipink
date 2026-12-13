@@ -1,5 +1,6 @@
 import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
+import type { CreatorRoom } from './duel-room';
 import type { MatchInfo } from '../src/network/protocol';
 
 import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
@@ -46,7 +47,10 @@ function getRoom(id: string) {
 export async function reserveCreatorRoom(id: string, slot: number, profile: DuelProfile) {
   const deadline = returnDeadline(id, slot);
   if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
-  return matchMaker.reserveSeatFor(await getRoom(id), {}, { slot, profile });
+  const listing = await getRoom(id);
+  const room = matchMaker.getLocalRoomById(listing.roomId) as CreatorRoom | undefined;
+  if (!room) throw Error('Матч уже недействителен.');
+  return room.reserveParticipant(listing, slot, profile);
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<{

@@ -1,8 +1,8 @@
-import { Client } from '@colyseus/sdk';
-import { invalidDuelInvite } from './duel-config';
+import { Client, ServerError } from '@colyseus/sdk';
+import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
+  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -15,6 +15,7 @@ import type { PendingMove } from './input-history';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
 function connectionError(code?: number) {
+  if (code === duelAlreadyOpenCloseCode) return new DuelAlreadyOpenError();
   return code === inviteExpiredCloseCode
     ? Error(invalidDuelInvite)
     : Error('Соединение прервано.');
@@ -524,7 +525,7 @@ export async function connectCreatorDuel(endpoint: string, seat: Parameters<Clie
       else resolve(joined);
     }, error => {
       signal.removeEventListener('abort', abort);
-      reject(error);
+      reject(error instanceof ServerError && error.code === duelAlreadyOpenCloseCode ? connectionError(error.code) : error);
     });
   });
 

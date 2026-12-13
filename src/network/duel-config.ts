@@ -2,6 +2,12 @@ export const duelInviteCodePattern = /^duel_[0-9a-f]{32}$/;
 export const duelIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const invalidDuelInvite = 'Приглашение больше не действительно';
 
+export class DuelAlreadyOpenError extends Error {
+  constructor() {
+    super('Вы уже участвуете в этом поединке в другом окне или на другом устройстве.');
+  }
+}
+
 export const duelConfig = {
   rewards: {
     winner: { xp: 20, coins: 20 },

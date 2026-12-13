@@ -1,6 +1,6 @@
 import { DuelInvites, DuelInviteError, type DuelEntry } from '../../network/duel-invites';
 import type { BattleClient } from '../../network/battle-client';
-import { duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
+import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
@@ -293,7 +293,7 @@ function showProgress(player: { rank?: number | null; xp: number; coins: number 
 }
 
 async function openCreatorDuel(entry: DuelEntry) {
-  if (pending || !duelInvites || menu.hidden) return;
+  if (pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
   inviteScreenRevision++;
@@ -342,7 +342,17 @@ async function openCreatorDuel(entry: DuelEntry) {
   } catch (error) {
     network?.dispose();
     if (attempt.signal.aborted) dialogs.hide();
-    else dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.'));
+    else if (error instanceof DuelAlreadyOpenError) {
+      alreadyOpenDialog = true;
+      closeModes(false);
+      showLobby();
+      dialogs.duelAlreadyOpen(error.message, () => {
+        queuedStart = undefined;
+        observedStart = duelLaunchParams();
+        alreadyOpenDialog = false;
+        showLobby();
+      });
+    } else dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.'));
   } finally {
     pending = undefined;
     queueMicrotask(handleDuelLaunch);
@@ -353,11 +363,11 @@ const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
+let alreadyOpenDialog = false;
 
 function duelErrorText(error: unknown, fallback: string) {
   if (error instanceof DuelInviteError) return error.message;
-  if (error instanceof Error &&
-      (error.message === invalidDuelInvite || error.message === 'Дуэль уже открыта.')) return error.message;
+  if (error instanceof Error && error.message === invalidDuelInvite) return error.message;
   return fallback;
 }
 
@@ -377,7 +387,7 @@ function readDuelLaunch() {
 }
 
 function handleDuelLaunch() {
-  if (!duelInvites) return;
+  if (!duelInvites || alreadyOpenDialog) return;
   readDuelLaunch();
   if (!queuedStart || menu.hidden || pending || inviteFriend.disabled) return;
   const start = queuedStart;
