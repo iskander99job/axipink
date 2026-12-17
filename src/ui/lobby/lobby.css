@@ -307,7 +307,7 @@
   transform: scale(1);
 }
 .menu .arsenal-link img {
-  transform: rotate(-28deg);
+  transform: rotate(-28deg) scale(1.12);
 }
 .badge {
   position: absolute;
