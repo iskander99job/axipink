@@ -274,6 +274,7 @@
   font-weight: 700;
   cursor: pointer;
 }
+.arsenal-level-options button[hidden] { display: none; }
 .arsenal-level-options button[aria-pressed="true"] {
   border-color: #ffb600;
   background: linear-gradient(#fff9ee, #ffebc1);

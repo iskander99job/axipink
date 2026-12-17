@@ -114,14 +114,17 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   }
 
   function ownedLevel() {
-    return arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id)?.level ?? 0;
+    const level = arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id)?.level ?? 0;
+    return levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${level}/weapon.config.json`] ? level : 0;
   }
 
   function selectLevel(level: number, immediate = false) {
-    selectedLevel = level;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
+    const config = levelConfigs[`${levelPath}/weapon.config.json`];
+    if (!config) return;
+    selectedLevel = level;
     const previewUrl = levelIcons[`${levelPath}/icon.webp`] ?? selectedWeapon.image;
-    const offsetY = levelConfigs[`${levelPath}/weapon.config.json`]?.arsenalUi?.y ?? 0;
+    const offsetY = config.arsenalUi?.y ?? 0;
     const request = ++previewRequest;
     const { image, ready } = preparePreview(previewUrl);
     const showPreview = () => {
@@ -136,6 +139,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const currentLevel = ownedLevel();
     currentLabel.remove();
     levelButtons.forEach((button, index) => {
+      button.hidden = !levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${index + 1}/weapon.config.json`];
       button.setAttribute('aria-pressed', String(index + 1 === level));
       if (index + 1 === currentLevel) {
         button.setAttribute('aria-current', 'step');
@@ -146,7 +150,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     });
     const comparisonLevel = currentLevel || 1;
     const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${comparisonLevel}/weapon.config.json`]?.props;
-    const selected = levelConfigs[`${levelPath}/weapon.config.json`]?.props;
+    const selected = config.props;
     stats.hidden = !selected;
     const offer = arsenal?.weapons.find(({ weapon_key, level: target }) =>
       weapon_key === selectedWeapon.id && target === level);
