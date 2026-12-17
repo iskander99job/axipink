@@ -170,13 +170,13 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     stats.hidden = !selected;
     const offer = arsenal?.weapons.find(({ weapon_key, level: target }) =>
       weapon_key === selectedWeapon.id && target === level);
-    const next = !!offer && level === currentLevel + 1;
+    const hasUpgradeOffer = !!offer && level > currentLevel;
+    const next = hasUpgradeOffer && level === currentLevel + 1;
     const cost = offer?.price_coins.toLocaleString('ru-RU');
     const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
     const rankLocked = !!offer && level > currentLevel && (arsenal?.xp ?? 0) < (offer.min_xp ?? 0);
     const rankRequirement = rankLocked ? `Требуется ранг ${offer.min_rank_id}` : '';
-    const previewPrice = offer && level > currentLevel + 1 ? `${cost} монет` : '';
-    requirement.textContent = message || [rankRequirement, previewPrice].filter(Boolean).join(' · ');
+    requirement.textContent = message || rankRequirement;
     requirement.hidden = !requirement.textContent;
     const stock = level === currentLevel
       ? arsenal?.weapon_stock?.find(({ weapon_key }) => weapon_key === selectedWeapon.id)
@@ -190,11 +190,11 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       stockPrice.textContent = stock.extra_use_price_coins.toLocaleString('ru-RU');
       stockButton.setAttribute('aria-label', `Добавить одно применение за ${stockPrice.textContent} монет`);
     }
-    upgrade.hidden = !next && !stock && requirement.hidden;
-    upgradeButton.hidden = !next;
+    upgrade.hidden = !hasUpgradeOffer && !stock && requirement.hidden;
+    upgradeButton.hidden = !hasUpgradeOffer;
     upgradeButton.disabled = busy || !next || !balanceAvailable || cannotAfford || rankLocked;
-    upgradeButton.classList.toggle('upgrade-button-yellow', currentLevel > 0);
-    action.textContent = currentLevel ? 'Улучшить' : 'Купить';
+    upgradeButton.classList.toggle('upgrade-button-yellow', level > 1);
+    action.textContent = level > 1 ? 'Улучшить' : 'Купить';
     price.textContent = cost ?? '';
     upgradeButton.setAttribute('aria-label', `${action.textContent} за ${cost ?? ''} монет`);
     if (selected) {
