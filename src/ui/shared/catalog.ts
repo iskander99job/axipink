@@ -3,6 +3,7 @@ import './catalog.css';
 interface Card {
   name: string;
   image: string;
+  imageScale?: number;
   colors: readonly [string, string];
   level?: number;
 }
@@ -28,6 +29,7 @@ export function mountCatalog<T extends Card>(
     image.src = item.image;
     image.alt = '';
     image.draggable = false;
+    if (item.imageScale !== undefined) image.style.scale = String(item.imageScale);
     button.append(image);
     const badge = document.createElement('span');
     button.append(badge);

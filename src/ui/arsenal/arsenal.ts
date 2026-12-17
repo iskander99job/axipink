@@ -13,6 +13,7 @@ const inventory: readonly {
   id: string;
   name: string;
   image: string;
+  imageScale?: number;
   colors: readonly [string, string];
   description: string;
 }[] = [
@@ -39,6 +40,7 @@ const inventory: readonly {
   },
   {
     id: 'shotgun',
+    imageScale: 1.16,
     name: weaponNames.shotgun,
     image: levelIcons['./assets/weapons/shotgun/level1/icon.webp'],
     colors: ['#9bec58', '#4ab76e'],
@@ -142,6 +144,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const showPreview = () => {
       if (request !== previewRequest) return;
       image.style.setProperty('--arsenal-preview-y', String(offsetY));
+      image.style.setProperty('--arsenal-preview-scale', String(selectedWeapon.imageScale ?? 1));
       if (preview === image) return;
       preview.replaceWith(image);
       preview = image;

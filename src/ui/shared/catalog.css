@@ -228,7 +228,7 @@
   top: calc(50% + (90 + var(--arsenal-preview-y, 0)) * var(--unit));
   width: calc(600 * var(--unit));
   height: calc(396 * var(--unit));
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(var(--arsenal-preview-scale, 1));
 }
 
 .arsenal-levels {
