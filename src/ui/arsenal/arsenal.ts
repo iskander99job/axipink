@@ -1,4 +1,4 @@
-import type { ArsenalState, WeaponLevel } from '../../network/arsenal-api';
+import type { ArsenalPurchase, ArsenalState } from '../../network/arsenal-api';
 import { weapons } from '../../weapon-config';
 import grenade from '../../assets/weapons/grenade/level1/weapon.config.json';
 import teleportGrenade from '../../assets/weapons/teleport_grenade/level1/weapon.config.json';
@@ -45,11 +45,12 @@ const inventory: readonly {
   },
 ];
 
-export type RequestArsenal = (purchase?: WeaponLevel, signal?: AbortSignal) => Promise<Response>;
+export type RequestArsenal = (purchase?: ArsenalPurchase, signal?: AbortSignal) => Promise<Response>;
 
 const purchaseErrors: Record<string, string> = {
   invalid_level: 'Уровень уже куплен или требуется предыдущий.',
   unknown_weapon_level: 'Этот уровень недоступен.',
+  invalid_stock: 'Запас изменился или достиг максимума.',
 };
 
 export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) => void) {
@@ -68,6 +69,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   const levels = screen.querySelector<HTMLElement>('.arsenal-levels')!;
   const levelButtons = levels.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
   const upgrade = screen.querySelector<HTMLElement>('#arsenal-upgrade')!;
+  const stockPanel = screen.querySelector<HTMLElement>('#arsenal-stock')!;
+  const stockCount = screen.querySelector<HTMLOutputElement>('#arsenal-stock-count')!;
+  const stockButton = screen.querySelector<HTMLButtonElement>('#arsenal-stock-button')!;
+  const stockPrice = screen.querySelector<HTMLElement>('#arsenal-stock-price')!;
   const requirement = screen.querySelector<HTMLElement>('#arsenal-upgrade-requirement')!;
   const upgradeButton = screen.querySelector<HTMLButtonElement>('#arsenal-upgrade-button')!;
   const currentLabel = document.createElement('small');
@@ -114,12 +119,18 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     return asset;
   }
 
+  function ownedWeapon() {
+    return arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id);
+  }
+
   function ownedLevel() {
-    const level = arsenal?.player_weapons.find(({ weapon_key }) => weapon_key === selectedWeapon.id)?.level ?? 0;
+    const level = ownedWeapon()?.level ?? 0;
     return levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${level}/weapon.config.json`] ? level : 0;
   }
 
   function selectLevel(level: number, immediate = false) {
+    const currentLevel = ownedLevel();
+    if (level < currentLevel) return;
     const levelPath = `../../assets/weapons/${selectedWeapon.id}/level${level}`;
     const config = levelConfigs[`${levelPath}/weapon.config.json`];
     if (!config) return;
@@ -137,12 +148,12 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     };
     if (immediate) showPreview();
     else void ready.then((decoded) => { if (decoded) showPreview(); });
-    const currentLevel = ownedLevel();
     currentLabel.remove();
     let availableLevels = 0;
     levelButtons.forEach((button, index) => {
       button.hidden = !levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${index + 1}/weapon.config.json`];
       if (!button.hidden) availableLevels++;
+      button.disabled = index + 1 < currentLevel;
       button.setAttribute('aria-pressed', String(index + 1 === level));
       if (index + 1 === currentLevel) {
         button.setAttribute('aria-current', 'step');
@@ -164,7 +175,19 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
     requirement.textContent = message || prerequisite;
     requirement.hidden = !requirement.textContent;
-    upgrade.hidden = !next && requirement.hidden;
+    const stock = level === currentLevel
+      ? arsenal?.weapon_stock?.find(({ weapon_key }) => weapon_key === selectedWeapon.id)
+      : undefined;
+    stockPanel.hidden = !stock;
+    if (stock) {
+      const total = stock.base_uses + (ownedWeapon()?.extra_uses ?? 0);
+      stockCount.value = String(total);
+      stockButton.hidden = total >= stock.max_uses;
+      stockButton.disabled = busy || !balanceAvailable || stock.extra_use_price_coins > (arsenal?.coins ?? 0);
+      stockPrice.textContent = stock.extra_use_price_coins.toLocaleString('ru-RU');
+      stockButton.setAttribute('aria-label', `Добавить одно применение за ${stockPrice.textContent} монет`);
+    }
+    upgrade.hidden = !next && !stock && requirement.hidden;
     upgradeButton.hidden = !next;
     upgradeButton.disabled = busy || !next || !balanceAvailable || cannotAfford;
     upgradeButton.classList.toggle('upgrade-button-yellow', currentLevel > 0);
@@ -199,7 +222,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   }
 
   function showContent() {
-    selectLevel(selectedLevel, true);
+    selectLevel(Math.max(selectedLevel, ownedLevel()), true);
     balance.value = arsenal?.coins.toLocaleString('ru-RU') ?? '—';
     content.forEach((element) => { element.hidden = false; });
   }
@@ -226,10 +249,9 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   levelButtons.forEach((button, index) => {
     button.addEventListener('click', () => selectLevel(index + 1));
   });
-  async function purchase() {
+  async function purchase(target: ArsenalPurchase) {
     const request = requestArsenal;
-    if (!request || busy || upgradeButton.disabled || upgradeButton.hidden) return;
-    const target = { weapon_key: selectedWeapon.id, level: selectedLevel };
+    if (!request || busy) return;
     busy = true;
     message = '';
     selectLevel(selectedLevel);
@@ -238,13 +260,14 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       const response = await request(target);
       if (!response.ok) {
         const { error } = await response.json() as { error: string };
-        failure = error === 'insufficient_coins' ? '' : (purchaseErrors[error] ?? 'Не удалось купить уровень.');
+        failure = error === 'insufficient_coins' ? '' : (purchaseErrors[error] ?? 'Не удалось выполнить покупку.');
         throw Error();
       }
       const state = await response.json() as ArsenalState;
       if (request !== requestArsenal) return;
       updateArsenal(state);
-      if (selectedWeapon.id === target.weapon_key && selectedLevel === target.level && !screen.hidden && !levels.hidden) {
+      if (target.extra_uses === undefined && selectedWeapon.id === target.weapon_key &&
+          selectedLevel === target.level && !screen.hidden && !levels.hidden) {
         levelButtons[target.level - 1].focus();
       }
     } catch {
@@ -264,14 +287,27 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     } finally {
       if (request === requestArsenal) {
         busy = false;
-        selectLevel(selectedLevel);
+        selectLevel(Math.max(selectedLevel, ownedLevel()));
       }
     }
   }
 
-  upgradeButton.addEventListener('click', () => {
+  function startPurchase(target: ArsenalPurchase) {
     if (purchasePending) return;
-    purchasePending = purchase().finally(() => { purchasePending = undefined; });
+    purchasePending = purchase(target).finally(() => { purchasePending = undefined; });
+  }
+
+  upgradeButton.addEventListener('click', () => {
+    if (upgradeButton.disabled || upgradeButton.hidden) return;
+    startPurchase({ weapon_key: selectedWeapon.id, level: selectedLevel });
+  });
+  stockButton.addEventListener('click', () => {
+    if (stockPanel.hidden || stockButton.disabled || stockButton.hidden) return;
+    startPurchase({
+      weapon_key: selectedWeapon.id,
+      level: selectedLevel,
+      extra_uses: (ownedWeapon()?.extra_uses ?? 0) + 1,
+    });
   });
 
   mountCatalog(screen, inventory, 0, (item) => {

@@ -175,6 +175,13 @@
               </button>
               <div class="upgrade" id="arsenal-upgrade" hidden>
                 <p id="arsenal-upgrade-requirement" role="status" hidden></p>
+                <section id="arsenal-stock" aria-label="Запас оружия" hidden>
+                  <p>Применений за бой: <output id="arsenal-stock-count"></output></p>
+                  <button class="upgrade-button" id="arsenal-stock-button" type="button">
+                    <span>+1</span>
+                    <span class="upgrade-button-price"><img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt=""><span id="arsenal-stock-price"></span></span>
+                  </button>
+                </section>
                 <button class="upgrade-button" id="arsenal-upgrade-button" type="button" hidden>
                   <span id="arsenal-purchase-action">Купить</span>
                   <span class="upgrade-button-price"><img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt=""><span id="arsenal-purchase-price"></span></span>
