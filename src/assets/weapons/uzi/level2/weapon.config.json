@@ -1,7 +1,7 @@
 {
-  "weaponId": "uzi_neo_sport",
+  "weaponId": "uzi",
   "level": 2,
-  "displayName": "Uzi Neo Sport",
+  "displayName": "Uzi",
   "props": {
     "damage": {
       "name": "Максимальный урон",

@@ -1,19 +1,19 @@
 {
-  "weaponId": "uzi_neo_sport",
-  "level": 3,
-  "displayName": "Uzi Neo Sport",
+  "weaponId": "uzi",
+  "level": 1,
+  "displayName": "Uzi",
   "props": {
     "damage": {
       "name": "Максимальный урон",
-      "value": 54
+      "value": 32
     },
     "speed": {
       "name": "Максимальная скорость",
-      "value": 600
+      "value": 500
     },
     "radius": {
       "name": "Радиус разрушения",
-      "value": 28
+      "value": 18
     }
   },
   "arsenalUi": {

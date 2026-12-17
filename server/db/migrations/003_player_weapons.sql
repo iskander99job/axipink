@@ -32,14 +32,14 @@ INSERT INTO weapons (weapon_key, base_uses, max_uses, extra_use_price_coins) VAL
   ('grenade', NULL, NULL, NULL),
   ('teleport_grenade', 1, 5, 100),
   ('shotgun', NULL, NULL, NULL),
-  ('uzi_neo_sport', NULL, NULL, NULL);
+  ('uzi', NULL, NULL, NULL);
 
 INSERT INTO weapon_levels (weapon_key, level, price_coins, min_rank_id) VALUES
   ('bazooka', 1, 0, 1), ('bazooka', 2, 120, 2), ('bazooka', 3, 300, 4),
   ('grenade', 1, 60, 2), ('grenade', 2, 150, 3), ('grenade', 3, 350, 4),
   ('teleport_grenade', 1, 450, 3),
   ('shotgun', 1, 95, 2), ('shotgun', 2, 185, 3), ('shotgun', 3, 380, 4),
-  ('uzi_neo_sport', 1, 110, 2), ('uzi_neo_sport', 2, 235, 3), ('uzi_neo_sport', 3, 420, 4);
+  ('uzi', 1, 110, 2), ('uzi', 2, 235, 3), ('uzi', 3, 420, 4);
 
 INSERT INTO player_weapons (player_id, weapon_key, level)
 SELECT id, 'bazooka', 1 FROM players
