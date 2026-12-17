@@ -1,0 +1,54 @@
+{
+  "weaponId": "uzi_neo_sport",
+  "level": 3,
+  "displayName": "Uzi Neo Sport",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 54
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 600
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 28
+    }
+  },
+  "arsenalUi": {
+    "y": -32
+  },
+  "visualHold": "one-handed",
+  "arm": "arm_near",
+  "nativeFacing": "right",
+  "characterViewBox": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "assetViewBox": [
+    0,
+    0,
+    832,
+    832
+  ],
+  "renderOrder": "before:arm_near",
+  "scale": 0.28,
+  "offset": {
+    "x": 0,
+    "y": 0
+  },
+  "armPoseOffset": {
+    "x": 0,
+    "y": -6,
+    "angle": 0
+  },
+  "nearArmMotionWeight": 0.35,
+  "grip_near": {
+    "x": 246,
+    "y": 520
+  },
+  "mirrorWithCharacter": true
+}

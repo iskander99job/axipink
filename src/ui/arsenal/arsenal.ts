@@ -46,6 +46,13 @@ const inventory: readonly {
     colors: ['#9bec58', '#4ab76e'],
     description: 'Дробовик с тремя уровнями улучшения.',
   },
+  {
+    id: 'uzi_neo_sport',
+    name: weaponNames.uzi_neo_sport,
+    image: levelIcons['./assets/weapons/uzi_neo_sport/level1/icon.webp'],
+    colors: ['#72d9f3', '#5682da'],
+    description: 'Компактный Uzi Neo Sport с тремя уровнями улучшения.',
+  },
 ];
 
 const purchaseErrors: Record<string, string> = {
