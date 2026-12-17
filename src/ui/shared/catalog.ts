@@ -36,20 +36,24 @@ export function mountCatalog<T extends Card>(
     }
     button.addEventListener('click', () => select(index));
     grid.append(button);
-    return button;
+    return { button, image };
   });
 
   function select(index: number, reveal = false) {
-    cards[selected].setAttribute('aria-pressed', 'false');
+    cards[selected].button.setAttribute('aria-pressed', 'false');
     selected = index;
-    cards[selected].setAttribute('aria-pressed', 'true');
+    cards[selected].button.setAttribute('aria-pressed', 'true');
     previous.hidden = selected === 0;
     next.hidden = selected === items.length - 1;
     renderDetails(items[selected]);
-    if (reveal) cards[selected].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (reveal) cards[selected].button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   previous.addEventListener('click', () => select(selected - 1, true), { signal });
   next.addEventListener('click', () => select(selected + 1, true), { signal });
   select(initial, true);
+  return (index: number, url: string) => {
+    const { image } = cards[index];
+    if (image.getAttribute('src') !== url) image.src = url;
+  };
 }

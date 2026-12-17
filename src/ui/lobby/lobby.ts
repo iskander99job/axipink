@@ -61,13 +61,12 @@ const arsenalTrigger = home.querySelector<HTMLButtonElement>('.arsenal-link')!;
 const arsenalScreen = menu.querySelector<HTMLElement>('#arsenal-catalog')!;
 const arsenalBack = arsenalScreen.querySelector<HTMLButtonElement>('.players-back')!;
 
+const lobbyFighterImage = home.querySelector<HTMLImageElement>('[data-lobby-fighter]')!;
 let lobbyFighter = starterFighter;
 
 function showFighter(fighter: FighterSelection) {
   lobbyFighter = fighter;
-  for (const image of home.querySelectorAll<HTMLImageElement>('[data-lobby-fighter]')) {
-    image.src = fighterImage(fighter, image.dataset.lobbyFighter === 'lobby' ? 'lobby' : 'card');
-  }
+  lobbyFighterImage.src = fighterImage(fighter, 'lobby');
 }
 
 interface PlayerRequests {

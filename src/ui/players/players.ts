@@ -29,6 +29,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
   const loadError = screen.querySelector<HTMLElement>('#fighters-load-error')!;
   const content = screen.querySelectorAll<HTMLElement>('[data-fighters-content]');
   let catalog: AbortController | undefined;
+  let updateCardImages: ((fighters: Fighter[]) => void) | undefined;
   let request: RequestFighters | undefined;
   let state: FightersState | undefined;
   let fighter: Fighter | undefined;
@@ -105,16 +106,24 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
       colors: ['#4cdef2', '#758cf3'] as const,
       image: fighterImage({ fighterKey: item.fighter_key, skin: item.selected_skin ?? 1 }, 'card'),
     }));
-    mountCatalog(screen, cards, Math.max(0, available.findIndex(({ fighter_key }) => fighter_key === initial.fighterKey)), ({ item }) => {
+    const setCardImage = mountCatalog(screen, cards, Math.max(0, available.findIndex(({ fighter_key }) => fighter_key === initial.fighterKey)), ({ item }) => {
       fighter = state?.fighters.find(({ fighter_key }) => fighter_key === item.fighter_key) ?? item;
       skinNumber = fighter.selected_skin ?? 1;
       message = '';
       render();
     }, catalog.signal);
+    updateCardImages = (fighters) => {
+      const byKey = new Map(fighters.map((item) => [item.fighter_key, item]));
+      cards.forEach(({ item }, index) => {
+        const updated = byKey.get(item.fighter_key);
+        if (updated) setCardImage(index, fighterImage({ fighterKey: updated.fighter_key, skin: updated.selected_skin ?? 1 }, 'card'));
+      });
+    };
   }
 
   function apply(next: FightersState) {
     state = next;
+    updateCardImages?.(next.fighters);
     updateLobby(next.selected, next.coins);
   }
 
