@@ -28,7 +28,7 @@ CREATE TABLE player_weapons (
 
 INSERT INTO weapons (weapon_key, base_uses, max_uses, extra_use_price_coins) VALUES
   ('bazooka', NULL, NULL, NULL),
-  ('grenade', 1, 5, 100),
+  ('grenade', NULL, NULL, NULL),
   ('teleport_grenade', 1, 5, 100);
 
 INSERT INTO weapon_levels (weapon_key, level, price_coins) VALUES
