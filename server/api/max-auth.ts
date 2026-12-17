@@ -58,6 +58,10 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
          INSERT INTO player_weapons (player_id, weapon_key, level)
          SELECT id, 'bazooka', 1 FROM player
          ON CONFLICT (player_id, weapon_key) DO NOTHING
+       ), fighter AS (
+         INSERT INTO player_fighters (player_id, fighter_key)
+         SELECT id, 'bear' FROM player
+         ON CONFLICT (player_id, fighter_key) DO NOTHING
        )
        SELECT id FROM player`,
       [String(profile.id), nickname, profile.photoUrl ?? null],

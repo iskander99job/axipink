@@ -1,7 +1,8 @@
 import { Container } from 'pixi.js';
 import { BattleHud, type HudState } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
-import { loadCharacterArt } from '../character-renderer';
+import { BattleCharacterArt } from '../character-renderer';
+import { starterFighter } from './fighters-api';
 import type { CharacterArt } from '../character-renderer';
 import type { CharacterCommand, CharacterController } from '../character-controller';
 import type { DestructibleTerrain } from '../destructible-terrain';
@@ -139,12 +140,16 @@ export class RemoteBattle implements WeaponInputPort {
   private desiredTurn = -1;
   private aimChanged = false;
   private resultAnnounced = false;
+  private disposed = false;
+  private appearances: (typeof starterFighter)[];
 
   private constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
-    private readonly art: CharacterArt, private readonly weaponArt: WeaponArt) {
+    private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt,
+    initialArt: CharacterArt[], appearances: (typeof starterFighter)[]) {
     const { players, fighters, slot, maxHp } = network.info;
     world.addChild(this.layer);
-    this.fighters = fighters.map((_, index) => new RemoteFighter(art, index, this.layer));
+    this.appearances = appearances;
+    this.fighters = fighters.map((_, index) => new RemoteFighter(initialArt[index], index, this.layer));
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
@@ -153,12 +158,15 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   static async load(network: BattleClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal) {
-    const art = await loadCharacterArt();
+    const art = new BattleCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
       weaponArt = await loadWeaponArt();
       await network.ready(terrain, signal);
-      return new RemoteBattle(network, world, emit, art, weaponArt);
+      const appearances = network.info.players.map((player) => player.appearance ?? starterFighter);
+      const initialArt = await Promise.all(appearances.map((fighter) => art.load(fighter)));
+      signal.throwIfAborted();
+      return new RemoteBattle(network, world, emit, art, weaponArt, initialArt, appearances);
     } catch (error) {
       weaponArt?.dispose();
       art.dispose();
@@ -484,7 +492,18 @@ export class RemoteBattle implements WeaponInputPort {
   renderHud(now: number, shake: { x: number; y: number }) {
     const state = this.network.latest;
     if (!state) return;
-    this.hud.setPlayers(this.network.info.players);
+    const { players } = this.network.info;
+    this.hud.setPlayers(players);
+    players.forEach(({ appearance }, slot) => {
+      if (!appearance || this.appearances[slot] === appearance) return;
+      const previous = this.appearances[slot];
+      this.appearances[slot] = appearance;
+      if (previous.fighterKey === appearance.fighterKey && previous.skin === appearance.skin) return;
+      void this.art.load(appearance).then((art) => {
+        if (!this.disposed && this.appearances[slot].fighterKey === appearance.fighterKey &&
+            this.appearances[slot].skin === appearance.skin) this.fighters[slot].renderer.setArt(art);
+      }).catch(console.error);
+    });
     this.fighters.forEach(({ view }, slot) => {
       const hp = this.hpAt(slot);
       if (hp < this.lastHp[slot]) this.hud.damage(this.lastHp[slot] - hp, view.x, view.y);
@@ -512,6 +531,7 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   dispose(preserve = false) {
+    this.disposed = true;
     this.clearMovement?.();
     window.clearInterval(this.inputHeartbeat);
     window.clearInterval(this.interval);

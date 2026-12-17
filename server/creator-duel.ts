@@ -5,7 +5,7 @@ import type { MatchInfo } from '../src/network/protocol';
 
 import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
 
-export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl'>;
+export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl' | 'appearance'>;
 
 export const creatorRoom = 'creator-duel';
 const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();

@@ -63,8 +63,10 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   async function participant(id: string, player: string) {
     const { rows: [row] } = await pool.query<Participant>(
       `SELECT i.battle_result AS result, CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot,
-         p.nickname AS name, p.xp, p.avatar_url AS "avatarUrl"
+         p.nickname AS name, p.xp, p.avatar_url AS "avatarUrl",
+         jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS appearance
        FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
+       JOIN player_fighters pf ON pf.player_id = p.id AND pf.fighter_key = p.selected_fighter_key
        WHERE i.battle_id=$1 AND p.id=$2 AND p.provider='max' AND NOT p.banned
          AND (i.started_at IS NOT NULL OR i.expires_at>clock_timestamp())`, [id, player]);
     return row;
@@ -73,12 +75,12 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   async function issueSeat(id: string, player: string, reply: FastifyReply, byCode = false) {
     const valid = await participant(id, player);
     if (!valid) return reply.code(410).send();
-    const { slot, result, name, xp, avatarUrl } = valid;
+    const { slot, result, name, xp, avatarUrl, appearance } = valid;
     if (result) return finishedDuel(id, result, slot);
     const current = await currentBattle(pool, id, player);
     if (current) return reply.code(409).send({ current });
     try {
-      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined });
+      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined, appearance });
       if (!seat) return reply.code(409).send({ error: 'duel_already_open' });
       return byCode ? { battle_id: id, seat } : seat;
     } catch (error) {

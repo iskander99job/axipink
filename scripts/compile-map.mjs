@@ -274,14 +274,25 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
   }
 }
 
-const bearDir = new URL('../src/assets/characters/bear/battle/', import.meta.url);
-const rig = JSON.parse(await readFile(new URL('rig.json', bearDir), 'utf8'));
-const parts = compile(await readFile(new URL('bear.svg', bearDir), 'utf8'), false, rig.draw_order, 0.18);
-const meshes = parts.map(encode);
-const lengths = Buffer.alloc(meshes.length * 4);
-meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
-await writeFile(new URL('bear.bin', outputDir), Buffer.concat([lengths, ...meshes]));
-console.log(`Bear: ${parts.length} vector parts, ${meshes.reduce((sum, mesh) => sum + mesh.length, lengths.length)} bytes`);
+const charactersDir = new URL('../src/assets/characters/', import.meta.url);
+for (const fighter of await readdir(charactersDir, { withFileTypes: true })) {
+  if (!fighter.isDirectory()) continue;
+  const fighterDir = new URL(`${fighter.name}/`, charactersDir);
+  const rig = JSON.parse(await readFile(new URL('battle/rig.json', fighterDir), 'utf8'));
+  for (const skin of await readdir(fighterDir, { withFileTypes: true })) {
+    if (!skin.isDirectory() || !/^level[1-9]\d*$/.test(skin.name)) continue;
+    const source = new URL(`${skin.name}/${fighter.name}.svg`, fighterDir);
+    const parts = compile(await readFile(source, 'utf8'), false, rig.draw_order, 0.18);
+    const meshes = parts.map(encode);
+    const lengths = Buffer.alloc(meshes.length * 4);
+    meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
+    const target = new URL(`characters/${fighter.name}/`, outputDir);
+    await mkdir(target, { recursive: true });
+    const data = Buffer.concat([lengths, ...meshes]);
+    await writeFile(new URL(`${skin.name}.bin`, target), data);
+    console.log(`${fighter.name}/${skin.name}: ${parts.length} vector parts, ${data.length} bytes`);
+  }
+}
 
 const weaponsDir = new URL('../src/assets/weapons/', import.meta.url);
 for (const family of await readdir(weaponsDir, { withFileTypes: true })) {

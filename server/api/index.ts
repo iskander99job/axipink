@@ -4,6 +4,7 @@ import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
 import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
+import { registerFighters } from './fighters';
 import { registerMaxAuth } from './max-auth';
 
 const issuer = 'axpkgameissuer';
@@ -31,6 +32,7 @@ export async function createApi(pool: Pool) {
 
   registerMaxAuth(api, pool, botToken);
   registerArsenal(api, pool);
+  registerFighters(api, pool);
   registerDuelInvites(api, pool);
   api.get('/api/player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -38,8 +40,10 @@ export async function createApi(pool: Pool) {
     const claims = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
       `SELECT p.id, p.nickname, p.avatar_url AS "avatarUrl", p.xp, p.coins, p.banned,
+         jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS fighter,
          (SELECT r.id FROM ranks r WHERE r.min_xp <= p.xp ORDER BY r.min_xp DESC LIMIT 1) AS rank
-       FROM players p WHERE p.id = $1`,
+       FROM players p JOIN player_fighters pf ON pf.player_id = p.id AND pf.fighter_key = p.selected_fighter_key
+       WHERE p.id = $1`,
       [claims.sub],
     );
     const player = rows[0];

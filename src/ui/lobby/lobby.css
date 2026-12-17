@@ -50,7 +50,7 @@
 /* Share the safe-area grid cell so the decor uses the same coordinates as each screen. */
 #main-menu > .lobby { grid-area: 1 / 1; }
 .lobby-decoration { pointer-events: none; }
-#main-menu:has(#arsenal-catalog:not([hidden]) > .player-details[hidden]) .lobby-decoration .platform {
+#main-menu:has(:is(#arsenal-catalog, #players-catalog):not([hidden]) > .player-details[hidden]) .lobby-decoration .platform {
   visibility: hidden;
 }
 

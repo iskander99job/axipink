@@ -9,6 +9,8 @@ import '../../style.css';
 import './lobby.css';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
+import { fighterImage } from '../../fighter-assets';
+import { starterFighter, type FighterSelection, type RequestFighters } from '../../network/fighters-api';
 import { mountPlayers } from '../players/players';
 import { mountArsenal, type RequestArsenal } from '../arsenal/arsenal';
 
@@ -59,73 +61,86 @@ const arsenalTrigger = home.querySelector<HTMLButtonElement>('.arsenal-link')!;
 const arsenalScreen = menu.querySelector<HTMLElement>('#arsenal-catalog')!;
 const arsenalBack = arsenalScreen.querySelector<HTMLButtonElement>('.players-back')!;
 
-let fightersMounted = false;
-fightersTrigger.addEventListener('click', () => {
-  home.hidden = true;
-  fightersScreen.hidden = false;
-  if (!fightersMounted) {
-    mountPlayers(fightersScreen);
-    fightersMounted = true;
+let lobbyFighter = starterFighter;
+
+function showFighter(fighter: FighterSelection) {
+  lobbyFighter = fighter;
+  for (const image of home.querySelectorAll<HTMLImageElement>('[data-lobby-fighter]')) {
+    image.src = fighterImage(fighter, image.dataset.lobbyFighter === 'lobby' ? 'lobby' : 'card');
   }
-  fightersBack.focus({ preventScroll: true });
-});
-
-fightersBack.addEventListener('click', () => {
-  fightersScreen.hidden = true;
-  home.hidden = false;
-  fightersTrigger.focus({ preventScroll: true });
-});
-
-let arsenal: ReturnType<typeof mountArsenal> | undefined;
-let arsenalSession: Promise<RequestArsenal | undefined> | undefined;
-let arsenalLoad: AbortController | undefined;
-
-function closeArsenal() {
-  if (arsenalLoad) {
-    arsenalLoad.abort();
-    arsenalLoad = undefined;
-    arsenalScreen.inert = false;
-    dialogs.hide(false);
-  }
-  arsenalScreen.hidden = true;
-  home.hidden = false;
-  arsenalTrigger.focus({ preventScroll: true });
 }
 
-async function openArsenal() {
-  const view = arsenal ??= mountArsenal(arsenalScreen, showCoinBalance);
-  arsenalLoad?.abort();
-  view.prepare();
-  home.hidden = true;
-  arsenalScreen.hidden = false;
-  if (!arsenalSession) {
-    view.showGuest();
-    arsenalBack.focus({ preventScroll: true });
-    return;
+interface PlayerRequests {
+  arsenal: RequestArsenal;
+  fighters: RequestFighters;
+}
+
+let playerSession: Promise<PlayerRequests | undefined> | undefined;
+
+function catalogScreen<Request>(
+  trigger: HTMLButtonElement, screen: HTMLElement, back: HTMLButtonElement, title: string,
+  mount: () => { prepare(): void; showGuest(): void; showError(): void;
+    load(request: Request, signal: AbortSignal): Promise<void> },
+  requestFor: (session: PlayerRequests) => Request,
+) {
+  let view: ReturnType<typeof mount> | undefined;
+  let load: AbortController | undefined;
+
+  function closeScreen() {
+    if (load) {
+      load.abort();
+      load = undefined;
+      screen.inert = false;
+      dialogs.hide(false);
+    }
+    screen.hidden = true;
+    home.hidden = false;
+    trigger.focus({ preventScroll: true });
   }
 
-  const attempt = arsenalLoad = new AbortController();
-  arsenalScreen.inert = true;
-  dialogs.loading('Загрузка арсенала…', closeArsenal);
-  try {
-    const request = await arsenalSession;
-    attempt.signal.throwIfAborted();
-    if (!request) throw Error();
-    await view.load(request, attempt.signal);
-  } catch {
-    if (arsenalLoad === attempt) view.showError();
-  } finally {
-    if (arsenalLoad === attempt) {
-      arsenalLoad = undefined;
-      arsenalScreen.inert = false;
-      dialogs.hide(false);
-      arsenalBack.focus({ preventScroll: true });
+  async function open() {
+    const current = view ??= mount();
+    load?.abort();
+    current.prepare();
+    home.hidden = true;
+    screen.hidden = false;
+    if (!playerSession) {
+      current.showGuest();
+      back.focus({ preventScroll: true });
+      return;
+    }
+    const attempt = load = new AbortController();
+    screen.inert = true;
+    dialogs.loading(title, closeScreen);
+    try {
+      const session = await playerSession;
+      attempt.signal.throwIfAborted();
+      if (!session) throw Error();
+      await current.load(requestFor(session), attempt.signal);
+    } catch {
+      if (load === attempt) current.showError();
+    } finally {
+      if (load === attempt) {
+        load = undefined;
+        screen.inert = false;
+        dialogs.hide(false);
+        back.focus({ preventScroll: true });
+      }
     }
   }
+
+  trigger.addEventListener('click', () => void open());
+  back.addEventListener('click', closeScreen);
+  return open;
 }
 
-arsenalTrigger.addEventListener('click', () => void openArsenal());
-arsenalBack.addEventListener('click', closeArsenal);
+const openArsenal = catalogScreen(arsenalTrigger, arsenalScreen, arsenalBack, 'Загрузка арсенала…',
+  () => mountArsenal(arsenalScreen, showCoinBalance), (session) => session.arsenal);
+const openFighters = catalogScreen(fightersTrigger, fightersScreen, fightersBack, 'Загрузка бойцов…',
+  () => mountPlayers(fightersScreen, (fighter, coins) => {
+    showFighter(fighter);
+    showCoinBalance(coins);
+  }), (session) => session.fighters);
 
 function selectTab(tab: HTMLButtonElement) {
   for (const candidate of tabs) {
@@ -245,7 +260,7 @@ const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
     if (bridge.status === 'loading') return;
     if (bridge.status !== 'connected') {
-      if (startup.hidden || arsenalSession) return;
+      if (startup.hidden || playerSession) return;
       if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
       finishStartup();
       return;
@@ -266,13 +281,14 @@ const orientation = new OrientationManager(
     duelInvites = undefined;
     inviteScreenRevision++;
     showProfileStatus();
-    const session = arsenalSession = loadPlayer(initData, apiUrl);
+    const session = playerSession = loadPlayer(initData, apiUrl);
     void session.then(() => {
-      if (arsenalSession === session) {
+      if (playerSession === session) {
         finishStartup();
       }
     });
     if (!arsenalScreen.hidden) void openArsenal();
+    if (!fightersScreen.hidden) void openFighters();
   },
 );
 orientation.bridge.ready();
@@ -448,7 +464,7 @@ inviteFriend.addEventListener('click', async () => {
   }
 });
 
-async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArsenal | undefined> {
+async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerRequests | undefined> {
   showCoinBalance();
   let failure = 'Не удалось войти через MAX';
   function unavailable(message: string) {
@@ -504,7 +520,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
       return;
     }
     const player = await response.json() as { id: string; nickname: string; avatarUrl: string | null;
-      rank?: number | null; xp: number; coins: number };
+      rank?: number | null; xp: number; coins: number; fighter?: FighterSelection };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
     const invites = duelInvites;
@@ -525,17 +541,22 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<RequestArse
     });
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
-    return (purchase, signal) => {
+    showFighter(player.fighter ?? starterFighter);
+    function send(path: string, body?: object, signal?: AbortSignal) {
       const requestHeaders = new Headers(headers);
-      if (purchase) requestHeaders.set('Content-Type', 'application/json');
+      if (body) requestHeaders.set('Content-Type', 'application/json');
       const timeout = AbortSignal.timeout(8000);
-      return fetch(new URL(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', apiUrl), {
-        method: purchase ? 'POST' : 'GET',
+      return fetch(new URL(path, apiUrl), {
+        method: body ? 'POST' : 'GET',
         headers: requestHeaders,
-        body: purchase ? JSON.stringify(purchase) : undefined,
+        body: body ? JSON.stringify(body) : undefined,
         credentials: 'omit',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
+    }
+    return {
+      arsenal: (purchase, signal) => send(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', purchase, signal),
+      fighters: (action, signal) => send('/api/player/fighters', action, signal),
     };
   } catch {
     if (requestedInitData === initData) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
@@ -554,7 +575,7 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId);
+    }, mapId, lobbyFighter);
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');

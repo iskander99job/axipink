@@ -1,3 +1,4 @@
+import { starterFighter } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
 import type { PhysicsWorld } from './physics-world';
@@ -16,7 +17,7 @@ export class BattleSession extends DuelRules {
   private readonly botId?: string;
   private readonly hud: BattleHud;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -72,7 +73,7 @@ export class BattleSession extends DuelRules {
         cancelCharge: () => physics.weapon.cancel(),
       });
     }
-    this.hud = new BattleHud(world, players, fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
+    this.hud = new BattleHud(world, players.map((player, index) => index === 0 ? { ...player, appearance } : player), fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
       () => this.finished || locked(), () => { if (!this.botTurn) physics.weapon.cancel(); }, () => {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });

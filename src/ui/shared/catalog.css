@@ -289,8 +289,8 @@
   vertical-align: middle;
 }
 
-#arsenal-upgrade [hidden] { display: none; }
-#arsenal-upgrade-requirement {
+:is(#arsenal-upgrade, #fighters-upgrade) [hidden] { display: none; }
+:is(#arsenal-upgrade-requirement, #fighters-requirement) {
   margin: 0;
   color: #23375c;
   font-size: calc(46 * var(--unit));
@@ -307,9 +307,9 @@
   font-size: calc(27 * var(--unit));
 }
 
-[data-arsenal-content][hidden] { display: none; }
+[data-arsenal-content][hidden], [data-fighters-content][hidden] { display: none; }
 
-#arsenal-load-error {
+.catalog-load-error {
   position: absolute;
   inset: 0;
   place-content: center;
@@ -320,4 +320,4 @@
   font-weight: 700;
   pointer-events: none;
 }
-#arsenal-load-error:not([hidden]) { display: grid; }
+.catalog-load-error:not([hidden]) { display: grid; }

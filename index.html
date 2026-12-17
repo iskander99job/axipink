@@ -50,7 +50,7 @@
 
             <section class="showcase" aria-label="Сила бойца">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
-              <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
+              <img draggable="false" class="bear" data-lobby-fighter="lobby" src="/src/assets/characters/bear/level1/showcase/bear.svg" alt="Медведь">
               <div class="power" aria-label="Сила 100">
                 <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
                 <span>100</span>
@@ -60,7 +60,7 @@
 
             <nav class="menu" aria-label="Меню лобби">
               <button class="fighters-link" type="button" aria-controls="players-catalog">
-                <img draggable="false" src="/src/assets/characters/bear/showcase/static.svg" alt="">
+                <img draggable="false" data-lobby-fighter="card" src="/src/assets/characters/bear/level1/showcase/static.svg" alt="">
                 Бойцы
               </button>
               <button class="arsenal-link" type="button" aria-controls="arsenal-catalog">
@@ -87,34 +87,36 @@
               <output id="fighters-coin-balance">—</output>
             </div>
 
-            <section class="roster" aria-label="Список бойцов" tabindex="0">
+            <p id="fighters-load-error" class="catalog-load-error" role="status" hidden>Не удалось загрузить бойцов</p>
+
+            <section data-fighters-content class="roster" aria-label="Список бойцов" tabindex="0">
               <div class="character-grid"></div>
             </section>
 
-            <section class="player-details" aria-label="Выбранный боец">
+            <section data-fighters-content class="player-details" aria-label="Выбранный боец">
               <h2 class="player-name"><span id="players-character-name">Лучник</span></h2>
+              <section class="arsenal-levels" aria-labelledby="fighter-skins-title">
+                <h3 id="fighter-skins-title">Скины</h3>
+                <div class="arsenal-level-options" id="fighter-skin-options" role="group" aria-labelledby="fighter-skins-title"></div>
+              </section>
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
-              <img draggable="false" class="bear" src="/src/assets/characters/bear/showcase/bear.svg" alt="Медведь">
+              <img draggable="false" class="bear" id="fighter-preview" src="/src/assets/characters/bear/level1/showcase/bear.svg" alt="Медведь">
               <button class="character-arrow previous" type="button" aria-label="Предыдущий боец">
                 <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
               <button class="character-arrow next" type="button" aria-label="Следующий боец">
                 <img draggable="false" src="/src/assets/ui/Icon_WhiteIcon_Arrow_Back.png" alt="">
               </button>
-              <div class="power" aria-label="Сила">
-                <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
-                <output id="character-power">100</output>
-              </div>
-              <div class="upgrade" hidden>
-                <div id="upgrade-level" hidden>До 10-го уровня</div>
-                <button class="upgrade-button" type="button" disabled>
-                  <img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="">
-                  <span>2 500</span>
+              <div class="upgrade" id="fighters-upgrade">
+                <p id="fighters-requirement" role="status" hidden></p>
+                <button class="upgrade-button" id="fighters-action" type="button" hidden>
+                  <span id="fighters-action-label">Купить</span>
+                  <span class="upgrade-button-price" id="fighters-price"><img draggable="false" src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt=""><span></span></span>
                 </button>
               </div>
             </section>
 
-            <aside class="character-panels" aria-label="Описание и характеристики бойца">
+            <aside data-fighters-content class="character-panels" aria-label="Описание и характеристики бойца">
               <section class="character-info">
                 <h2>Описание</h2>
                 <p id="players-character-info"></p>
@@ -146,7 +148,7 @@
               <output id="arsenal-coin-balance">—</output>
             </div>
 
-            <p id="arsenal-load-error" role="status" hidden>Не удалось загрузить арсенал</p>
+            <p id="arsenal-load-error" class="catalog-load-error" role="status" hidden>Не удалось загрузить арсенал</p>
 
             <section class="roster" aria-label="Список оружия" tabindex="0" data-arsenal-content hidden>
               <div class="character-grid"></div>

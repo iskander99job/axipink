@@ -8,8 +8,8 @@ import type { CharacterCommand } from './character-controller';
 import { loadRapier } from './client-rapier';
 import { BattlePhysics, timestep } from './battle-physics';
 import { CharacterView } from './character-view';
-import { loadCharacterArt } from './character-renderer';
-import type { CharacterArt } from './character-renderer';
+import { BattleCharacterArt, type CharacterArt } from './character-renderer';
+import { starterFighter, type FighterSelection } from './network/fighters-api';
 import { loadWeaponArt } from './weapon-art';
 import type { WeaponArt } from './weapon-art';
 import { ProjectileView } from './projectile-view';
@@ -27,13 +27,14 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
 
   get followTarget() { return this.projectileView.followTarget; }
 
-  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue) {
+  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue, fighter: FighterSelection) {
     const api = await loadRapier();
-    const art = await loadCharacterArt();
+    const art = new BattleCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
+      const [localArt, botArt] = await Promise.all([art.load(fighter), art.load(starterFighter)]);
       weaponArt = await loadWeaponArt();
-      return new PhysicsWorld(api, scene, terrain, map, art, weaponArt, emit);
+      return new PhysicsWorld(api, scene, terrain, map, art, weaponArt, emit, localArt, botArt);
     } catch (error) {
       weaponArt?.dispose();
       art.dispose();
@@ -42,10 +43,11 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
   }
 
   private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, map: MapConfig,
-    private readonly art: CharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue) {
+    private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue,
+    localArt: CharacterArt, botArt: CharacterArt) {
     super(api, terrain, map, (cue) => {
       if (cue.type !== 'rocket-trail') emit(cue);
-    }, (...args) => new CharacterView(art, ...args),
+    }, (...args) => new CharacterView(args[5] === 0 ? localArt : botArt, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.layer.addChild(this.characterLayer);

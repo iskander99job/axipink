@@ -10,13 +10,19 @@ import { decodeVectorLayer } from './map-mesh';
 import rig from './assets/characters/bear/battle/rig.json';
 import walk from './assets/characters/bear/battle/animations/walk.config.json';
 import backflip from './assets/characters/bear/battle/animations/backflip.config.json';
-import bearUrl from './generated/bear.bin?url';
+import { starterFighter, type FighterSelection } from './network/fighters-api';
+
+const models = import.meta.glob<string>('./generated/characters/*/level*.bin', {
+  eager: true, query: '?url', import: 'default',
+});
 
 type Part = keyof typeof rig.parts;
 const order = rig.draw_order as Part[];
-export async function loadCharacterArt() {
-  const response = await fetch(bearUrl);
-  if (!response.ok) throw Error(`Векторная модель медведя недоступна: HTTP ${response.status}`);
+export async function loadCharacterArt({ fighterKey, skin }: FighterSelection) {
+  const url = models[`./generated/characters/${fighterKey}/level${skin}.bin`];
+  if (!url) throw Error(`Модель бойца ${fighterKey}, скин ${skin}, недоступна.`);
+  const response = await fetch(url);
+  if (!response.ok) throw Error(`Векторная модель бойца недоступна: HTTP ${response.status}`);
   const buffer = await response.arrayBuffer();
   const table = new DataView(buffer);
   let offset = order.length * 4;
@@ -26,11 +32,10 @@ export async function loadCharacterArt() {
     return { name, mesh };
   });
 
+  const layers = () => parts.map(({ name, mesh }) => ({ name, node: mesh.instantiate(name) }));
   return {
-    instantiate() {
-      const layers = parts.map(({ name, mesh }) => ({ name, node: mesh.instantiate(name) }));
-      return new CharacterRenderer(layers);
-    },
+    layers,
+    instantiate: () => new CharacterRenderer(layers()),
     dispose() {
       for (const { mesh } of parts) mesh.dispose();
     },
@@ -38,6 +43,35 @@ export async function loadCharacterArt() {
 }
 
 export type CharacterArt = Awaited<ReturnType<typeof loadCharacterArt>>;
+
+export class BattleCharacterArt {
+  private readonly models = new Map<string, Promise<CharacterArt>>();
+  private closed = false;
+
+  load(fighter = starterFighter) {
+    const key = this.key(fighter);
+    let model = this.models.get(key);
+    if (!model) {
+      model = loadCharacterArt(fighter).catch((error: unknown) => {
+        this.models.delete(key);
+        throw error;
+      });
+      this.models.set(key, model);
+    }
+    return model;
+  }
+
+  dispose() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const model of this.models.values()) {
+      void model.then((art) => art.dispose(), () => undefined);
+    }
+    this.models.clear();
+  }
+
+  private key({ fighterKey, skin }: FighterSelection) { return `${fighterKey}/${skin}`; }
+}
 
 type HeldWeapon = WeaponConfig['held'];
 type Arm = 'arm_near' | 'arm_far';
@@ -83,6 +117,14 @@ export class CharacterRenderer {
         this.layers.set(name, joint);
         this.mirror.addChild(joint);
       }
+    }
+  }
+
+  setArt(art: CharacterArt) {
+    for (const { name, node } of art.layers()) {
+      const joint = this.joints.get(name)!;
+      joint.removeChildAt(0).destroy({ children: true });
+      joint.addChildAt(node, 0);
     }
   }
 

@@ -204,8 +204,10 @@ export class CreatorRoom extends Room {
 
     this.seats.set(client.sessionId, { client, slot, ready: false, lastSync: -Infinity, input: inputSession() });
     const previous = this.profiles[slot];
-    if (previous.name !== profile.name || previous.xp !== profile.xp || previous.avatarUrl !== profile.avatarUrl) {
-      this.profiles[slot] = profile;
+    const appearance = previous.appearance ?? profile.appearance;
+    if (previous.name !== profile.name || previous.xp !== profile.xp || previous.avatarUrl !== profile.avatarUrl ||
+        previous.appearance !== appearance) {
+      this.profiles[slot] = { ...profile, appearance };
       this.broadcast('duel-profiles', this.matchInfo(slot).players, { except: client });
     }
   }

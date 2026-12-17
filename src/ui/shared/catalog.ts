@@ -8,7 +8,7 @@ interface Card {
 }
 
 export function mountCatalog<T extends Card>(
-  screen: HTMLElement, items: readonly T[], initial: number, renderDetails: (item: T) => void,
+  screen: HTMLElement, items: readonly T[], initial: number, renderDetails: (item: T) => void, signal?: AbortSignal,
 ) {
   const grid = screen.querySelector<HTMLElement>('.character-grid')!;
   const previous = screen.querySelector<HTMLButtonElement>('.character-arrow.previous')!;
@@ -49,7 +49,7 @@ export function mountCatalog<T extends Card>(
     if (reveal) cards[selected].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  previous.addEventListener('click', () => select(selected - 1, true));
-  next.addEventListener('click', () => select(selected + 1, true));
+  previous.addEventListener('click', () => select(selected - 1, true), { signal });
+  next.addEventListener('click', () => select(selected + 1, true), { signal });
   select(initial, true);
 }

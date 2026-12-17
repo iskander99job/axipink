@@ -1,3 +1,4 @@
+import { fighterImage } from './fighter-assets';
 import { rewardText, type DuelReward } from './network/duel-config';
 import { weapons } from './weapon-config';
 import { keepDialogFocus } from './ui/dialogs/focus';
@@ -195,6 +196,7 @@ export class BattleHud {
       this.labels[slot].name.textContent = player.name;
       hp.setAttribute('aria-label', `Здоровье: ${player.name}`);
       nickname.textContent = player.xp === undefined ? player.name : `${player.name} · ${player.xp} XP`;
+      if (player.appearance) avatar.style.backgroundImage = `url("${fighterImage(player.appearance, 'portrait')}")`;
       const url = player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl) ? player.avatarUrl : undefined;
       if (avatar.firstElementChild?.getAttribute('src') === url) return;
       avatar.replaceChildren();
