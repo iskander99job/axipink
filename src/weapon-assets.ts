@@ -1,10 +1,12 @@
 import { weapons } from './weapon-config';
 import grenade from './assets/weapons/grenade/level1/weapon.config.json';
+import shotgun from './assets/weapons/shotgun/level1/weapon.config.json';
 import teleportGrenade from './assets/weapons/teleport_grenade/level1/weapon.config.json';
 
 export const weaponNames: Readonly<Record<string, string>> = {
   bazooka: weapons.bazooka.label,
   grenade: grenade.displayName,
+  shotgun: shotgun.displayName,
   teleport_grenade: teleportGrenade.displayName,
 };
 

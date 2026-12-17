@@ -1,0 +1,47 @@
+{
+  "weaponId": "shotgun",
+  "level": 2,
+  "displayName": "Дробовик",
+  "props": {
+    "damage": {
+      "name": "Максимальный урон",
+      "value": 59
+    },
+    "speed": {
+      "name": "Максимальная скорость",
+      "value": 515
+    },
+    "radius": {
+      "name": "Радиус разрушения",
+      "value": 29
+    }
+  },
+  "arsenalUi": {
+    "y": 0
+  },
+  "nativeFacing": "right",
+  "minAimAngle": -90,
+  "maxAimAngle": 90,
+  "renderOrder": "before:arm_far",
+  "scale": 0.51,
+  "offset": {
+    "x": 230,
+    "y": 356
+  },
+  "pivot": {
+    "x": 254,
+    "y": 261
+  },
+  "grip_near": {
+    "x": 254,
+    "y": 261
+  },
+  "grip_far": {
+    "x": 470,
+    "y": 242
+  },
+  "muzzle": {
+    "x": 672,
+    "y": 140
+  }
+}

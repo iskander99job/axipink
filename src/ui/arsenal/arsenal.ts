@@ -37,6 +37,13 @@ const inventory: readonly {
     colors: ['#b2a1ff', '#7968df'],
     description: 'Телепортационная граната пока доступна только в арсенале.',
   },
+  {
+    id: 'shotgun',
+    name: weaponNames.shotgun,
+    image: levelIcons['./assets/weapons/shotgun/level1/icon.webp'],
+    colors: ['#9bec58', '#4ab76e'],
+    description: 'Дробовик с тремя уровнями улучшения.',
+  },
 ];
 
 const purchaseErrors: Record<string, string> = {
