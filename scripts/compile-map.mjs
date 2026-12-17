@@ -1,5 +1,5 @@
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
 import { fillPolygon, intersect, polygonPaths, strokePolygon, transformPaths, triangulate, unionPaths } from './svg-polygons.mjs';
 import { addTriangles, paint, reference } from './svg-paint.mjs';
@@ -279,10 +279,15 @@ for (const fighter of await readdir(charactersDir, { withFileTypes: true })) {
   if (!fighter.isDirectory()) continue;
   const fighterDir = new URL(`${fighter.name}/`, charactersDir);
   const rig = JSON.parse(await readFile(new URL('battle/rig.json', fighterDir), 'utf8'));
-  for (const skin of await readdir(fighterDir, { withFileTypes: true })) {
+  const entries = await readdir(fighterDir, { withFileTypes: true });
+  const showcaseCss = entries.some(({ name }) => name === 'showcase.css')
+    ? await readFile(new URL('showcase.css', fighterDir), 'utf8')
+    : undefined;
+  for (const skin of entries) {
     if (!skin.isDirectory() || !/^level[1-9]\d*$/.test(skin.name)) continue;
     const source = new URL(`${skin.name}/${fighter.name}.svg`, fighterDir);
-    const parts = compile(await readFile(source, 'utf8'), false, rig.draw_order, 0.18);
+    const svg = await readFile(source, 'utf8');
+    const parts = compile(svg, false, rig.draw_order, 0.18);
     const meshes = parts.map(encode);
     const lengths = Buffer.alloc(meshes.length * 4);
     meshes.forEach((mesh, i) => lengths.writeUInt32LE(mesh.length, i * 4));
@@ -290,6 +295,21 @@ for (const fighter of await readdir(charactersDir, { withFileTypes: true })) {
     await mkdir(target, { recursive: true });
     const data = Buffer.concat([lengths, ...meshes]);
     await writeFile(new URL(`${skin.name}.bin`, target), data);
+    if (showcaseCss) {
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const root = doc.documentElement;
+      const style = doc.createElementNS(root.namespaceURI, 'style');
+      style.appendChild(doc.createTextNode(showcaseCss));
+      root.insertBefore(style, root.firstChild);
+      for (const part of Array.from(root.childNodes)) {
+        if (part.nodeType !== 1 || !['arm_far', 'arm_near'].includes(part.getAttribute('data-part'))) continue;
+        const wrapper = doc.createElementNS(root.namespaceURI, 'g');
+        wrapper.setAttribute('class', 'breathing-arm');
+        root.replaceChild(wrapper, part);
+        wrapper.appendChild(part);
+      }
+      await writeFile(new URL(`${skin.name}.svg`, target), new XMLSerializer().serializeToString(doc));
+    }
     console.log(`${fighter.name}/${skin.name}: ${parts.length} vector parts, ${data.length} bytes`);
   }
 }

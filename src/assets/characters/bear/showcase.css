@@ -1,0 +1,25 @@
+  #body, .breathing-arm {
+    transform-origin: 256px 437px;
+    animation: breathe 2s ease-in-out infinite;
+  }
+  #arm_near {
+    transform-origin: 332.9077px 350.5636px;
+    animation: sway 2s ease-in-out -0.5s infinite;
+    --sway: 1.6deg;
+  }
+  #arm_far {
+    transform-origin: 64.7781px 342.1845px;
+    animation: sway 2s ease-in-out -0.5s infinite;
+    --sway: -1.12deg;
+  }
+  @keyframes breathe {
+    50% { transform: translateY(-2px) scale(.99, 1.02); }
+  }
+  @keyframes sway {
+    from { transform: rotate(calc(-1 * var(--sway))); }
+    50% { transform: rotate(var(--sway)); }
+    to { transform: rotate(calc(-1 * var(--sway))); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #body, .breathing-arm, #arm_near, #arm_far { animation: none; }
+  }

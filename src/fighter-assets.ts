@@ -7,11 +7,18 @@ const showcase = import.meta.glob<string>('./assets/characters/*/level*/showcase
   eager: true, query: '?url', import: 'default',
 });
 
+const animated = import.meta.glob<string>('./generated/characters/*/level*.svg', {
+  eager: true, query: '?url', import: 'default',
+});
+
 export function fighterImage(fighter: FighterSelection, kind: 'battle' | 'lobby' | 'card' | 'portrait') {
   const { fighterKey, skin } = fighter;
   const path = `./assets/characters/${fighterKey}/level${skin}`;
-  if (kind !== 'battle') {
-    const file = kind === 'lobby' ? fighterKey : kind === 'card' ? 'static' : 'portrait';
+  if (kind === 'lobby') {
+    const image = animated[`./generated/characters/${fighterKey}/level${skin}.svg`];
+    if (image) return image;
+  } else if (kind !== 'battle') {
+    const file = kind === 'card' ? 'static' : 'portrait';
     const image = showcase[`${path}/showcase/${file}.svg`];
     if (image) return image;
   }
