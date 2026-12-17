@@ -14,7 +14,8 @@ export interface WeaponStock {
 
 export interface ArsenalState {
   coins: number;
-  weapons: (WeaponLevel & { price_coins: number })[];
+  xp?: number;
+  weapons: (WeaponLevel & { price_coins: number; min_rank_id?: number; min_xp?: number })[];
   player_weapons: (WeaponLevel & { extra_uses?: number })[];
   weapon_stock?: WeaponStock[];
 }

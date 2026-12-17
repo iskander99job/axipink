@@ -29,3 +29,5 @@ VALUES (1, 'private', 'Private', 'Рядовой', 0, NULL),
        (18, 'ace', 'Ace', 'Ас', 16500, NULL),
        (19, 'god', 'God', 'Бог', 20000, NULL)
 ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE weapon_levels ADD FOREIGN KEY (min_rank_id) REFERENCES ranks (id);

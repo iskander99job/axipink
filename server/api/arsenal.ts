@@ -4,8 +4,10 @@ import type { ArsenalPurchase, ArsenalState } from '../../src/network/arsenal-ap
 
 async function readArsenal(db: Pool | PoolClient, playerId: string) {
   const { rows } = await db.query<ArsenalState & { banned: boolean }>(
-    `SELECT p.coins, p.banned,
-       (SELECT COALESCE(jsonb_agg(w ORDER BY w.weapon_key, w.level), '[]'::jsonb) FROM weapon_levels w) AS weapons,
+    `SELECT p.coins, p.xp, p.banned,
+       (SELECT COALESCE(jsonb_agg(to_jsonb(w) || jsonb_build_object('min_xp', r.min_xp)
+         ORDER BY w.weapon_key, w.level), '[]'::jsonb)
+        FROM weapon_levels w JOIN ranks r ON r.id = w.min_rank_id) AS weapons,
        (SELECT COALESCE(jsonb_agg(w ORDER BY w.weapon_key), '[]'::jsonb)
         FROM weapons w WHERE w.base_uses IS NOT NULL) AS weapon_stock,
        (SELECT COALESCE(jsonb_agg(jsonb_build_object('weapon_key', pw.weapon_key, 'level', pw.level, 'extra_uses', pw.extra_uses)
@@ -44,8 +46,8 @@ export function registerArsenal(api: FastifyInstance, pool: Pool) {
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       // Serialize all purchases for this player before reading inventory or balance.
-      const { rows: [player] } = await client.query<{ coins: number; banned: boolean }>(
-        'SELECT coins, banned FROM players WHERE id = $1 FOR UPDATE', [sub],
+      const { rows: [player] } = await client.query<{ coins: number; xp: number; banned: boolean }>(
+        'SELECT coins, xp, banned FROM players WHERE id = $1 FOR UPDATE', [sub],
       );
       if (!player) return reply.code(401).send({ error: 'unknown_player' });
       if (player.banned) return reply.code(403).send({ error: 'banned' });
@@ -68,15 +70,17 @@ export function registerArsenal(api: FastifyInstance, pool: Pool) {
           [sub, weaponKey, extraUses],
         );
       } else {
-        const { rows: [offer] } = await client.query<{ price_coins: number; owned_level: number }>(
-          `SELECT w.price_coins, COALESCE(pw.level, 0) AS owned_level
-           FROM weapon_levels w LEFT JOIN player_weapons pw ON pw.player_id = $1 AND pw.weapon_key = w.weapon_key
+        const { rows: [offer] } = await client.query<{ price_coins: number; owned_level: number; min_xp: number }>(
+          `SELECT w.price_coins, r.min_xp, COALESCE(pw.level, 0) AS owned_level
+           FROM weapon_levels w JOIN ranks r ON r.id = w.min_rank_id
+           LEFT JOIN player_weapons pw ON pw.player_id = $1 AND pw.weapon_key = w.weapon_key
            WHERE w.weapon_key = $2 AND w.level = $3
            FOR SHARE OF w`,
           [sub, weaponKey, level],
         );
         if (!offer) return reply.code(404).send({ error: 'unknown_weapon_level' });
         if (level !== offer.owned_level + 1) return reply.code(409).send({ error: 'invalid_level' });
+        if (player.xp < offer.min_xp) return reply.code(409).send({ error: 'rank_required' });
         if (player.coins < offer.price_coins) return reply.code(409).send({ error: 'insufficient_coins' });
 
         await client.query('UPDATE players SET coins = coins - $2 WHERE id = $1', [sub, offer.price_coins]);

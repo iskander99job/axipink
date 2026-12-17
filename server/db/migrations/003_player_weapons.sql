@@ -14,6 +14,7 @@ CREATE TABLE weapon_levels (
   weapon_key text NOT NULL REFERENCES weapons (weapon_key),
   level integer NOT NULL CHECK (level >= 1),
   price_coins integer NOT NULL CHECK (price_coins >= 0),
+  min_rank_id integer NOT NULL,
   PRIMARY KEY (weapon_key, level)
 );
 
@@ -31,10 +32,10 @@ INSERT INTO weapons (weapon_key, base_uses, max_uses, extra_use_price_coins) VAL
   ('grenade', NULL, NULL, NULL),
   ('teleport_grenade', 1, 5, 100);
 
-INSERT INTO weapon_levels (weapon_key, level, price_coins) VALUES
-  ('bazooka', 1, 0), ('bazooka', 2, 120), ('bazooka', 3, 300),
-  ('grenade', 1, 60), ('grenade', 2, 150), ('grenade', 3, 350),
-  ('teleport_grenade', 1, 450);
+INSERT INTO weapon_levels (weapon_key, level, price_coins, min_rank_id) VALUES
+  ('bazooka', 1, 0, 1), ('bazooka', 2, 120, 2), ('bazooka', 3, 300, 4),
+  ('grenade', 1, 60, 2), ('grenade', 2, 150, 3), ('grenade', 3, 350, 4),
+  ('teleport_grenade', 1, 450, 3);
 
 INSERT INTO player_weapons (player_id, weapon_key, level)
 SELECT id, 'bazooka', 1 FROM players

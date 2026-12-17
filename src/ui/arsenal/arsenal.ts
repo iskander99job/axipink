@@ -50,6 +50,7 @@ export type RequestArsenal = (purchase?: ArsenalPurchase, signal?: AbortSignal) 
 const purchaseErrors: Record<string, string> = {
   invalid_level: 'Уровень уже куплен или требуется предыдущий.',
   unknown_weapon_level: 'Этот уровень недоступен.',
+  rank_required: 'Требуется более высокий ранг.',
   invalid_stock: 'Запас изменился или достиг максимума.',
 };
 
@@ -173,7 +174,9 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const cost = offer?.price_coins.toLocaleString('ru-RU');
     const prerequisite = offer && level > currentLevel + 1 ? `Требуется Ур. ${level - 1} · ${cost} монет` : '';
     const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
-    requirement.textContent = message || prerequisite;
+    const rankLocked = !!offer && level > currentLevel && (arsenal?.xp ?? 0) < (offer.min_xp ?? 0);
+    const rankRequirement = rankLocked ? `Требуется ранг ${offer.min_rank_id}` : '';
+    requirement.textContent = message || [prerequisite, rankRequirement].filter(Boolean).join(' · ');
     requirement.hidden = !requirement.textContent;
     const stock = level === currentLevel
       ? arsenal?.weapon_stock?.find(({ weapon_key }) => weapon_key === selectedWeapon.id)
@@ -189,7 +192,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     }
     upgrade.hidden = !next && !stock && requirement.hidden;
     upgradeButton.hidden = !next;
-    upgradeButton.disabled = busy || !next || !balanceAvailable || cannotAfford;
+    upgradeButton.disabled = busy || !next || !balanceAvailable || cannotAfford || rankLocked;
     upgradeButton.classList.toggle('upgrade-button-yellow', currentLevel > 0);
     action.textContent = currentLevel ? 'Улучшить' : 'Купить';
     price.textContent = cost ?? '';
