@@ -144,7 +144,8 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
         button.removeAttribute('aria-current');
       }
     });
-    const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${currentLevel}/weapon.config.json`]?.props;
+    const comparisonLevel = currentLevel || 1;
+    const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${comparisonLevel}/weapon.config.json`]?.props;
     const selected = levelConfigs[`${levelPath}/weapon.config.json`]?.props;
     stats.hidden = !selected;
     const offer = arsenal?.weapons.find(({ weapon_key, level: target }) =>
