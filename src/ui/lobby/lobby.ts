@@ -1,4 +1,4 @@
-import { DuelInvites, DuelInviteError, type DuelEntry } from '../../network/duel-invites';
+import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import type { BotDifficulty } from '../../battle/bot-config';
@@ -292,7 +292,7 @@ const orientation = new OrientationManager(
 );
 orientation.bridge.ready();
 
-function showProgress(player: { rank?: number | null; xp: number; coins: number }) {
+function showProgress(player: PlayerProgress) {
   const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
   rank.hidden = typeof player.rank !== 'number';
   if (typeof player.rank === 'number') {
@@ -300,10 +300,25 @@ function showProgress(player: { rank?: number | null; xp: number; coins: number 
     rank.setAttribute('aria-label', `Ранг ${player.rank}`);
   }
   const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
-  const goal = Number(experience.getAttribute('aria-valuemax'));
-  experience.setAttribute('aria-valuenow', String(Math.min(player.xp, goal)));
-  experience.style.setProperty('--experience-ratio', String(Math.min(player.xp / goal, 1)));
-  experience.querySelector('span')!.textContent = `${player.xp}/${goal}`;
+  const { xp, rankMinXp, nextRankXp } = player;
+  const label = experience.querySelector('span')!;
+  if (typeof rankMinXp === 'number' && typeof nextRankXp === 'number') {
+    const earned = xp - rankMinXp;
+    const goal = nextRankXp - rankMinXp;
+    experience.setAttribute('aria-valuemax', String(goal));
+    experience.setAttribute('aria-valuenow', String(earned));
+    experience.removeAttribute('aria-valuetext');
+    experience.style.setProperty('--experience-ratio', String(earned / goal));
+    label.textContent = `${earned}/${goal}`;
+  } else {
+    const maxRank = typeof rankMinXp === 'number' && nextRankXp === null;
+    experience.setAttribute('aria-valuemax', '100');
+    if (maxRank) experience.setAttribute('aria-valuenow', '100');
+    else experience.removeAttribute('aria-valuenow');
+    experience.setAttribute('aria-valuetext', maxRank ? `${xp} XP, максимальный ранг` : `${xp} XP`);
+    experience.style.setProperty('--experience-ratio', maxRank ? '1' : '0');
+    label.textContent = `${xp} XP`;
+  }
   showCoinBalance(player.coins);
 }
 
@@ -518,8 +533,9 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
       showProfileStatus(failure);
       return;
     }
-    const player = await response.json() as { id: string; nickname: string; avatarUrl: string | null;
-      rank?: number | null; xp: number; coins: number; fighter?: FighterSelection };
+    const player = await response.json() as PlayerProgress & {
+      id: string; nickname: string; avatarUrl: string | null; fighter?: FighterSelection;
+    };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
     const invites = duelInvites;

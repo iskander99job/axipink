@@ -41,8 +41,12 @@ export async function createApi(pool: Pool) {
     const { rows } = await pool.query(
       `SELECT p.id, p.nickname, p.avatar_url AS "avatarUrl", p.xp, p.coins, p.banned,
          jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS fighter,
-         (SELECT r.id FROM ranks r WHERE r.min_xp <= p.xp ORDER BY r.min_xp DESC LIMIT 1) AS rank
+         current_rank.id AS rank, current_rank.min_xp AS "rankMinXp",
+         (SELECT MIN(r.min_xp) FROM ranks r WHERE r.min_xp > p.xp) AS "nextRankXp"
        FROM players p JOIN player_fighters pf ON pf.player_id = p.id AND pf.fighter_key = p.selected_fighter_key
+       LEFT JOIN LATERAL (
+         SELECT r.id, r.min_xp FROM ranks r WHERE r.min_xp <= p.xp ORDER BY r.min_xp DESC LIMIT 1
+       ) current_rank ON true
        WHERE p.id = $1`,
       [claims.sub],
     );

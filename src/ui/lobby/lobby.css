@@ -151,7 +151,7 @@
 .experience::before {
   /* Measure progress from the portion of the track visible beside the avatar. */
   --track-start: calc(75 * var(--profile-unit));
-  --fill-end: calc(var(--track-start) + (100% - var(--track-start)) * var(--experience-ratio, 1));
+  --fill-end: calc(var(--track-start) + (100% - var(--track-start)) * var(--experience-ratio, 0));
   position: absolute;
   inset: 0 calc(3 * var(--profile-unit));
   content: '';
@@ -164,6 +164,7 @@
   transform: skewX(-14deg);
 }
 
+.experience:not([aria-valuenow])::before,
 .experience[aria-valuenow="0"]::before { --track-start: 0px; }
 
 .top-actions {

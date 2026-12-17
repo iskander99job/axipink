@@ -3,6 +3,13 @@ import type { BattleClient, connectCreatorDuel } from './battle-client';
 
 type Seat = Parameters<typeof connectCreatorDuel>[1];
 export type DuelEntry = { code: string } | { id: string };
+export interface PlayerProgress {
+  rank: number | null;
+  xp: number;
+  coins: number;
+  rankMinXp?: number | null;
+  nextRankXp?: number | null;
+}
 type OpenedDuel = { current: string } | { kind: typeof interruptedDuel } | { outcome: string } | { battleId: string; network: BattleClient };
 
 export class DuelInviteError extends Error {}
@@ -76,7 +83,7 @@ export class DuelInvites {
     return { battleId, network: await connectCreatorDuel(this.apiUrl, seat, signal) };
   }
 
-  async progress(): Promise<{ rank: number | null; xp: number; coins: number }> {
+  async progress(): Promise<PlayerProgress> {
     const response = await this.request('/api/player', { signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Не удалось обновить профиль.');
     return response.json();
