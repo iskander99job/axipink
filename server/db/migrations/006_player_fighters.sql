@@ -36,7 +36,6 @@ CREATE TABLE player_fighter_skins (
 ALTER TABLE player_fighters ADD FOREIGN KEY (player_id, fighter_key, selected_extra_skin)
   REFERENCES player_fighter_skins (player_id, fighter_key, number) DEFERRABLE INITIALLY DEFERRED;
 
-ALTER TABLE players ADD COLUMN selected_fighter_key text NOT NULL DEFAULT 'bear';
 ALTER TABLE players ADD FOREIGN KEY (id, selected_fighter_key)
   REFERENCES player_fighters (player_id, fighter_key) DEFERRABLE INITIALLY DEFERRED;
 
