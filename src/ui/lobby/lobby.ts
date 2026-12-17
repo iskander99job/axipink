@@ -302,14 +302,12 @@ function showProgress(player: PlayerProgress) {
   const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
   const { xp, rankMinXp, nextRankXp } = player;
   const label = experience.querySelector('span')!;
-  if (typeof rankMinXp === 'number' && typeof nextRankXp === 'number') {
-    const earned = xp - rankMinXp;
-    const goal = nextRankXp - rankMinXp;
-    experience.setAttribute('aria-valuemax', String(goal));
-    experience.setAttribute('aria-valuenow', String(earned));
+  if (typeof nextRankXp === 'number') {
+    experience.setAttribute('aria-valuemax', String(nextRankXp));
+    experience.setAttribute('aria-valuenow', String(xp));
     experience.removeAttribute('aria-valuetext');
-    experience.style.setProperty('--experience-ratio', String(earned / goal));
-    label.textContent = `${earned}/${goal}`;
+    experience.style.setProperty('--experience-ratio', String(xp / nextRankXp));
+    label.textContent = `${xp}/${nextRankXp}`;
   } else {
     const maxRank = typeof rankMinXp === 'number' && nextRankXp === null;
     experience.setAttribute('aria-valuemax', '100');
