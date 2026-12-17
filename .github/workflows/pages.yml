@@ -32,7 +32,8 @@ jobs:
   deploy:
     if: >-
       github.ref == 'refs/heads/online' || github.ref == 'refs/heads/online-max-fix' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ch')
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/ch' || github.ref == 'refs/heads/lobby'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
