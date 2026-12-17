@@ -65,7 +65,8 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     return { key, label, value };
   });
 
-  const levelButtons = screen.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
+  const levels = screen.querySelector<HTMLElement>('.arsenal-levels')!;
+  const levelButtons = levels.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
   const upgrade = screen.querySelector<HTMLElement>('#arsenal-upgrade')!;
   const requirement = screen.querySelector<HTMLElement>('#arsenal-upgrade-requirement')!;
   const upgradeButton = screen.querySelector<HTMLButtonElement>('#arsenal-upgrade-button')!;
@@ -138,8 +139,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     else void ready.then((decoded) => { if (decoded) showPreview(); });
     const currentLevel = ownedLevel();
     currentLabel.remove();
+    let availableLevels = 0;
     levelButtons.forEach((button, index) => {
       button.hidden = !levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${index + 1}/weapon.config.json`];
+      if (!button.hidden) availableLevels++;
       button.setAttribute('aria-pressed', String(index + 1 === level));
       if (index + 1 === currentLevel) {
         button.setAttribute('aria-current', 'step');
@@ -148,6 +151,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
         button.removeAttribute('aria-current');
       }
     });
+    levels.hidden = availableLevels <= 1;
     const comparisonLevel = currentLevel || 1;
     const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${comparisonLevel}/weapon.config.json`]?.props;
     const selected = config.props;
@@ -240,7 +244,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       const state = await response.json() as ArsenalState;
       if (request !== requestArsenal) return;
       updateArsenal(state);
-      if (selectedWeapon.id === target.weapon_key && selectedLevel === target.level && !screen.hidden) {
+      if (selectedWeapon.id === target.weapon_key && selectedLevel === target.level && !screen.hidden && !levels.hidden) {
         levelButtons[target.level - 1].focus();
       }
     } catch {
