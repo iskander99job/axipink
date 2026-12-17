@@ -172,11 +172,11 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       weapon_key === selectedWeapon.id && target === level);
     const next = !!offer && level === currentLevel + 1;
     const cost = offer?.price_coins.toLocaleString('ru-RU');
-    const prerequisite = offer && level > currentLevel + 1 ? `Требуется Ур. ${level - 1} · ${cost} монет` : '';
     const cannotAfford = next && offer.price_coins > (arsenal?.coins ?? 0);
     const rankLocked = !!offer && level > currentLevel && (arsenal?.xp ?? 0) < (offer.min_xp ?? 0);
     const rankRequirement = rankLocked ? `Требуется ранг ${offer.min_rank_id}` : '';
-    requirement.textContent = message || [prerequisite, rankRequirement].filter(Boolean).join(' · ');
+    const previewPrice = offer && level > currentLevel + 1 ? `${cost} монет` : '';
+    requirement.textContent = message || [rankRequirement, previewPrice].filter(Boolean).join(' · ');
     requirement.hidden = !requirement.textContent;
     const stock = level === currentLevel
       ? arsenal?.weapon_stock?.find(({ weapon_key }) => weapon_key === selectedWeapon.id)
