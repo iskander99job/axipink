@@ -12,7 +12,8 @@ import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
 import { fighterImage } from '../../fighter-assets';
 import { starterFighter, type FighterSelection, type RequestFighters } from '../../network/fighters-api';
 import { mountPlayers } from '../players/players';
-import { mountArsenal, type RequestArsenal } from '../arsenal/arsenal';
+import { mountArsenal } from '../arsenal/arsenal';
+import { readArsenal, type RequestArsenal } from '../../network/arsenal-api';
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
@@ -365,7 +366,7 @@ async function openCreatorDuel(entry: DuelEntry) {
       }
       const current = battle.currentBattle;
       if (current) dialogs.busyDuel(() => void openCreatorDuel({ id: current }));
-    });
+    }, loadBattleInventory(signal));
     hideLobby();
   } catch (error) {
     network?.dispose();
@@ -576,6 +577,16 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
   }
 }
 
+async function loadBattleInventory(signal?: AbortSignal) {
+  try {
+    const session = await playerSession;
+    if (session) return (await readArsenal(session.arsenal, signal)).player_weapons;
+  } catch {
+    // The starter weapon remains available if the arsenal cannot be loaded.
+  }
+  return [];
+}
+
 const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 
 async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
@@ -588,7 +599,7 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter);
+    }, mapId, lobbyFighter, loadBattleInventory());
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');

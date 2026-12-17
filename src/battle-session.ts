@@ -1,3 +1,4 @@
+import type { WeaponLevel } from './network/arsenal-api';
 import { starterFighter } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
@@ -17,7 +18,7 @@ export class BattleSession extends DuelRules {
   private readonly botId?: string;
   private readonly hud: BattleHud;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -78,7 +79,7 @@ export class BattleSession extends DuelRules {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
-      });
+      }, inventory);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
   }

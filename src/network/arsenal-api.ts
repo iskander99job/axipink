@@ -19,3 +19,11 @@ export interface ArsenalState {
   player_weapons: (WeaponLevel & { extra_uses?: number })[];
   weapon_stock?: WeaponStock[];
 }
+
+export type RequestArsenal = (purchase?: ArsenalPurchase, signal?: AbortSignal) => Promise<Response>;
+
+export async function readArsenal(request: RequestArsenal, signal?: AbortSignal) {
+  const response = await request(undefined, signal);
+  if (!response.ok) throw Error();
+  return await response.json() as ArsenalState;
+}

@@ -1,3 +1,4 @@
+import type { WeaponLevel } from './arsenal-api';
 import { Container } from 'pixi.js';
 import { BattleHud, type HudState } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
@@ -145,7 +146,7 @@ export class RemoteBattle implements WeaponInputPort {
 
   private constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt,
-    initialArt: CharacterArt[], appearances: (typeof starterFighter)[]) {
+    initialArt: CharacterArt[], appearances: (typeof starterFighter)[], inventory?: Promise<readonly WeaponLevel[]>) {
     const { players, fighters, slot, maxHp } = network.info;
     world.addChild(this.layer);
     this.appearances = appearances;
@@ -153,11 +154,11 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
-      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender());
+      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender(), inventory);
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
 
-  static async load(network: BattleClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal) {
+  static async load(network: BattleClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal, inventory?: Promise<readonly WeaponLevel[]>) {
     const art = new BattleCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
@@ -166,7 +167,7 @@ export class RemoteBattle implements WeaponInputPort {
       const appearances = network.info.players.map((player) => player.appearance ?? starterFighter);
       const initialArt = await Promise.all(appearances.map((fighter) => art.load(fighter)));
       signal.throwIfAborted();
-      return new RemoteBattle(network, world, emit, art, weaponArt, initialArt, appearances);
+      return new RemoteBattle(network, world, emit, art, weaponArt, initialArt, appearances, inventory);
     } catch (error) {
       weaponArt?.dispose();
       art.dispose();

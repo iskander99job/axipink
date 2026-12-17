@@ -1,12 +1,6 @@
-import type { ArsenalPurchase, ArsenalState } from '../../network/arsenal-api';
-import { weapons } from '../../weapon-config';
-import grenade from '../../assets/weapons/grenade/level1/weapon.config.json';
-import teleportGrenade from '../../assets/weapons/teleport_grenade/level1/weapon.config.json';
+import { readArsenal, type ArsenalPurchase, type ArsenalState, type RequestArsenal } from '../../network/arsenal-api';
+import { levelIcons, weaponNames } from '../../weapon-assets';
 import { mountCatalog } from '../shared/catalog';
-
-const levelIcons = import.meta.glob<string>('../../assets/weapons/*/level[123]/icon.webp', {
-  eager: true, query: '?url', import: 'default',
-});
 
 const statKeys = ['damage', 'speed', 'radius'] as const;
 type WeaponProps = Record<(typeof statKeys)[number], { name: string; value: number }>;
@@ -24,28 +18,26 @@ const inventory: readonly {
 }[] = [
   {
     id: 'bazooka',
-    name: weapons.bazooka.label,
-    image: levelIcons['../../assets/weapons/bazooka/level1/icon.webp'],
+    name: weaponNames.bazooka,
+    image: levelIcons['./assets/weapons/bazooka/level1/icon.webp'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
   },
   {
     id: 'grenade',
-    name: grenade.displayName,
-    image: levelIcons['../../assets/weapons/grenade/level1/icon.webp'],
+    name: weaponNames.grenade,
+    image: levelIcons['./assets/weapons/grenade/level1/icon.webp'],
     colors: ['#c3ef34', '#6cf298'],
     description: 'Граната пока доступна только в арсенале.',
   },
   {
     id: 'teleport_grenade',
-    name: teleportGrenade.displayName,
-    image: levelIcons['../../assets/weapons/teleport_grenade/level1/icon.webp'],
+    name: weaponNames.teleport_grenade,
+    image: levelIcons['./assets/weapons/teleport_grenade/level1/icon.webp'],
     colors: ['#b2a1ff', '#7968df'],
     description: 'Телепортационная граната пока доступна только в арсенале.',
   },
 ];
-
-export type RequestArsenal = (purchase?: ArsenalPurchase, signal?: AbortSignal) => Promise<Response>;
 
 const purchaseErrors: Record<string, string> = {
   invalid_level: 'Уровень уже куплен или требуется предыдущий.',
@@ -136,7 +128,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     const config = levelConfigs[`${levelPath}/weapon.config.json`];
     if (!config) return;
     selectedLevel = level;
-    const previewUrl = levelIcons[`${levelPath}/icon.webp`] ?? selectedWeapon.image;
+    const previewUrl = levelIcons[`./assets/weapons/${selectedWeapon.id}/level${level}/icon.webp`] ?? selectedWeapon.image;
     const offsetY = config.arsenalUi?.y ?? 0;
     const request = ++previewRequest;
     const { image, ready } = preparePreview(previewUrl);
@@ -210,12 +202,6 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     balanceAvailable = true;
     if (!content[0].hidden) balance.value = state.coins.toLocaleString('ru-RU');
     showBalance(state.coins);
-  }
-
-  async function readArsenal(request: RequestArsenal, signal?: AbortSignal) {
-    const response = await request(undefined, signal);
-    if (!response.ok) throw Error();
-    return await response.json() as ArsenalState;
   }
 
   function prepare() {
@@ -318,7 +304,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     selectLevel(ownedLevel() || 1);
     for (let level = 1; level <= levelButtons.length; level++) {
       if (level === selectedLevel) continue;
-      const url = levelIcons[`../../assets/weapons/${item.id}/level${level}/icon.webp`];
+      const url = levelIcons[`./assets/weapons/${item.id}/level${level}/icon.webp`];
       if (url) preparePreview(url);
     }
     name.textContent = item.name;

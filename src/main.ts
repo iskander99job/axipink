@@ -1,3 +1,4 @@
+import type { WeaponLevel } from './network/arsenal-api';
 import { starterFighter, type FighterSelection } from './network/fighters-api';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
@@ -22,16 +23,16 @@ import './game-hud.css';
 
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
-  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter) {
-  return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission, fighter);
+  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
+  return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission, fighter, inventory);
 }
 
-export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void) {
-  return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal });
+export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly WeaponLevel[]>) {
+  return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal }, undefined, starterFighter, inventory);
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: (reopenDuel?: boolean) => void, mapId: MapId,
-  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, fighter: FighterSelection = starterFighter) {
+  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, fighter: FighterSelection = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
@@ -65,7 +66,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
     if (online) {
       const { RemoteBattle } = await import('./network/remote-battle');
-      remote = await RemoteBattle.load(online.network, world, terrain, emit, online.signal);
+      remote = await RemoteBattle.load(online.network, world, terrain, emit, online.signal, inventory);
     } else {
       physics = await PhysicsWorld.load(world, terrain, mapConfig, emit, fighter);
     }
@@ -330,7 +331,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     if (physics) {
       characterInput.clear();
       weaponInput.cancel();
-      battle = new BattleSession(physics, world, inputLocked, emit, difficulty, fighter);
+      battle = new BattleSession(physics, world, inputLocked, emit, difficulty, fighter, inventory);
     }
     orientation.bridge.setBattleActive(remote ? !remote.finished : true);
     // Draw the scene before returning to the lobby, which then dismisses the loading dialog.
