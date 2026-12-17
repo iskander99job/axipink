@@ -199,6 +199,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
 
   function updateArsenal(state: ArsenalState) {
     arsenal = state;
+    inventory.forEach(({ id }, index) => {
+      const base = state.weapons.find(({ weapon_key, level }) => weapon_key === id && level === 1);
+      catalog.setRank(index, base?.min_rank_id);
+    });
     balanceAvailable = true;
     if (!content[0].hidden) balance.value = state.coins.toLocaleString('ru-RU');
     showBalance(state.coins);
@@ -219,6 +223,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   function showGuest() {
     requestArsenal = undefined;
     arsenal = undefined;
+    inventory.forEach((_, index) => catalog.setRank(index));
     balanceAvailable = false;
     message = 'Для покупок войдите через MAX.';
     showContent();
@@ -299,7 +304,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     });
   });
 
-  mountCatalog(screen, inventory, 0, (item) => {
+  const catalog = mountCatalog(screen, inventory, 0, (item) => {
     selectedWeapon = item;
     selectLevel(ownedLevel() || 1);
     for (let level = 1; level <= levelButtons.length; level++) {

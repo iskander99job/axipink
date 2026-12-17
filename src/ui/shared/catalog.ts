@@ -29,14 +29,17 @@ export function mountCatalog<T extends Card>(
     image.alt = '';
     image.draggable = false;
     button.append(image);
-    if (item.level !== undefined) {
-      const level = document.createElement('span');
-      level.textContent = String(item.level);
-      button.append(level);
+    const badge = document.createElement('span');
+    button.append(badge);
+    function setRank(rank?: number) {
+      badge.hidden = rank === undefined;
+      badge.textContent = rank === undefined ? '' : String(rank);
+      button.setAttribute('aria-label', rank === undefined ? item.name : `${item.name}, ранг ${rank}`);
     }
+    setRank(item.level);
     button.addEventListener('click', () => select(index));
     grid.append(button);
-    return { button, image };
+    return { button, image, setRank };
   });
 
   function select(index: number, reveal = false) {
@@ -52,8 +55,13 @@ export function mountCatalog<T extends Card>(
   previous.addEventListener('click', () => select(selected - 1, true), { signal });
   next.addEventListener('click', () => select(selected + 1, true), { signal });
   select(initial, true);
-  return (index: number, url: string) => {
-    const { image } = cards[index];
-    if (image.getAttribute('src') !== url) image.src = url;
+  return {
+    setImage(index: number, url: string) {
+      const { image } = cards[index];
+      if (image.getAttribute('src') !== url) image.src = url;
+    },
+    setRank(index: number, rank?: number) {
+      cards[index].setRank(rank);
+    },
   };
 }

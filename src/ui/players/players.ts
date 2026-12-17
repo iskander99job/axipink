@@ -106,7 +106,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
       colors: ['#4cdef2', '#758cf3'] as const,
       image: fighterImage({ fighterKey: item.fighter_key, skin: item.selected_skin ?? 1 }, 'card'),
     }));
-    const setCardImage = mountCatalog(screen, cards, Math.max(0, available.findIndex(({ fighter_key }) => fighter_key === initial.fighterKey)), ({ item }) => {
+    const { setImage: setCardImage } = mountCatalog(screen, cards, Math.max(0, available.findIndex(({ fighter_key }) => fighter_key === initial.fighterKey)), ({ item }) => {
       fighter = state?.fighters.find(({ fighter_key }) => fighter_key === item.fighter_key) ?? item;
       skinNumber = fighter.selected_skin ?? 1;
       message = '';

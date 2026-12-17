@@ -68,6 +68,7 @@
   background: #fff;
   font-size: calc(33 * var(--unit));
 }
+.character-card span[hidden] { display: none; }
 .player-details { position: absolute; inset: 0; pointer-events: none; }
 .player-details button { pointer-events: auto; }
 .player-name {
