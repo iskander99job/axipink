@@ -30,7 +30,9 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/online' || github.ref == 'refs/heads/online-max-fix'
+    if: >-
+      github.ref == 'refs/heads/online' || github.ref == 'refs/heads/online-max-fix' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ch')
     needs: build
     runs-on: ubuntu-latest
     permissions:
