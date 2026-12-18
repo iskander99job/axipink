@@ -91,13 +91,13 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     }
     const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
     const equipped = (this.battle?.canAct ?? true) ? this.weapon.selected : undefined;
-    this.weaponView.mount(this.character, equipped, this.weapon.aim.angle);
+    const released = this.weaponView.mount(this.character, equipped, this.weapon.aim.angle);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
     this.weaponView.render(equipped, this.weapon.aim.angle, this.weapon.power);
     if (this.weapon.projectiles.count) {
-      this.projectileView.render(this.weapon.projectiles.poses(alpha), delta);
+      this.projectileView.render(this.weapon.projectiles.poses(alpha), delta, released);
     } else {
       this.projectileView.clear();
     }

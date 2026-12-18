@@ -1,3 +1,4 @@
+import { bearScale } from './weapon-pose';
 import grenadeLevel1 from './assets/weapons/grenade/level1/weapon.config.json';
 import grenadeLevel2 from './assets/weapons/grenade/level2/weapon.config.json';
 import grenadeLevel3 from './assets/weapons/grenade/level3/weapon.config.json';
@@ -52,9 +53,10 @@ export interface WeaponConfig<Behavior extends ProjectileBehavior = ProjectileBe
   id: WeaponId;
   level: number;
   label: string;
+  aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
   held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number; launchScale: number } };
+      poseOffset: Point & { angle: number }; motionWeight: number } };
   projectile: ProjectileGeometry & Behavior;
   minSpeed: number;
   maxSpeed: number;
@@ -72,7 +74,7 @@ interface WeaponLevelConfig {
   level: number;
   displayName: string;
   nativeFacing: string;
-  scale: number;
+  aimIndicator: { mode: string; offset: number };
   offset: Point;
   grip_near: Point;
   props: Record<keyof ExplosionConfig | 'minSpeed' | 'maxSpeed' | 'chargeSeconds' |
@@ -81,6 +83,7 @@ interface WeaponLevelConfig {
 }
 
 interface BazookaLevelConfig extends WeaponLevelConfig {
+  scale: number;
   pivot: Point;
   grip_far: Point;
   muzzle: Point;
@@ -88,24 +91,27 @@ interface BazookaLevelConfig extends WeaponLevelConfig {
 }
 
 interface GrenadeLevelConfig extends WeaponLevelConfig {
+  assetViewBox: number[];
   visualHold: string;
   arm: string;
   renderOrder: string;
   armPoseOffset: Point & { angle: number };
   nearArmMotionWeight: number;
-  props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds' | 'launchScale', WeaponStat>;
+  props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds', WeaponStat>;
 }
 
 function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config: WeaponLevelConfig,
-  placement: Pick<WeaponConfig['held'], 'pivot' | 'muzzle' | 'farGrip' | 'oneHand'>,
+  placement: Pick<WeaponConfig['held'], 'scale' | 'pivot' | 'muzzle' | 'farGrip' | 'oneHand'>,
   behavior: Behavior,
 ): WeaponConfig<Behavior> {
   const { props, level } = config;
+  const { mode, offset } = config.aimIndicator;
+  if (mode !== 'muzzle' && mode !== 'character') throw Error('Некорректная привязка индикатора прицеливания.');
   const directory = `${id}/level${level}`;
   return {
-    id, level, label: config.displayName,
+    id, level, label: config.displayName, aimIndicator: { mode, offset },
     held: { art: `${directory}/${id}`, minAimAngle: props.minAimAngle.value, maxAimAngle: props.maxAimAngle.value,
-      scale: config.scale, mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
+      mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
       nearGrip: config.grip_near, ...placement },
     projectile: {
       art: `${directory}/${behavior.mode === 'impact' ? 'rocket' : id}`, width: props.projectileWidth.value,
@@ -122,7 +128,7 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
 }
 
 function createBazooka(config: BazookaLevelConfig) {
-  return createWeapon('bazooka', config, { pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle },
+  return createWeapon('bazooka', config, { scale: config.scale, pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle },
     { mode: 'impact', lifetime: config.props.lifetime.value });
 }
 
@@ -131,9 +137,9 @@ function createGrenade(config: GrenadeLevelConfig) {
   if (config.visualHold !== 'one-handed' || (arm !== 'arm_near' && arm !== 'arm_far') ||
       config.renderOrder !== `before:${arm}`) throw Error('Некорректная конфигурация одноручного оружия.');
   return createWeapon('grenade', config, {
+    scale: props.projectileWidth.value / (config.assetViewBox[2] * bearScale),
     pivot: config.grip_near, muzzle: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
-    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight,
-      launchScale: props.launchScale.value },
+    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight },
   }, {
     mode: 'timer', fuseSeconds: props.fuseSeconds.value, friction: props.friction.value,
     spinSpeed: props.spinSpeed.value, angularDamping: props.angularDamping.value, warningSeconds: props.warningSeconds.value,

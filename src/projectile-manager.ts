@@ -14,6 +14,7 @@ interface Projectile {
   config: WeaponConfig;
   previous: Point;
   angle: number;
+  flipX?: boolean;
   age: number;
   fuseAt: number;
   lastBounce: number;
@@ -26,6 +27,7 @@ export interface ProjectilePose extends Point {
   art: string;
   rocketTrail?: boolean;
   flashRed?: boolean;
+  flipX?: boolean;
   angle: number;
   pivot: Point;
   width: number;
@@ -125,7 +127,8 @@ export class ProjectileManager {
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
-      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, age: 0,
+      const flipX = config.held.oneHand ? facing !== config.held.nativeDirection : undefined;
+      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, flipX, age: 0,
         fuseAt: Infinity, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
@@ -219,7 +222,7 @@ export class ProjectileManager {
       const remaining = entry.fuseAt - entry.age;
       const flashRed = projectile.mode === 'timer' && remaining <= projectile.warningSeconds + 1e-9 &&
         Math.floor((projectile.warningSeconds - remaining + 1e-9) * 8) % 2 === 0;
-      yield { id: entry.id, art: projectile.art, rocketTrail: projectile.mode === 'impact', flashRed,
+      yield { id: entry.id, art: projectile.art, rocketTrail: projectile.mode === 'impact', flashRed, flipX: entry.flipX,
         x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
         y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
         pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };

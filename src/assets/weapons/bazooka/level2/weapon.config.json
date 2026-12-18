@@ -112,5 +112,9 @@
     "x": 468.5,
     "y": 127
   },
-  "renderOrder": "before:arm_far"
+  "renderOrder": "before:arm_far",
+  "aimIndicator": {
+    "mode": "muzzle",
+    "offset": 2
+  }
 }

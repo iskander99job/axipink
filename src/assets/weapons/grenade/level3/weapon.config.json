@@ -105,11 +105,6 @@
       "name": "Длительность мигания",
       "value": 1,
       "hiddenInShop": true
-    },
-    "launchScale": {
-      "name": "Масштаб смещения точки броска",
-      "value": 0.38,
-      "hiddenInShop": true
     }
   },
   "arsenalUi": {
@@ -131,7 +126,6 @@
     341
   ],
   "renderOrder": "before:arm_near",
-  "scale": 1.50,
   "offset": {
     "x": 0,
     "y": 0
@@ -145,5 +139,9 @@
   "grip_near": {
     "x": 245,
     "y": 180
+  },
+  "aimIndicator": {
+    "mode": "character",
+    "offset": 28
   }
 }

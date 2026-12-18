@@ -337,6 +337,10 @@ for (const family of await readdir(weaponsDir, { withFileTypes: true })) {
     for (const [file, art] of files) {
       try {
         const [layer] = compile(await readFile(new URL(file, levelDir), 'utf8'), false, undefined, 0.055);
+        if (file === 'weapon.svg' && config.visualHold === 'one-handed' &&
+            JSON.stringify(config.assetViewBox) !== JSON.stringify(numbers(layer.viewBox))) {
+          throw Error('assetViewBox does not match the weapon SVG');
+        }
         await writeFile(new URL(`${art}.bin`, targetDir), encode(layer));
       } catch (cause) {
         throw Error(`Failed to compile ${family.name}/${entry.name}/${file}`, { cause });

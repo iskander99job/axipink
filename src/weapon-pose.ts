@@ -49,7 +49,7 @@ export function weaponFrame(held: HeldWeapon, body: PartPose, aim: number, progr
   const mountY = animated ? p.y + body.y + bx * Math.sin(bodyAngle) + by * Math.cos(bodyAngle) : held.mount.y;
   const recoilOffset = -nativeDirection * motion.recoilDistance * recoil;
   return {
-    angle, cos, sin, bodyAngle,
+    angle, cos, sin,
     x: mountX + recoilOffset * cos, y: mountY + recoilOffset * sin,
     sx: held.scale * nativeDirection * (held.nativeDirection ?? 1),
   };
@@ -62,12 +62,12 @@ export function weaponPoint(held: HeldWeapon, frame: ReturnType<typeof weaponFra
 }
 
 type OneHand = NonNullable<HeldWeapon['oneHand']>;
-export function oneHandArm(hold: OneHand, base: PartPose): PartPose {
+function oneHandArm(hold: OneHand, base: PartPose): PartPose {
   const offset = hold.poseOffset;
   return { ...base, x: base.x + offset.x, y: base.y + offset.y, angle: base.angle * hold.motionWeight + offset.angle };
 }
 
-export function oneHandGrip(held: HeldWeapon) {
+function oneHandGrip(held: HeldWeapon) {
   const { grip } = rig.parts[held.oneHand!.arm];
   return { x: grip.x + held.mount.x, y: grip.y + held.mount.y };
 }
@@ -81,31 +81,36 @@ function rotatedPoint(point: Point, pivot: Point, pose: PartPose): Point {
   };
 }
 
-function oneHandMuzzle(held: HeldWeapon, body: PartPose, baseArm: PartPose) {
+export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose) {
   const hold = held.oneHand!;
-  const grip = oneHandGrip(held);
-  grip.x += (held.muzzle.x - held.pivot.x) * hold.launchScale * nativeDirection * (held.nativeDirection ?? 1);
-  grip.y += (held.muzzle.y - held.pivot.y) * hold.launchScale;
-  return rotatedPoint(rotatedPoint(grip, pivots[hold.arm], oneHandArm(hold, baseArm)), pivots.body, body);
+  const arm = oneHandArm(hold, baseArm);
+  const position = rotatedPoint(rotatedPoint(oneHandGrip(held), pivots[hold.arm], arm), pivots.body, body);
+  const angle = (arm.angle + body.angle) * radians;
+  return { ...position, angle, cos: Math.cos(angle), sin: Math.sin(angle),
+    sx: held.scale * nativeDirection * (held.nativeDirection ?? 1), arm };
+}
+
+export function aimDirection(aim: number, facing: number): Point {
+  return { x: facing * Math.cos(aim), y: -Math.sin(aim) };
 }
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
   roll: number, progress: number, recoil: number, arm = neutralBody) {
-  const frame = held.oneHand ? undefined : weaponFrame(held, body, aim, progress, recoil);
-  const muzzle = frame ? weaponPoint(held, frame, held.muzzle) : oneHandMuzzle(held, body, arm);
+  const frame = held.oneHand ? oneHandFrame(held, body, arm) : weaponFrame(held, body, aim, progress, recoil);
+  const muzzle = weaponPoint(held, frame, held.muzzle);
   const mirror = direction * nativeDirection;
   const pivot = backflip.rotationPivot;
   const x = centerX + (muzzle.x - centerX) * mirror - pivot.x;
   const y = muzzle.y - pivot.y;
   const cos = Math.cos(roll), sin = Math.sin(roll);
-  const barrelX = direction * (frame?.cos ?? Math.cos(aim));
-  const barrelY = frame ? nativeDirection * frame.sin : -Math.sin(aim);
+  const barrelX = direction * frame.cos;
+  const barrelY = nativeDirection * frame.sin;
   return {
     muzzle: {
       x: (pivot.x + x * cos - y * sin - centerX) * bearScale,
       y: capsuleHalfHeight + (pivot.y + x * sin + y * cos - walk.groundY) * bearScale,
     },
-    direction: held.oneHand ? { x: barrelX, y: barrelY } :
+    direction: held.oneHand ? aimDirection(aim, direction) :
       { x: barrelX * cos - barrelY * sin, y: barrelX * sin + barrelY * cos },
   };
 }

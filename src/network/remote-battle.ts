@@ -476,7 +476,7 @@ export class RemoteBattle implements WeaponInputPort {
         }
       }
     }
-    this.weaponView.mount(actor, equipped, angle);
+    const released = this.weaponView.mount(actor, equipped, angle);
     const localFocus = this.renderLocalFighter(now, delta, latest, from, to, alpha, exploded);
     this.fighters.forEach((fighter, slot) => {
       if (slot !== localSlot) fighter.render(from.fighters[slot], to.fighters[slot], alpha, delta);
@@ -490,7 +490,7 @@ export class RemoteBattle implements WeaponInputPort {
     } else {
       const projectileDelta = this.network.paused ? 0 : delta;
       if (alpha === 1 || !to.projectiles.length) {
-        this.projectileView.render(shown.projectiles, projectileDelta);
+        this.projectileView.render(shown.projectiles, projectileDelta, released);
       } else {
         const end = new Map(to.projectiles.map((pose) => [pose.id, pose]));
         this.projectileView.render(shown.projectiles.map((pose) => {
@@ -499,7 +499,7 @@ export class RemoteBattle implements WeaponInputPort {
           const difference = next.angle - pose.angle;
           return { ...pose, x: mix(pose.x, next.x, alpha), y: mix(pose.y, next.y, alpha),
             angle: pose.angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha };
-        }), projectileDelta);
+        }), projectileDelta, released);
       }
     }
     if (latest.result && !this.resultAnnounced && 'winnerId' in latest.result) {

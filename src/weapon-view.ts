@@ -3,6 +3,7 @@ import type { Container } from 'pixi.js';
 import type { CharacterRenderer } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
 import type { WeaponConfig } from './weapon-config';
+import { aimDirection } from './weapon-pose';
 
 interface WeaponActor {
   view: Container;
@@ -13,8 +14,7 @@ interface WeaponActor {
 
 const chargeLength = 50.4;
 const chargeRadius = 7.2;
-const chargeGap = 2;
-const cursorDistance = chargeGap + chargeLength + 8;
+const cursorDistance = chargeLength + 8;
 const chargeSteps = 30;
 const firstRadius = 3.96;
 const centerStep = (chargeLength - firstRadius - chargeRadius) / (chargeSteps - 1);
@@ -50,8 +50,12 @@ export class WeaponView {
 
   mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number) {
     const hold = active && config && (active.canAim || config.held.oneHand);
+    const release = active && this.heldBy === active && !config && active.view.visible
+      ? active.renderer.heldProjectilePose() : undefined;
     if (this.heldBy !== active || !hold) this.detach();
-    if (!config || !active || !hold) return;
+    if (!config || !active || !hold) return release && active ? {
+      ...release, x: active.view.x + release.x, y: active.view.y + release.y,
+    } : undefined;
     this.heldBy = active;
     active.renderer.setWeapon(config.held, angle, this.art.instantiate);
   }
@@ -62,12 +66,15 @@ export class WeaponView {
     this.cursor.visible = visible;
     this.setChargeSteps(visible ? Math.floor(Math.min(1, Math.max(0, power)) * chargeSteps) : 0);
     if (!active || !config || !visible) return;
-    const { muzzle, direction } = active.renderer.weaponRay(config.held, angle, active.facing);
-    const x = active.view.x + muzzle.x;
-    const y = active.view.y + muzzle.y;
+    const { mode, offset } = config.aimIndicator;
+    const { muzzle, direction } = mode === 'muzzle'
+      ? active.renderer.weaponRay(config.held, angle, active.facing)
+      : { muzzle: undefined, direction: aimDirection(angle, active.facing) };
+    const x = active.view.x + (muzzle?.x ?? 0) + direction.x * offset;
+    const y = active.view.y + (muzzle?.y ?? 0) + direction.y * offset;
     this.cursor.position.set(x + direction.x * cursorDistance, y + direction.y * cursorDistance);
     if (this.charge.visible) {
-      this.charge.position.set(x + direction.x * chargeGap, y + direction.y * chargeGap);
+      this.charge.position.set(x, y);
       this.charge.rotation = Math.atan2(direction.y, direction.x);
     }
   }
