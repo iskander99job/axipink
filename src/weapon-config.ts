@@ -41,7 +41,7 @@ export interface WeaponConfig {
   label: string;
   held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number } };
+      poseOffset: Point & { angle: number }; motionWeight: number; launchScale: number } };
   projectile: { art: string; width: number; pivot: Point; radius: number; gravityScale: number; restitution: number;
     lifetime: number } & (
     { mode: 'impact' } |
@@ -83,7 +83,7 @@ interface GrenadeLevelConfig extends WeaponLevelConfig {
   renderOrder: string;
   armPoseOffset: Point & { angle: number };
   nearArmMotionWeight: number;
-  props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds', WeaponStat>;
+  props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds' | 'launchScale', WeaponStat>;
 }
 
 function createWeapon(id: WeaponId, config: WeaponLevelConfig,
@@ -123,7 +123,8 @@ function createGrenade(config: GrenadeLevelConfig) {
       config.renderOrder !== `before:${arm}`) throw Error('Некорректная конфигурация одноручного оружия.');
   return createWeapon('grenade', config, {
     pivot: config.grip_near, muzzle: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
-    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight },
+    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight,
+      launchScale: props.launchScale.value },
   }, {
     mode: 'timer', fuseSeconds: props.fuseSeconds.value, friction: props.friction.value,
     spinSpeed: props.spinSpeed.value, angularDamping: props.angularDamping.value, warningSeconds: props.warningSeconds.value,

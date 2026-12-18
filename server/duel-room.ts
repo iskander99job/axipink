@@ -538,6 +538,7 @@ export class CreatorRoom extends Room {
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs: this.onlinePauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, loadouts: this.loadouts, activeWeapon: weapon.selected.id,
+      selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
       canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,

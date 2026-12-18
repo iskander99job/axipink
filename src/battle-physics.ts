@@ -26,6 +26,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected readonly characters: Actor[] = [];
   protected activeIndex = 0;
   private loadouts: readonly WeaponLevels[] = [];
+  private readonly selectedWeapons: WeaponId[] = [];
   protected battle?: BattlePort;
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
@@ -72,12 +73,18 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   setLoadouts(loadouts: readonly WeaponLevels[]) {
     this.loadouts = loadouts;
-    this.weapon.select(defaultWeapon, loadouts[this.activeIndex]?.bazooka);
+    const selected = this.selectedWeaponAt(this.activeIndex);
+    this.weapon.select(selected, loadouts[this.activeIndex]?.[selected]);
+  }
+
+  selectedWeaponAt(slot: number) {
+    return this.selectedWeapons[slot] ?? defaultWeapon;
   }
 
   equipWeapon(id: WeaponId) {
     const level = this.loadouts[this.activeIndex]?.[id] ?? (id === defaultWeapon ? 1 : undefined);
     if (!level || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
+    this.selectedWeapons[this.activeIndex] = id;
     this.weapon.select(id, level);
     return true;
   }
@@ -85,6 +92,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
     this.loadouts = [];
+    this.selectedWeapons.length = 0;
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -251,7 +259,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length) {
       const changed = index !== this.activeIndex;
       this.activeIndex = index;
-      this.weapon.select(defaultWeapon, this.loadouts[index]?.bazooka);
+      const selected = this.selectedWeaponAt(index);
+      this.weapon.select(selected, this.loadouts[index]?.[selected]);
       if (changed) this.bringActiveCharacterToFront();
     }
   }

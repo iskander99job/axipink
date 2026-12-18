@@ -9,7 +9,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { bazookaAt, defaultWeapon, ownedWeapons } from './weapon-config';
+import { bazookaAt, ownedWeapons } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -87,7 +87,7 @@ export class BattleSession extends DuelRules {
         emit({ type: 'defeat' });
         return true;
       }, Promise.resolve(inventory));
-    this.selectedWeapon = () => physics.weapon.selected.id;
+    this.selectedWeapon = () => physics.selectedWeaponAt(0);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
     physics.setLoadouts([this.loadout, { bazooka: 1 }]);
@@ -121,7 +121,7 @@ export class BattleSession extends DuelRules {
 
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
-    this.hud.setWeapons(this.loadout, this.botTurn ? defaultWeapon : this.selectedWeapon());
+    this.hud.setWeapons(this.loadout, this.selectedWeapon());
     this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result }, this.hpAt, this.viewAt);
   }
 

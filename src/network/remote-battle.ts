@@ -33,14 +33,15 @@ const mix = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
 const fullTurn = 2 * Math.PI;
 const aimEpsilon = 1e-10;
 
-function activeWeapon(snapshot: BattleSnapshot) {
-  const id = isBattleWeapon(snapshot.activeWeapon) ? snapshot.activeWeapon : defaultWeapon;
-  const level = snapshot.loadouts?.[snapshot.activeSlot]?.[id] ?? snapshot.bazookaLevels?.[snapshot.activeSlot];
+function selectedWeapon(snapshot: BattleSnapshot, slot: number) {
+  const selection = snapshot.selectedWeapons?.[slot] ?? (slot === snapshot.activeSlot ? snapshot.activeWeapon : undefined);
+  const id = isBattleWeapon(selection) ? selection : defaultWeapon;
+  const level = snapshot.loadouts?.[slot]?.[id] ?? (id === defaultWeapon ? snapshot.bazookaLevels?.[slot] : undefined);
   return weaponAt(id, level);
 }
 
 function equippedAt(snapshot: BattleSnapshot) {
-  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? activeWeapon(snapshot) : undefined;
+  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? selectedWeapon(snapshot, snapshot.activeSlot) : undefined;
 }
 
 function aimInRange(angle: number, { minAimAngle, maxAimAngle }: WeaponConfig['held']) {
@@ -193,7 +194,7 @@ export class RemoteBattle implements WeaponInputPort {
   get canAim() { return this.canControl; }
   get aimLimits() {
     const state = this.network.latest;
-    return (state && this.localTurn ? activeWeapon(state) : bazookaAt()).held;
+    return (state ? selectedWeapon(state, this.network.info.slot) : bazookaAt()).held;
   }
   get angle() {
     const state = this.network.latest;
@@ -516,7 +517,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.hud.setPlayers(players);
     const slot = this.network.info.slot;
     this.hud.setWeapons(state.loadouts?.[slot] ?? { bazooka: state.bazookaLevels?.[slot] ?? 1 },
-      state.activeSlot === slot ? activeWeapon(state).id : defaultWeapon);
+      selectedWeapon(state, slot).id);
     players.forEach(({ appearance }, slot) => {
       if (!appearance || this.appearances[slot] === appearance) return;
       const previous = this.appearances[slot];

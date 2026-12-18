@@ -13,12 +13,12 @@
     },
     "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 420,
+      "value": 540,
       "hiddenInShop": true
     },
     "minSpeed": {
       "name": "Минимальная скорость",
-      "value": 80,
+      "value": 170,
       "hiddenInShop": true
     },
     "chargeSeconds": {
@@ -63,7 +63,7 @@
     },
     "gravityScale": {
       "name": "Множитель гравитации",
-      "value": 1,
+      "value": 0.7,
       "hiddenInShop": true
     },
     "restitution": {
@@ -110,6 +110,11 @@
       "name": "Длительность мигания",
       "value": 1,
       "hiddenInShop": true
+    },
+    "launchScale": {
+      "name": "Масштаб смещения точки броска",
+      "value": 0.38,
+      "hiddenInShop": true
     }
   },
   "arsenalUi": {
@@ -131,7 +136,7 @@
     341
   ],
   "renderOrder": "before:arm_near",
-  "scale": 0.38,
+  "scale": 0.50,
   "offset": {
     "x": 0,
     "y": 0

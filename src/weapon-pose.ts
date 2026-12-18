@@ -84,8 +84,8 @@ function rotatedPoint(point: Point, pivot: Point, pose: PartPose): Point {
 function oneHandMuzzle(held: HeldWeapon, body: PartPose, baseArm: PartPose) {
   const hold = held.oneHand!;
   const grip = oneHandGrip(held);
-  grip.x += (held.muzzle.x - held.pivot.x) * held.scale * nativeDirection * (held.nativeDirection ?? 1);
-  grip.y += (held.muzzle.y - held.pivot.y) * held.scale;
+  grip.x += (held.muzzle.x - held.pivot.x) * hold.launchScale * nativeDirection * (held.nativeDirection ?? 1);
+  grip.y += (held.muzzle.y - held.pivot.y) * hold.launchScale;
   return rotatedPoint(rotatedPoint(grip, pivots[hold.arm], oneHandArm(hold, baseArm)), pivots.body, body);
 }
 

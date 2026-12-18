@@ -53,10 +53,8 @@ export class BattleHud {
     grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="grenade"]')!,
   };
   private readonly pickedWeapon = this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!;
-  private readonly equippedIcon = this.inventoryButton.querySelector<HTMLImageElement>('img')!;
   private readonly displayedLevels: Partial<Record<WeaponId, number>> = {};
   private displayedSelection?: WeaponId;
-  private displayedSelectionLevel?: number;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
@@ -206,15 +204,11 @@ export class BattleHud {
   setWeapons(levels: WeaponLevels, selected: WeaponId) {
     this.setWeaponSlot('bazooka', levels.bazooka ?? 1);
     this.setWeaponSlot('grenade', levels.grenade);
-    const level = levels[selected] ?? 1;
-    if (selected === this.displayedSelection && level === this.displayedSelectionLevel) return;
+    if (selected === this.displayedSelection) return;
     this.displayedSelection = selected;
-    this.displayedSelectionLevel = level;
     this.pickedWeapon.textContent = weaponNames[selected];
     this.weaponSlots.bazooka.setAttribute('aria-pressed', String(selected === 'bazooka'));
     this.weaponSlots.grenade.setAttribute('aria-pressed', String(selected === 'grenade'));
-    this.equippedIcon.src = this.weaponIcon(selected, level);
-    this.inventoryButton.setAttribute('aria-label', `Инвентарь · ${weaponNames[selected]}`);
   }
 
   private weaponIcon(key: WeaponId, level: number) {

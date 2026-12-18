@@ -77,6 +77,7 @@ export interface BattleSnapshot {
   bazookaLevels?: readonly [number, number];
   loadouts?: readonly [WeaponLevels, WeaponLevels];
   activeWeapon?: WeaponId;
+  selectedWeapons?: readonly [WeaponId, WeaponId];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];
   terrainRevision: TerrainRevision;
