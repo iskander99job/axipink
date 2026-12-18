@@ -9,7 +9,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { weapons } from './weapon-config';
+import { bazookaAt } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -18,7 +18,7 @@ export class BattleSession extends DuelRules {
   private readonly botId?: string;
   private readonly hud: BattleHud;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory: readonly WeaponLevel[] = []) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -34,7 +34,7 @@ export class BattleSession extends DuelRules {
     const { players, fighters } = this.core.participants;
     if (difficulty) {
       this.botId = players[1].id;
-      const weapon = weapons.bazooka;
+      const weapon = bazookaAt();
       const session = this;
       this.bot = new BotController(botProfiles[difficulty], {
         get position() { return physics.character.position; },
@@ -79,9 +79,12 @@ export class BattleSession extends DuelRules {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
-      }, inventory);
+      }, Promise.resolve(inventory));
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
+    const playerBazookaLevel = inventory.find(item => item.weapon_key === 'bazooka')?.level ?? 1;
+    physics.setBazookaLevels([playerBazookaLevel, 1]);
+    this.hud.setBazookaLevel(playerBazookaLevel);
   }
 
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }

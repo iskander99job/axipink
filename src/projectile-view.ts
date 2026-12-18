@@ -31,7 +31,7 @@ export class ProjectileView {
       node.rotation = pose.angle;
       visible.add(pose.id);
       this.followTarget = node;
-      if (pose.art === 'rocket') {
+      if (pose.rocketTrail ?? pose.art === 'rocket') {
         entry.trailIn -= Math.min(delta, trailInterval);
         if (entry.trailIn <= 0) {
           entry.trailIn += trailInterval;

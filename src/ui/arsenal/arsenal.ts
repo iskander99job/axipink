@@ -1,9 +1,9 @@
 import { readArsenal, type ArsenalPurchase, type ArsenalState, type RequestArsenal } from '../../network/arsenal-api';
 import { levelIcons, weaponNames } from '../../weapon-assets';
+import type { WeaponStat } from '../../weapon-config';
 import { mountCatalog } from '../shared/catalog';
 
-const statKeys = ['damage', 'speed', 'radius'] as const;
-type WeaponProps = Record<(typeof statKeys)[number], { name: string; value: number }>;
+type WeaponProps = Record<string, WeaponStat>;
 
 const levelConfigs = import.meta.glob<{ arsenalUi?: { y: number }; props?: WeaponProps }>(
   '../../assets/weapons/*/level[123]/weapon.config.json', { eager: true, import: 'default' },
@@ -69,11 +69,12 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
   const name = screen.querySelector<HTMLElement>('#arsenal-character-name')!;
   const info = screen.querySelector<HTMLElement>('#arsenal-character-info')!;
   const stats = screen.querySelector<HTMLElement>('.character-stats')!;
-  const statRows = statKeys.map((key) => {
-    const value = screen.querySelector<HTMLElement>(`#weapon-${key}`)!;
-    const label = value.parentElement!.querySelector<HTMLElement>('dt span')!;
-    return { key, label, value };
-  });
+  const statList = stats.querySelector('dl')!;
+  const statTemplates = new Map(Array.from(statList.querySelectorAll<HTMLElement>('[data-stat]'),
+    row => [row.dataset.stat!, row] as const));
+  const defaultStat = statTemplates.get('damage')!;
+  statTemplates.set('maxDamage', defaultStat);
+  statTemplates.set('damageRadius', statTemplates.get('radius')!);
 
   const levels = screen.querySelector<HTMLElement>('.arsenal-levels')!;
   const levelButtons = levels.querySelectorAll<HTMLButtonElement>('.arsenal-level-options button');
@@ -175,8 +176,8 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     levels.hidden = availableLevels <= 1;
     const comparisonLevel = currentLevel || 1;
     const current = levelConfigs[`../../assets/weapons/${selectedWeapon.id}/level${comparisonLevel}/weapon.config.json`]?.props;
-    const selected = config.props;
-    stats.hidden = !selected;
+    const selected = Object.entries(config.props ?? {}).filter(([, stat]) => !stat.hiddenInShop);
+    stats.hidden = selected.length === 0;
     const offer = arsenal?.weapons.find(({ weapon_key, level: target }) =>
       weapon_key === selectedWeapon.id && target === level);
     const hasUpgradeOffer = !!offer && level > currentLevel;
@@ -206,12 +207,12 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     action.textContent = level > 1 ? 'Улучшить' : 'Купить';
     price.textContent = cost ?? '';
     upgradeButton.setAttribute('aria-label', `${action.textContent} за ${cost ?? ''} монет`);
-    if (selected) {
-      for (const { key, label, value } of statRows) {
-        label.textContent = selected[key].name;
-        renderStat(value, current?.[key].value ?? selected[key].value, selected[key].value);
-      }
-    }
+    statList.replaceChildren(...selected.map(([key, stat]) => {
+      const row = (statTemplates.get(key) ?? defaultStat).cloneNode(true) as HTMLElement;
+      row.querySelector('dt span')!.textContent = stat.name;
+      renderStat(row.querySelector('dd')!, current?.[key]?.value ?? stat.value, stat.value);
+      return row;
+    }));
   }
 
   function updateArsenal(state: ArsenalState) {

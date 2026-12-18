@@ -88,6 +88,7 @@ export class CreatorRoom extends Room {
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
   private mapId!: MapId;
+  private bazookaLevels: readonly [number, number] = [1, 1];
 
   async onCreate({ arenas, polygons, inviteId, pool }: RoomOptions) {
     if (!inviteId || !pool) throw Error('Нет приглашения.');
@@ -112,7 +113,12 @@ export class CreatorRoom extends Room {
     this.terrain = new TerrainState(polygons, source);
     this.hash = terrainHash(this.terrain);
     this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
-      (cue) => this.cues.push(cue), (...args) => new CharacterController(...args));
+      (cue) => {
+        if (cue.type === 'rocket-shot') {
+          cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
+        }
+        this.cues.push(cue);
+      }, (...args) => new CharacterController(...args));
     this.rules = new DuelRules(this.physics, { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds }, randomUUID, (event) => {
       if (event.damage) this.cues.push({ type: 'damage' });
       if (event.dead) this.cues.push({ type: 'death' });
@@ -287,7 +293,9 @@ export class CreatorRoom extends Room {
           current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
         });
       }
-      if (!status.start) return;
+      if (!status.bazookaLevels) return;
+      this.bazookaLevels = status.bazookaLevels;
+      this.physics.setBazookaLevels(this.bazookaLevels);
       this.inviteTimeout?.clear();
     } catch {
       void this.disconnect();
@@ -525,7 +533,7 @@ export class CreatorRoom extends Room {
     const { weapon, character } = this.physics;
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs: this.onlinePauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
-      phase, remaining, wind, result: core.result, rewards: this.confirmedResult?.rewards,
+      phase, remaining, wind, bazookaLevels: this.bazookaLevels, result: core.result, rewards: this.confirmedResult?.rewards,
       canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {

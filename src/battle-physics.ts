@@ -24,6 +24,7 @@ const noInput = () => idleCommand;
 export class BattlePhysics<Actor extends CharacterController = CharacterController> {
   protected readonly characters: Actor[] = [];
   protected activeIndex = 0;
+  private bazookaLevels: readonly number[] = [];
   protected battle?: BattlePort;
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
@@ -68,8 +69,14 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (!this.battle) this.resizeRoster(count);
   }
 
+  setBazookaLevels(levels: readonly number[]) {
+    this.bazookaLevels = levels;
+    this.weapon.selectBazooka(levels[this.activeIndex]);
+  }
+
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
+    this.bazookaLevels = [];
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -234,8 +241,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
-      this.weapon.detach();
       this.activeIndex = index;
+      this.weapon.selectBazooka(this.bazookaLevels[index]);
       this.bringActiveCharacterToFront();
     }
   }

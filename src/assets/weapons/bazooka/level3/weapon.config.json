@@ -3,17 +3,88 @@
   "level": 3,
   "displayName": "Базука",
   "props": {
-    "damage": {
-      "name": "Максимальный урон",
+    "maxDamage": {
+      "name": "Макс. урон",
+      "value": 40
+    },
+    "damageRadius": {
+      "name": "Радиус урона",
       "value": 70
     },
-    "speed": {
+    "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 540
+      "value": 540,
+      "hiddenInShop": true
     },
-    "radius": {
+    "minSpeed": {
+      "name": "Минимальная скорость",
+      "value": 170,
+      "hiddenInShop": true
+    },
+    "chargeSeconds": {
+      "name": "Время заряда",
+      "value": 1.1,
+      "hiddenInShop": true
+    },
+    "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 54
+      "value": 46,
+      "hiddenInShop": true
+    },
+    "forceRadius": {
+      "name": "Радиус отбрасывания",
+      "value": 85,
+      "hiddenInShop": true
+    },
+    "impulseSpeed": {
+      "name": "Скорость отбрасывания",
+      "value": 260,
+      "hiddenInShop": true
+    },
+    "projectileRadius": {
+      "name": "Радиус ракеты",
+      "value": 3.1,
+      "hiddenInShop": true
+    },
+    "projectileWidth": {
+      "name": "Ширина модели ракеты",
+      "value": 11,
+      "hiddenInShop": true
+    },
+    "projectilePivotX": {
+      "name": "Точка привязки ракеты по X",
+      "value": 300,
+      "hiddenInShop": true
+    },
+    "projectilePivotY": {
+      "name": "Точка привязки ракеты по Y",
+      "value": 200,
+      "hiddenInShop": true
+    },
+    "gravityScale": {
+      "name": "Множитель гравитации",
+      "value": 0.7,
+      "hiddenInShop": true
+    },
+    "restitution": {
+      "name": "Коэффициент упругости",
+      "value": 0,
+      "hiddenInShop": true
+    },
+    "lifetime": {
+      "name": "Время жизни ракеты",
+      "value": 7,
+      "hiddenInShop": true
+    },
+    "minAimAngle": {
+      "name": "Минимальный угол прицеливания",
+      "value": -90,
+      "hiddenInShop": true
+    },
+    "maxAimAngle": {
+      "name": "Максимальный угол прицеливания",
+      "value": 90,
+      "hiddenInShop": true
     }
   },
   "arsenalUi": {
@@ -41,7 +112,5 @@
     "x": 490.5,
     "y": 127
   },
-  "minAimAngle": -90,
-  "maxAimAngle": 90,
   "renderOrder": "before:arm_far"
 }

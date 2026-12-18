@@ -13,7 +13,7 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
-import { maxAimAngle, minAimAngle, weapons } from '../weapon-config';
+import { bazookaAt } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { BattleClient } from './battle-client';
@@ -30,17 +30,21 @@ const temporaryInterruptions = new Set([
 ]);
 
 const mix = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
-const minAim = minAimAngle * Math.PI / 180;
-const maxAim = maxAimAngle * Math.PI / 180;
-const aimCenter = (minAim + maxAim) / 2;
 const fullTurn = 2 * Math.PI;
 const aimEpsilon = 1e-10;
 
-function equippedAt(snapshot: BattleSnapshot) {
-  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? weapons.bazooka : undefined;
+function activeBazooka(snapshot: BattleSnapshot) {
+  return bazookaAt(snapshot.bazookaLevels?.[snapshot.activeSlot]);
 }
 
-function aimInRange(angle: number) {
+function equippedAt(snapshot: BattleSnapshot) {
+  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? activeBazooka(snapshot) : undefined;
+}
+
+function aimInRange(angle: number, { minAimAngle, maxAimAngle }: WeaponConfig['held']) {
+  const minAim = minAimAngle * Math.PI / 180;
+  const maxAim = maxAimAngle * Math.PI / 180;
+  const aimCenter = (minAim + maxAim) / 2;
   if (!Number.isFinite(angle)) return;
   if (angle >= minAim && angle <= maxAim) return angle;
 
@@ -182,6 +186,7 @@ export class RemoteBattle implements WeaponInputPort {
   get canMove() { return this.network.connected && !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
+  get aimLimits() { return bazookaAt(this.network.latest?.bazookaLevels?.[this.network.info.slot]).held; }
   get angle() {
     const state = this.network.latest;
     return state && this.desiredTurn === state.turn ? this.desiredAngle : state?.angle ?? 0;
@@ -433,7 +438,10 @@ export class RemoteBattle implements WeaponInputPort {
     for (const cue of this.network.drainCues()) {
       if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'explosion') exploded = true;
-      if (cue.type === 'rocket-shot') this.fighters[latest.activeSlot]?.renderer.playRecoil(weapons.bazooka.held);
+      if (cue.type === 'rocket-shot') {
+        const slot = cue.slot ?? latest.activeSlot;
+        this.fighters[slot]?.renderer.playRecoil(bazookaAt(latest.bazookaLevels?.[slot]).held);
+      }
       this.emit(cue);
     }
     const localSlot = this.network.info.slot;
@@ -444,10 +452,10 @@ export class RemoteBattle implements WeaponInputPort {
         equipped = undefined;
         angle = 0;
       } else {
-        const shownAngle = aimInRange(angle);
+        const shownAngle = aimInRange(angle, equipped.held);
         angle = shownAngle ?? angle;
         if (alpha < 1 && shownAngle !== undefined && compatibleAim(from, to, equipped)) {
-          const otherAngle = aimInRange(to.angle);
+          const otherAngle = aimInRange(to.angle, equipped.held);
           if (otherAngle !== undefined) {
             // Both angles lie in the same legal arc. Interpolate within it,
             // even for the two endpoints of a half turn.
@@ -495,6 +503,7 @@ export class RemoteBattle implements WeaponInputPort {
     if (!state) return;
     const { players } = this.network.info;
     this.hud.setPlayers(players);
+    this.hud.setBazookaLevel(state.bazookaLevels?.[this.network.info.slot] ?? 1);
     players.forEach(({ appearance }, slot) => {
       if (!appearance || this.appearances[slot] === appearance) return;
       const previous = this.appearances[slot];

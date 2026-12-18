@@ -2,14 +2,14 @@ import type { BattleAction } from './battle/battle-manager';
 import type { CharacterController } from './character-controller';
 import { AimController } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
-import { weapons } from './weapon-config';
+import { bazookaAt } from './weapon-config';
 import type { WeaponConfig } from './weapon-config';
 
 const defaultWeapon = 'bazooka';
 
 export class WeaponController {
   readonly aim = new AimController();
-  private key = '';
+  private config = bazookaAt();
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
   power = 0;
@@ -17,26 +17,25 @@ export class WeaponController {
   constructor(readonly projectiles: ProjectileManager,
     private readonly authorize: (action: BattleAction) => boolean,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {
-    this.select(defaultWeapon);
   }
 
-  get selected() { return Object.hasOwn(weapons, this.key) ? weapons[this.key] : undefined; }
+  get selected() { return this.config; }
 
-  select(key: string) {
+  selectBazooka(level?: number) {
     this.detach();
-    if (key === this.key) return;
-    this.key = key;
+    this.config = bazookaAt(level);
+    this.aim.setRange(this.config.held.minAimAngle, this.config.held.maxAimAngle);
   }
 
   hold(shooter: CharacterController) {
-    if (!this.selected || !shooter.canAim || this.charging || this.pending) return false;
+    if (!shooter.canAim || this.charging || this.pending) return false;
     this.charging = shooter;
     this.power = 0;
     return true;
   }
 
   release() {
-    if (!this.charging || !this.selected) return;
+    if (!this.charging) return;
     this.pending = { shooter: this.charging, config: this.selected, power: this.power };
     this.charging = undefined;
     this.power = 0;
@@ -49,13 +48,13 @@ export class WeaponController {
   }
 
   beforeStep(dt: number, active: CharacterController, wind: number) {
-    if (this.charging && this.selected) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
+    if (this.charging) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
     const shot = this.pending;
     if (!shot) return;
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim) return;
     const facing = active.facing;
-    if (!this.authorize({ type: 'ATTACK', weapon: this.key, angle: this.aim.angle, direction: facing, power: shot.power })) return;
+    if (!this.authorize({ type: 'ATTACK', weapon: defaultWeapon, angle: this.aim.angle, direction: facing, power: shot.power })) return;
     const { held } = shot.config;
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
@@ -66,7 +65,7 @@ export class WeaponController {
 
   reset() {
     this.projectiles.clear();
-    this.select(defaultWeapon);
+    this.selectBazooka();
   }
 
   detach() {

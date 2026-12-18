@@ -1,4 +1,3 @@
-import { maxAimAngle, minAimAngle } from './weapon-config';
 import type { Point, WeaponConfig } from './weapon-config';
 import motion from './assets/weapons/bazooka/level1/weapon-motion.config.json';
 import { characterConfig } from './character-config';
@@ -37,7 +36,7 @@ export function weaponFrame(held: HeldWeapon, body: PartPose, aim: number, progr
   const lowered = 1 - ease((progress - grasp) / (1 - grasp));
   const lowAim = aim - motion.lowerAngleDeg * radians * lowered;
   const angle = -nativeDirection * (
-    Math.min(maxAimAngle * radians, Math.max(minAimAngle * radians, lowAim)) +
+    Math.min(held.maxAimAngle * radians, Math.max(held.minAimAngle * radians, lowAim)) +
     motion.recoilAngleDeg * radians * recoil
   );
   const cos = Math.cos(angle), sin = Math.sin(angle);

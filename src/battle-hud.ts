@@ -47,6 +47,7 @@ export class BattleHud {
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-open')!;
   private readonly inventoryOverlay = document.querySelector<HTMLElement>('#battle-inventory')!;
+  private bazookaLevel = 0;
   private readonly inventorySlot = this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon]')!;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
@@ -130,8 +131,10 @@ export class BattleHud {
       this.inventorySlot.focus({ preventScroll: true });
     };
     this.inventoryButton.onclick = openInventory;
+    this.setBazookaLevel(1);
     void inventory?.then(items => {
-      if (this.inventoryButton.onclick === openInventory) this.setInventory(items);
+      if (this.inventoryButton.onclick !== openInventory) return;
+      this.setInventory(items);
     });
     this.inventoryOverlay.onclick = (event) => {
       const target = event.target;
@@ -192,12 +195,15 @@ export class BattleHud {
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
-  private setInventory(items: readonly WeaponLevel[]) {
-    const bazookaLevel = items.find(item => item.weapon_key === 'bazooka')?.level ?? 1;
+  setBazookaLevel(bazookaLevel: number) {
+    if (bazookaLevel === this.bazookaLevel) return;
+    this.bazookaLevel = bazookaLevel;
     this.inventorySlot.querySelector<HTMLImageElement>('img')!.src =
       levelIcons[`./assets/weapons/bazooka/level${bazookaLevel}/icon.webp`] ??
       levelIcons['./assets/weapons/bazooka/level1/icon.webp'];
+  }
 
+  private setInventory(items: readonly WeaponLevel[]) {
     const slots = this.inventoryOverlay.querySelectorAll<HTMLElement>('span.battle-inventory-slot');
     let index = 0;
     for (const { weapon_key: key, level } of items) {

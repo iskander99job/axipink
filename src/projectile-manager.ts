@@ -23,6 +23,7 @@ interface Projectile {
 export interface ProjectilePose extends Point {
   id: string;
   art: string;
+  rocketTrail?: boolean;
   angle: number;
   pivot: Point;
   width: number;
@@ -183,7 +184,7 @@ export class ProjectileManager {
       } else {
         entry.angle = entry.body.rotation();
       }
-      yield { id: entry.id, art: entry.config.projectile.art,
+      yield { id: entry.id, art: entry.config.projectile.art, rocketTrail: entry.config.projectile.mode === 'impact',
         x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
         y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
         pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };

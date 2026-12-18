@@ -1,7 +1,7 @@
-import { minAimAngle, maxAimAngle } from './weapon-config';
 export interface WeaponInputPort {
   readonly canAim: boolean;
   readonly angle: number;
+  readonly aimLimits: { minAimAngle: number; maxAimAngle: number };
   startCharge(): boolean;
   release(): void;
   cancel(): void;
@@ -149,6 +149,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
           lowering ||= direction === -1;
         }
         const degrees = physics.angle * 180 / Math.PI;
+        const { minAimAngle, maxAimAngle } = physics.aimLimits;
         const next = Math.max(minAimAngle, Math.min(maxAimAngle, degrees + (Number(raising) - Number(lowering)) * aimSpeed * delta));
         if (next !== degrees) physics.setAim(next);
       }

@@ -73,6 +73,7 @@ export interface BattleSnapshot {
   canAim: boolean;
   angle: number;
   power: number;
+  bazookaLevels?: readonly [number, number];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];
   terrainRevision: TerrainRevision;
