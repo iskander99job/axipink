@@ -57,6 +57,7 @@ export class BattleHud {
   private readonly result = document.querySelector<HTMLElement>('#battle-result')!;
   private readonly winArt = document.querySelector<HTMLElement>('#result-art-win')!;
   private readonly loseArt = document.querySelector<HTMLElement>('#result-art-lose')!;
+  private readonly missionRewardStatus = document.querySelector<HTMLElement>('#mission-reward-status')!;
   private readonly resultText = document.querySelector<HTMLElement>('#battle-result-text')!;
   private readonly overhead = document.querySelector<HTMLElement>('#battle-overhead')!;
   private readonly scoreboard = document.querySelector<HTMLElement>('#battle-players')!;
@@ -109,6 +110,7 @@ export class BattleHud {
     }
     this.setPlayers(players);
     this.hud.hidden = this.overhead.hidden = false;
+    this.showMissionReward('');
     this.result.hidden = this.surrenderLoading.hidden = this.recoverButton.hidden = true;
     const weaponName = weaponNames.bazooka;
     this.setInventory([]);
@@ -361,6 +363,11 @@ export class BattleHud {
     this.inventoryOverlay.hidden = true;
     this.inventoryButton.setAttribute('aria-expanded', 'false');
     if (restoreFocus) this.inventoryButton.focus({ preventScroll: true });
+  }
+
+  showMissionReward(message: string) {
+    this.missionRewardStatus.textContent = message;
+    this.missionRewardStatus.hidden = !message;
   }
 
   dispose() {
