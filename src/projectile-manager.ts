@@ -17,6 +17,7 @@ interface Projectile {
   flipX?: boolean;
   age: number;
   fuseAt: number;
+  touchingTerrain: boolean;
   lastBounce: number;
   speedBeforeStep: number;
   nextTrail: number;
@@ -118,18 +119,18 @@ export class ProjectileManager {
     try {
       const desc = this.api.ColliderDesc.ball(projectile.radius / scale)
         .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
-        .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
         .setFriction(projectile.mode === 'timer' ? projectile.friction : 0.55)
         .setRestitution(projectile.restitution).setRestitutionCombineRule(this.api.CoefficientCombineRule.Max);
       if (projectile.mode === 'timer') desc.setCollisionGroups(grenadeCollisionGroups)
         .setFrictionCombineRule(this.api.CoefficientCombineRule.Min);
+      else desc.setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS);
       const collider = this.world.createCollider(desc, body);
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
       const flipX = config.held.oneHand ? facing !== config.held.nativeDirection : undefined;
       const entry = { id, body, collider, owner, config, previous: { x, y }, angle, flipX, age: 0,
-        fuseAt: Infinity, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
+        fuseAt: Infinity, touchingTerrain: false, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
@@ -156,19 +157,10 @@ export class ProjectileManager {
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (!projectile) return;
+      if (!projectile || projectile.config.projectile.mode !== 'impact') return;
       const other = projectile.collider.handle === a ? b : a;
       if (this.projectiles.has(other)) return;
-      const config = projectile.config.projectile;
-      if (config.mode === 'impact') {
-        if (other !== projectile.owner || projectile.age >= ownerGrace) this.impacts.add(projectile);
-      } else if (this.world.getCollider(other)?.parent() === null) {
-        if (projectile.fuseAt === Infinity) projectile.fuseAt = projectile.age + dt + config.fuseSeconds;
-        if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
-          projectile.lastBounce = projectile.age;
-          this.emit({ type: 'grenade-bounce' });
-        }
-      }
+      if (other !== projectile.owner || projectile.age >= ownerGrace) this.impacts.add(projectile);
     });
     for (const entry of this.projectiles.values()) {
       entry.age += dt;
@@ -176,6 +168,17 @@ export class ProjectileManager {
       const x = position.x * scale, y = position.y * scale;
       const projectile = entry.config.projectile;
       if (projectile.mode === 'timer') {
+        // Rapier can start a contact pair while the shapes are still separated.
+        // Check each step so a persistent pair can arm the fuse when it reaches the terrain.
+        const touchingTerrain = this.touchesTerrain(entry.collider);
+        if (touchingTerrain) {
+          if (entry.fuseAt === Infinity) entry.fuseAt = entry.age + projectile.fuseSeconds;
+          if (!entry.touchingTerrain && entry.speedBeforeStep > 26 && entry.age - entry.lastBounce >= 0.12) {
+            entry.lastBounce = entry.age;
+            this.emit({ type: 'grenade-bounce' });
+          }
+        }
+        entry.touchingTerrain = touchingTerrain;
         const { radius } = projectile;
         // There is no top limit. Once fully past a side, only inward motion can bring it back.
         const left = x + radius < 0;
@@ -203,6 +206,22 @@ export class ProjectileManager {
       }
     }
     this.impacts.clear();
+  }
+
+  private touchesTerrain(projectile: Rapier.Collider) {
+    let touching = false;
+    this.world.contactPairsWith(projectile, (terrain) => {
+      if (touching || terrain.parent() !== null || terrain.isSensor()) return;
+      this.world.contactPair(projectile, terrain, (manifold) => {
+        for (let i = 0; i < manifold.numContacts(); i++) {
+          if (manifold.contactDist(i) <= 0 || manifold.contactImpulse(i) > 0) {
+            touching = true;
+            return;
+          }
+        }
+      });
+    });
+    return touching;
   }
 
   resetInterpolation() {
