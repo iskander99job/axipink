@@ -1,3 +1,4 @@
+import type { WeaponId, WeaponLevels } from '../weapon-config';
 import type { BattleResult } from '../battle/battle-manager';
 import type { Player, Fighter } from '../battle/player-manager';
 import type { TurnPhase } from '../battle/turn-manager';
@@ -74,6 +75,8 @@ export interface BattleSnapshot {
   angle: number;
   power: number;
   bazookaLevels?: readonly [number, number];
+  loadouts?: readonly [WeaponLevels, WeaponLevels];
+  activeWeapon?: WeaponId;
   fighters: FighterPose[];
   projectiles: ProjectilePose[];
   terrainRevision: TerrainRevision;
@@ -84,6 +87,7 @@ export interface BattleSnapshot {
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
   { type: 'aim' | 'release'; angle: number } |
+  { type: 'equip'; weapon: WeaponId } |
   { type: 'charge' | 'cancel' | 'surrender' };
 
 export type InputCommand = Control & { turn: number; characterId: string };

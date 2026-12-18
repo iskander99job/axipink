@@ -1,3 +1,4 @@
+import { defaultWeapon, isBattleWeapon, type WeaponId, type WeaponLevels } from './weapon-config';
 import { fighterImage } from './fighter-assets';
 import { rewardText, type DuelReward } from './network/duel-config';
 import type { WeaponLevel } from './network/arsenal-api';
@@ -47,8 +48,15 @@ export class BattleHud {
   private readonly timer = document.querySelector<HTMLElement>('#turn-timer')!;
   private readonly inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-open')!;
   private readonly inventoryOverlay = document.querySelector<HTMLElement>('#battle-inventory')!;
-  private bazookaLevel = 0;
-  private readonly inventorySlot = this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon]')!;
+  private readonly weaponSlots = {
+    bazooka: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="bazooka"]')!,
+    grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="grenade"]')!,
+  };
+  private readonly pickedWeapon = this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!;
+  private readonly equippedIcon = this.inventoryButton.querySelector<HTMLImageElement>('img')!;
+  private readonly displayedLevels: Partial<Record<WeaponId, number>> = {};
+  private displayedSelection?: WeaponId;
+  private displayedSelectionLevel?: number;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
@@ -72,7 +80,7 @@ export class BattleHud {
   constructor(private readonly world: Container, players: readonly Player[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
-    onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
+    onOpen: () => void, equip: (weapon: WeaponId) => boolean, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const fighter of fighters) {
@@ -111,10 +119,8 @@ export class BattleHud {
     this.setPlayers(players);
     this.hud.hidden = this.overhead.hidden = false;
     this.result.hidden = this.surrenderLoading.hidden = this.recoverButton.hidden = true;
-    const weaponName = weaponNames.bazooka;
     this.setInventory([]);
-    this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!.textContent = weaponName;
-    this.inventorySlot.setAttribute('aria-label', `${weaponName}, неограниченный боезапас`);
+    this.setWeapons({}, defaultWeapon);
     this.inventoryButton.hidden = false;
     this.inventoryButton.disabled = true;
     this.hideInventory();
@@ -128,17 +134,19 @@ export class BattleHud {
       this.inventoryOverlay.hidden = false;
       this.inventoryButton.setAttribute('aria-expanded', 'true');
       onOpen();
-      this.inventorySlot.focus({ preventScroll: true });
+      this.weaponSlots[this.displayedSelection ?? defaultWeapon].focus({ preventScroll: true });
     };
     this.inventoryButton.onclick = openInventory;
-    this.setBazookaLevel(1);
     void inventory?.then(items => {
       if (this.inventoryButton.onclick !== openInventory) return;
       this.setInventory(items);
     });
     this.inventoryOverlay.onclick = (event) => {
       const target = event.target;
-      if (target === this.inventoryOverlay || (target instanceof Element && target.closest('button[data-weapon]'))) {
+      if (target === this.inventoryOverlay) closeInventory();
+      if (!(target instanceof Element)) return;
+      const button = target.closest<HTMLButtonElement>('button[data-weapon]:enabled');
+      if (isBattleWeapon(button?.dataset.weapon) && !this.inventoryButton.disabled && equip(button.dataset.weapon)) {
         closeInventory();
       }
     };
@@ -195,19 +203,46 @@ export class BattleHud {
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
-  setBazookaLevel(bazookaLevel: number) {
-    if (bazookaLevel === this.bazookaLevel) return;
-    this.bazookaLevel = bazookaLevel;
-    this.inventorySlot.querySelector<HTMLImageElement>('img')!.src =
-      levelIcons[`./assets/weapons/bazooka/level${bazookaLevel}/icon.webp`] ??
-      levelIcons['./assets/weapons/bazooka/level1/icon.webp'];
+  setWeapons(levels: WeaponLevels, selected: WeaponId) {
+    this.setWeaponSlot('bazooka', levels.bazooka ?? 1);
+    this.setWeaponSlot('grenade', levels.grenade);
+    const level = levels[selected] ?? 1;
+    if (selected === this.displayedSelection && level === this.displayedSelectionLevel) return;
+    this.displayedSelection = selected;
+    this.displayedSelectionLevel = level;
+    this.pickedWeapon.textContent = weaponNames[selected];
+    this.weaponSlots.bazooka.setAttribute('aria-pressed', String(selected === 'bazooka'));
+    this.weaponSlots.grenade.setAttribute('aria-pressed', String(selected === 'grenade'));
+    this.equippedIcon.src = this.weaponIcon(selected, level);
+    this.inventoryButton.setAttribute('aria-label', `Инвентарь · ${weaponNames[selected]}`);
+  }
+
+  private weaponIcon(key: WeaponId, level: number) {
+    return levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`] ??
+      levelIcons[`./assets/weapons/${key}/level1/icon.webp`];
+  }
+
+  private setWeaponSlot(key: WeaponId, level?: number) {
+    const slot = this.weaponSlots[key];
+    if (this.displayedLevels[key] === level && slot.disabled === !level) return;
+    this.displayedLevels[key] = level;
+    slot.disabled = !level;
+    if (level) slot.removeAttribute('aria-hidden');
+    else slot.setAttribute('aria-hidden', 'true');
+    const image = slot.querySelector('img')!;
+    image.hidden = !level;
+    slot.querySelector<HTMLElement>('.battle-inventory-ammo')!.hidden = !level;
+    if (level) {
+      image.src = this.weaponIcon(key, level);
+      slot.setAttribute('aria-label', `${weaponNames[key]}, неограниченный боезапас`);
+    }
   }
 
   private setInventory(items: readonly WeaponLevel[]) {
     const slots = this.inventoryOverlay.querySelectorAll<HTMLElement>('span.battle-inventory-slot');
     let index = 0;
     for (const { weapon_key: key, level } of items) {
-      if (key === 'bazooka' || !Object.hasOwn(weaponNames, key)) continue;
+      if (isBattleWeapon(key) || !Object.hasOwn(weaponNames, key)) continue;
       const slot = slots[index++];
       if (!slot) break;
       const image = document.createElement('img');
@@ -267,7 +302,7 @@ export class BattleHud {
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
     const canOpenInventory = localId !== undefined && state.playerId === localId &&
-      state.phase === 'PLAYER_CONTROL' && !state.result && !state.disconnected && this.surrenderLoading.hidden;
+      state.phase === 'PLAYER_CONTROL' && !state.pauseStatus && !state.result && !state.disconnected && this.surrenderLoading.hidden;
     if (this.inventoryButton.disabled === canOpenInventory) this.inventoryButton.disabled = !canOpenInventory;
     if (!canOpenInventory && !this.inventoryOverlay.hidden) this.hideInventory();
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';

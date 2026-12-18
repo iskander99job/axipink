@@ -25,7 +25,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
   private accumulator = 0;
   private lastFrame?: number;
 
-  get followTarget() { return this.projectileView.followTarget; }
+  cameraTarget(retreating: boolean) { return this.projectileView.cameraTarget(retreating); }
 
   static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue, fighter: FighterSelection) {
     const api = await loadRapier();

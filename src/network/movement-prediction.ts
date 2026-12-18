@@ -3,7 +3,7 @@ import { CharacterController } from '../character-controller';
 import type { CharacterCommand, MovementState } from '../character-controller';
 import type { MapConfig } from '../maps';
 import { characterConfig } from '../character-config';
-import { bazookaLevels } from '../weapon-config';
+import { weaponConfigs } from '../weapon-config';
 import { createMovementWorld, timestep, unitsPerMeter } from '../physics-units';
 import { TerrainColliders } from '../terrain-colliders';
 import type { TerrainState } from '../terrain-state';
@@ -32,7 +32,7 @@ const stepMs = timestep * 1000;
 const phaseRemainderEpsilon = 1e-9;
 const idle: CharacterCommand = { direction: 0 };
 // An impulse can move the fighter between the explosion and publication.
-const blastCheckRadius = Math.max(...bazookaLevels.map(({ explosion }) => explosion.forceRadius)) +
+const blastCheckRadius = Math.max(...Object.values(weaponConfigs).flat().map(({ explosion }) => explosion.forceRadius)) +
   characterConfig.maxFallSpeed * snapshotIntervalMs / 1000;
 
 interface PredictedTick {

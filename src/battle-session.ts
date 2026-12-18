@@ -9,7 +9,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { bazookaAt } from './weapon-config';
+import { bazookaAt, defaultWeapon, ownedWeapons } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -17,8 +17,9 @@ export class BattleSession extends DuelRules {
   private readonly bot?: BotController;
   private readonly botId?: string;
   private readonly hud: BattleHud;
+  private readonly loadout;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory: readonly WeaponLevel[] = []) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory: readonly WeaponLevel[] = [], resetWeaponInput?: () => void) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -74,17 +75,22 @@ export class BattleSession extends DuelRules {
         cancelCharge: () => physics.weapon.cancel(),
       });
     }
+    this.loadout = ownedWeapons(inventory);
     this.hud = new BattleHud(world, players.map((player, index) => index === 0 ? { ...player, appearance } : player), fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
-      () => this.finished || locked(), () => { if (!this.botTurn) physics.weapon.cancel(); }, () => {
+      () => this.finished || locked(), () => {
+        if (!this.botTurn) {
+          resetWeaponInput?.();
+          physics.weapon.cancel();
+        }
+      }, (weapon) => !locked() && !this.botTurn && physics.equipWeapon(weapon), () => {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
       }, Promise.resolve(inventory));
+    this.selectedWeapon = () => physics.weapon.selected.id;
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
-    const playerBazookaLevel = inventory.find(item => item.weapon_key === 'bazooka')?.level ?? 1;
-    physics.setBazookaLevels([playerBazookaLevel, 1]);
-    this.hud.setBazookaLevel(playerBazookaLevel);
+    physics.setLoadouts([this.loadout, { bazooka: 1 }]);
   }
 
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
@@ -109,11 +115,13 @@ export class BattleSession extends DuelRules {
     }
   }
 
+  private readonly selectedWeapon;
   private readonly viewAt: (slot: number) => Container | undefined;
   private readonly hpAt = (slot: number) => this.core.health.hp(this.core.participants.fighters[slot].id);
 
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
+    this.hud.setWeapons(this.loadout, this.botTurn ? defaultWeapon : this.selectedWeapon());
     this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result }, this.hpAt, this.viewAt);
   }
 

@@ -12,24 +12,24 @@ const vertexPosition = `
   gl_Position = vec4(position.xy, 0.0, 1.0);
 `;
 
-// Only the character and its held bazooka need opacity animation.
+// Animated character and weapon layers use Pixi color and opacity.
 const opacityVertex = `
 #ifdef VECTOR_OPACITY
   uniform vec4 uColor;
   uniform vec4 uWorldColorAlpha;
-  out mediump float vOpacity;
+  out mediump vec4 vTint;
 #endif
 `;
 const opacitySample = `
 #ifdef VECTOR_OPACITY
-    vOpacity = uColor.a * uWorldColorAlpha.a;
+    vTint = uColor * uWorldColorAlpha;
 #endif
 `;
 const opacityFragment = `
 #ifdef VECTOR_OPACITY
-  in mediump float vOpacity;
+  in mediump vec4 vTint;
 #else
-  #define vOpacity 1.0
+  #define vTint vec4(1.0)
 #endif
 `;
 const withOpacity = (source: string, enabled: boolean) => enabled ? '#define VECTOR_OPACITY\n' + source : source;
@@ -51,7 +51,7 @@ const colorFragment = `
   ${opacityFragment}
   out vec4 finalColor;
   void main() {
-    finalColor = vec4(vColor.rgb * vColor.a, vColor.a) * vOpacity;
+    finalColor = vec4(vColor.rgb * vColor.a, vColor.a) * vTint;
   }
 `;
 
@@ -80,7 +80,7 @@ const radialFragment = `
     vec4 color = t < uOffsets.y
       ? mix(uFirstColor, uMiddleColor, clamp((t - uOffsets.x) / (uOffsets.y - uOffsets.x), 0.0, 1.0))
       : mix(uMiddleColor, uLastColor, clamp((t - uOffsets.y) / (uOffsets.z - uOffsets.y), 0.0, 1.0));
-    finalColor = vec4(color.rgb * color.a, color.a) * vOpacity;
+    finalColor = vec4(color.rgb * color.a, color.a) * vTint;
   }
 `;
 

@@ -2,14 +2,12 @@ import type { BattleAction } from './battle/battle-manager';
 import type { CharacterController } from './character-controller';
 import { AimController } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
-import { bazookaAt } from './weapon-config';
-import type { WeaponConfig } from './weapon-config';
-
-const defaultWeapon = 'bazooka';
+import { defaultWeapon, weaponAt } from './weapon-config';
+import type { WeaponConfig, WeaponId } from './weapon-config';
 
 export class WeaponController {
   readonly aim = new AimController();
-  private config = bazookaAt();
+  private config = weaponAt(defaultWeapon);
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
   power = 0;
@@ -21,9 +19,11 @@ export class WeaponController {
 
   get selected() { return this.config; }
 
-  selectBazooka(level?: number) {
+  get attackPending() { return this.pending !== undefined; }
+
+  select(id: WeaponId, level?: number) {
     this.detach();
-    this.config = bazookaAt(level);
+    this.config = weaponAt(id, level);
     this.aim.setRange(this.config.held.minAimAngle, this.config.held.maxAimAngle);
   }
 
@@ -54,18 +54,18 @@ export class WeaponController {
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim) return;
     const facing = active.facing;
-    if (!this.authorize({ type: 'ATTACK', weapon: defaultWeapon, angle: this.aim.angle, direction: facing, power: shot.power })) return;
+    if (!this.authorize({ type: 'ATTACK', weapon: shot.config.id, angle: this.aim.angle, direction: facing, power: shot.power })) return;
     const { held } = shot.config;
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
     this.projectiles.launch(shot.config, active.colliderHandle, pos,
-      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind);
-    this.recoil?.(active, held);
+      { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind, facing);
+    if (shot.config.projectile.mode === 'impact') this.recoil?.(active, held);
   }
 
   reset() {
     this.projectiles.clear();
-    this.selectBazooka();
+    this.select(defaultWeapon);
   }
 
   detach() {

@@ -3,7 +3,7 @@ import type { WeaponConfig } from './weapon-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig as config } from './character-config';
-import { unitsPerMeter as scale } from './physics-units';
+import { fighterGroup, unitsPerMeter as scale } from './physics-units';
 
 export type Jump = 'jump' | 'backflip';
 export type MovementState = ReturnType<CharacterController['exportMovementState']>;
@@ -20,7 +20,6 @@ const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
 // Reserve one membership bit for fighters and exclude it from their contact mask.
-const fighterGroup = 1;
 const fighterCollisionGroups = (fighterGroup << 16) | (0xffff & ~fighterGroup);
 
 function approach(value: number, target: number, amount: number) {

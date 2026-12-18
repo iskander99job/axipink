@@ -211,7 +211,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     const actor = physics?.character.view;
     const target = remote
       ? remote.renderScene(now, Math.min(delta, 0.1))
-      : battle?.retreating ? actor : physics?.followTarget ?? actor;
+      : physics?.cameraTarget(battle?.retreating ?? false) ?? actor;
     const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
     weaponControls.classList.toggle('facing-left', facing === -1);
     if (target?.visible && followCamera) camera.follow(target.position, delta);
@@ -332,7 +332,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     if (physics) {
       characterInput.clear();
       weaponInput.cancel();
-      battle = new BattleSession(physics, world, inputLocked, emit, difficulty, fighter, await inventory);
+      battle = new BattleSession(physics, world, inputLocked, emit, difficulty, fighter, await inventory, weaponInput.cancel);
     }
     orientation.bridge.setBattleActive(remote ? !remote.finished : true);
     // Draw the scene before returning to the lobby, which then dismisses the loading dialog.

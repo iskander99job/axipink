@@ -29,7 +29,7 @@ const inventory: readonly {
     name: weaponNames.grenade,
     image: levelIcons['./assets/weapons/grenade/level1/icon.webp'],
     colors: ['#c3ef34', '#6cf298'],
-    description: 'Граната пока доступна только в арсенале.',
+    description: 'Отскакивает от поверхностей и взрывается через 3 секунды после первого контакта с рельефом. Ветер не влияет на её полёт.',
   },
   {
     id: 'teleport_grenade',

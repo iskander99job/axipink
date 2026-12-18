@@ -1,3 +1,4 @@
+import { ownedWeapons, type WeaponLevels } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
 import type { CreatorRoom } from './duel-room';
@@ -89,23 +90,24 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
     const busy = participants.map(player => player && rows.find(row =>
       row.creator_id === player || row.opponent_id === player)?.battle_id);
     const start = invite.opponent_id && !busy.some(Boolean) && ready();
-    let bazookaLevels: readonly [number, number] | undefined;
+    let loadouts: readonly [WeaponLevels, WeaponLevels] | undefined;
     if (start) {
-      const { rows: levels } = await db.query<{ player_id: string; level: number }>(
-        `SELECT player_id, level FROM player_weapons WHERE player_id=ANY($1::uuid[]) AND weapon_key='bazooka'`,
+      const { rows: levels } = await db.query<{ player_id: string; weapon_key: string; level: number }>(
+        `SELECT player_id, weapon_key, level FROM player_weapons
+         WHERE player_id=ANY($1::uuid[]) AND weapon_key IN ('bazooka', 'grenade')`,
         [participants],
       );
       if (!ready()) return { busy };
-      bazookaLevels = [
-        levels.find(row => row.player_id === invite.creator_id)?.level ?? 1,
-        levels.find(row => row.player_id === invite.opponent_id)?.level ?? 1,
+      loadouts = [
+        ownedWeapons(levels.filter(row => row.player_id === invite.creator_id)),
+        ownedWeapons(levels.filter(row => row.player_id === invite.opponent_id)),
       ];
       const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
       if (!updated.rowCount) return { expired: true };
     }
     await db.query('COMMIT');
     committed = true;
-    return { busy, bazookaLevels };
+    return { busy, loadouts };
   } finally {
     try { if (!committed) await db.query('ROLLBACK'); }
     finally { db.release(); }

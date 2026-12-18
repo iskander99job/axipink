@@ -27,7 +27,7 @@ export class CharacterView extends CharacterController {
   }
 
   override weaponRay(held: WeaponConfig['held'], aim: number, facing: number) {
-    return this.renderer.weaponRay(held, aim, facing);
+    return held.oneHand ? super.weaponRay(held, aim, facing) : this.renderer.weaponRay(held, aim, facing);
   }
 
   render(alpha: number, delta: number, step: number, active: boolean) {

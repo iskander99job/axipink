@@ -13,7 +13,7 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
-import { bazookaAt } from '../weapon-config';
+import { bazookaAt, defaultWeapon, isBattleWeapon, weaponAt } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { BattleClient } from './battle-client';
@@ -33,12 +33,14 @@ const mix = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
 const fullTurn = 2 * Math.PI;
 const aimEpsilon = 1e-10;
 
-function activeBazooka(snapshot: BattleSnapshot) {
-  return bazookaAt(snapshot.bazookaLevels?.[snapshot.activeSlot]);
+function activeWeapon(snapshot: BattleSnapshot) {
+  const id = isBattleWeapon(snapshot.activeWeapon) ? snapshot.activeWeapon : defaultWeapon;
+  const level = snapshot.loadouts?.[snapshot.activeSlot]?.[id] ?? snapshot.bazookaLevels?.[snapshot.activeSlot];
+  return weaponAt(id, level);
 }
 
 function equippedAt(snapshot: BattleSnapshot) {
-  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? activeBazooka(snapshot) : undefined;
+  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? activeWeapon(snapshot) : undefined;
 }
 
 function aimInRange(angle: number, { minAimAngle, maxAimAngle }: WeaponConfig['held']) {
@@ -140,6 +142,7 @@ export class RemoteBattle implements WeaponInputPort {
   private localAuthority?: BattleSnapshot;
   private localResumeSequence?: number;
   private clearMovement?: () => void;
+  private cancelWeaponInput?: () => void;
   private unsubscribe?: () => void;
   private desiredAngle = 0;
   private desiredTurn = -1;
@@ -158,7 +161,9 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
-      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender(), inventory);
+      () => !this.network.canSurrender, () => this.openInventory(), (weapon) =>
+        this.localTurn && this.network.latest?.phase === 'PLAYER_CONTROL' &&
+        this.network.send({ type: 'equip', weapon }), () => this.network.surrender(), inventory);
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
 
@@ -186,7 +191,10 @@ export class RemoteBattle implements WeaponInputPort {
   get canMove() { return this.network.connected && !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
   get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
-  get aimLimits() { return bazookaAt(this.network.latest?.bazookaLevels?.[this.network.info.slot]).held; }
+  get aimLimits() {
+    const state = this.network.latest;
+    return (state && this.localTurn ? activeWeapon(state) : bazookaAt()).held;
+  }
   get angle() {
     const state = this.network.latest;
     return state && this.desiredTurn === state.turn ? this.desiredAngle : state?.angle ?? 0;
@@ -208,8 +216,10 @@ export class RemoteBattle implements WeaponInputPort {
     if (this.localTurn) this.network.send({ type: 'cancel' });
   }
 
-  private stopInput() {
+  private openInventory() {
     this.clearMovement?.();
+    if (this.aimChanged) this.network.send({ type: 'aim', angle: this.angle });
+    this.cancelWeaponInput?.();
     this.cancel();
   }
 
@@ -287,6 +297,7 @@ export class RemoteBattle implements WeaponInputPort {
 
   bindInput(clearMovement: () => void, cancelWeapon: () => void) {
     this.clearMovement = clearMovement;
+    this.cancelWeaponInput = cancelWeapon;
     let turn = this.network.latest?.turn;
     let paused = this.network.paused;
     let canMove = this.canMove;
@@ -495,7 +506,7 @@ export class RemoteBattle implements WeaponInputPort {
       this.emit({ type: latest.result.winnerId === this.network.info.players[this.network.info.slot].id ? 'victory' : 'defeat' });
     }
     const focus = localFocus ? this.fighters[localSlot] : actor;
-    return (!this.retreating && this.projectileView.followTarget) || focus?.view || this.fighters[localSlot].view;
+    return this.projectileView.cameraTarget(this.retreating) || focus?.view || this.fighters[localSlot].view;
   }
 
   renderHud(now: number, shake: { x: number; y: number }) {
@@ -503,7 +514,9 @@ export class RemoteBattle implements WeaponInputPort {
     if (!state) return;
     const { players } = this.network.info;
     this.hud.setPlayers(players);
-    this.hud.setBazookaLevel(state.bazookaLevels?.[this.network.info.slot] ?? 1);
+    const slot = this.network.info.slot;
+    this.hud.setWeapons(state.loadouts?.[slot] ?? { bazooka: state.bazookaLevels?.[slot] ?? 1 },
+      state.activeSlot === slot ? activeWeapon(state).id : defaultWeapon);
     players.forEach(({ appearance }, slot) => {
       if (!appearance || this.appearances[slot] === appearance) return;
       const previous = this.appearances[slot];
@@ -533,7 +546,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.wind = state.wind;
     hud.result = state.result;
     hud.rewards = state.rewards;
-    hud.pauseStatus = pauseStatus;
+    hud.pauseStatus = noticeStatus;
     hud.surrenderRecovery = this.network.surrenderNeedsRecovery;
     hud.disconnected = hud.surrenderRecovery ? 'Не удалось получить результат. Проверьте поединок.'
       : !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;

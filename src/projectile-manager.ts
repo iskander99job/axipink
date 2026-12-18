@@ -2,7 +2,7 @@ import { windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
-import { unitsPerMeter as scale } from './physics-units';
+import { fighterGroup, unitsPerMeter as scale } from './physics-units';
 import type { Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
@@ -15,6 +15,7 @@ interface Projectile {
   previous: Point;
   angle: number;
   age: number;
+  fuseAt: number;
   lastBounce: number;
   speedBeforeStep: number;
   nextTrail: number;
@@ -24,6 +25,7 @@ export interface ProjectilePose extends Point {
   id: string;
   art: string;
   rocketTrail?: boolean;
+  flashRed?: boolean;
   angle: number;
   pivot: Point;
   width: number;
@@ -31,6 +33,8 @@ export interface ProjectilePose extends Point {
 
 const capacity = 16;
 const ownerGrace = 0.16;
+const grenadeGroup = 2;
+const grenadeCollisionGroups = (grenadeGroup << 16) | (0xffff & ~(fighterGroup | grenadeGroup));
 
 export class ProjectileManager {
   private readonly projectiles = new Map<number, Projectile>();
@@ -44,6 +48,7 @@ export class ProjectileManager {
     private readonly explosions: ExplosionSystem,
     private readonly width: number,
     private readonly height: number,
+    private readonly waterY: number | undefined,
     private readonly emit: EmitCue,
   ) {
     this.events = new api.EventQueue(true);
@@ -64,7 +69,7 @@ export class ProjectileManager {
     filterIntersectionPair: () => true,
   };
 
-  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number) {
+  launch(config: WeaponConfig, owner: number, origin: Point, muzzle: Point, direction: Point, charge: number, wind: number, facing: -1 | 1) {
     if (this.count >= capacity) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
@@ -78,7 +83,7 @@ export class ProjectileManager {
       return Math.hypot(x, Math.max(0, Math.abs(y) - characterConfig.halfSegment)) >= radius;
     };
     let extra = 0;
-    if (!clear(0)) {
+    if (projectile.mode === 'impact' && !clear(0)) {
       // Clear the shooter's vertical capsule along the launch direction.
       let lower = 0, upper = (radius + characterConfig.halfSegment) * 2;
       for (let i = 0; i < 10; i++) {
@@ -92,7 +97,8 @@ export class ProjectileManager {
       y: (muzzle.y - origin.y + direction.y * extra) / scale };
     const hit = this.world.castShape(
       { x: origin.x / scale, y: origin.y / scale }, 0, movement, new this.api.Ball(projectile.radius / scale),
-      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined,
+      0, 1, true, this.api.QueryFilterFlags.EXCLUDE_SENSORS |
+        (projectile.mode === 'timer' ? this.api.QueryFilterFlags.ONLY_FIXED : 0), undefined, undefined, undefined,
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
     if (hit && projectile.mode === 'impact') {
@@ -105,17 +111,22 @@ export class ProjectileManager {
     const speed = (config.minSpeed + (config.maxSpeed - config.minSpeed) * charge) / scale;
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic().setTranslation(x, y)
       .setLinvel(direction.x * speed, direction.y * speed).setGravityScale(projectile.gravityScale)
-      .setAngvel(projectile.orientToVelocity ? 0 : 7).setCcdEnabled(true));
+      .setAngvel(projectile.mode === 'timer' ? projectile.spinSpeed * facing : 0)
+      .setAngularDamping(projectile.mode === 'timer' ? projectile.angularDamping : 0).setCcdEnabled(true));
     try {
-      const collider = this.world.createCollider(this.api.ColliderDesc.ball(projectile.radius / scale)
+      const desc = this.api.ColliderDesc.ball(projectile.radius / scale)
         .setActiveHooks(this.api.ActiveHooks.FILTER_CONTACT_PAIRS)
         .setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS)
-        .setFriction(0.55).setRestitution(projectile.restitution)
-        .setRestitutionCombineRule(this.api.CoefficientCombineRule.Max), body);
+        .setFriction(projectile.mode === 'timer' ? projectile.friction : 0.55)
+        .setRestitution(projectile.restitution).setRestitutionCombineRule(this.api.CoefficientCombineRule.Max);
+      if (projectile.mode === 'timer') desc.setCollisionGroups(grenadeCollisionGroups)
+        .setFrictionCombineRule(this.api.CoefficientCombineRule.Min);
+      const collider = this.world.createCollider(desc, body);
       if (projectile.mode === 'impact' && wind !== 0) {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
-      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, age: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
+      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, age: 0,
+        fuseAt: Infinity, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'impact') this.emit({ type: 'rocket-start', id });
     } catch (error) {
@@ -144,9 +155,13 @@ export class ProjectileManager {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       if (!projectile) return;
       const other = projectile.collider.handle === a ? b : a;
-      if (!this.projectiles.has(other) && (other !== projectile.owner || projectile.age >= ownerGrace)) {
-        if (projectile.config.projectile.mode === 'impact') this.impacts.add(projectile);
-        else if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
+      if (this.projectiles.has(other)) return;
+      const config = projectile.config.projectile;
+      if (config.mode === 'impact') {
+        if (other !== projectile.owner || projectile.age >= ownerGrace) this.impacts.add(projectile);
+      } else if (this.world.getCollider(other)?.parent() === null) {
+        if (projectile.fuseAt === Infinity) projectile.fuseAt = projectile.age + dt + config.fuseSeconds;
+        if (projectile.speedBeforeStep > 26 && projectile.age - projectile.lastBounce >= 0.12) {
           projectile.lastBounce = projectile.age;
           this.emit({ type: 'grenade-bounce' });
         }
@@ -158,10 +173,12 @@ export class ProjectileManager {
       const x = position.x * scale, y = position.y * scale;
       const { mode, lifetime } = entry.config.projectile;
       const expired = entry.age >= lifetime;
-      const detonate = this.impacts.has(entry) || (mode === 'timer' && expired);
-      if (detonate || expired || x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600) {
+      const detonate = mode === 'timer' ? entry.age + 1e-9 >= Math.min(lifetime, entry.fuseAt) : this.impacts.has(entry);
+      const submerged = mode === 'timer' && this.waterY !== undefined && y >= this.waterY;
+      const outside = mode === 'impact' && (x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600);
+      if (submerged || detonate || expired || outside) {
         this.remove(entry);
-        if (detonate) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+        if (detonate && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
       } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
         entry.nextTrail = entry.age + 0.038;
@@ -178,13 +195,17 @@ export class ProjectileManager {
   *poses(alpha: number): Iterable<ProjectilePose> {
     for (const entry of this.projectiles.values()) {
       const position = entry.body.translation();
-      if (entry.config.projectile.orientToVelocity) {
+      const projectile = entry.config.projectile;
+      if (projectile.mode === 'impact') {
         const velocity = entry.body.linvel();
         if (velocity.x || velocity.y) entry.angle = Math.atan2(velocity.y, velocity.x);
       } else {
         entry.angle = entry.body.rotation();
       }
-      yield { id: entry.id, art: entry.config.projectile.art, rocketTrail: entry.config.projectile.mode === 'impact',
+      const remaining = Math.min(projectile.lifetime, entry.fuseAt) - entry.age;
+      const flashRed = projectile.mode === 'timer' && remaining <= projectile.warningSeconds + 1e-9 &&
+        Math.floor((projectile.warningSeconds - remaining + 1e-9) * 8) % 2 === 0;
+      yield { id: entry.id, art: projectile.art, rocketTrail: projectile.mode === 'impact', flashRed,
         x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
         y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
         pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };

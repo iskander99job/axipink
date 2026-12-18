@@ -15,7 +15,8 @@ import { createMovementWorld, timestep, unitsPerMeter } from './physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
-import type { Point, WeaponConfig } from './weapon-config';
+import { defaultWeapon } from './weapon-config';
+import type { Point, WeaponConfig, WeaponId, WeaponLevels } from './weapon-config';
 import { WeaponController } from './weapon-controller';
 export { timestep } from './physics-units';
 const idleCommand: CharacterCommand = { direction: 0 };
@@ -24,7 +25,7 @@ const noInput = () => idleCommand;
 export class BattlePhysics<Actor extends CharacterController = CharacterController> {
   protected readonly characters: Actor[] = [];
   protected activeIndex = 0;
-  private bazookaLevels: readonly number[] = [];
+  private loadouts: readonly WeaponLevels[] = [];
   protected battle?: BattlePort;
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
@@ -53,7 +54,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.terrainColliders = new TerrainColliders(api, this.world, terrain);
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
-    const projectiles = new ProjectileManager(api, this.world, explosions, width, height, emit);
+    const projectiles = new ProjectileManager(api, this.world, explosions, width, height, mapConfig.waterY, emit);
     this.weapon = new WeaponController(projectiles, (action) => this.command(action), recoil);
     try {
       this.terrainColliders.build();
@@ -69,14 +70,21 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (!this.battle) this.resizeRoster(count);
   }
 
-  setBazookaLevels(levels: readonly number[]) {
-    this.bazookaLevels = levels;
-    this.weapon.selectBazooka(levels[this.activeIndex]);
+  setLoadouts(loadouts: readonly WeaponLevels[]) {
+    this.loadouts = loadouts;
+    this.weapon.select(defaultWeapon, loadouts[this.activeIndex]?.bazooka);
+  }
+
+  equipWeapon(id: WeaponId) {
+    const level = this.loadouts[this.activeIndex]?.[id] ?? (id === defaultWeapon ? 1 : undefined);
+    if (!level || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
+    this.weapon.select(id, level);
+    return true;
   }
 
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
-    this.bazookaLevels = [];
+    this.loadouts = [];
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -240,10 +248,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected actorAdded(_actor: Actor) {}
 
   selectCharacter(index: number) {
-    if (Number.isInteger(index) && index >= 0 && index < this.characters.length && index !== this.activeIndex) {
+    if (Number.isInteger(index) && index >= 0 && index < this.characters.length) {
+      const changed = index !== this.activeIndex;
       this.activeIndex = index;
-      this.weapon.selectBazooka(this.bazookaLevels[index]);
-      this.bringActiveCharacterToFront();
+      this.weapon.select(defaultWeapon, this.loadouts[index]?.bazooka);
+      if (changed) this.bringActiveCharacterToFront();
     }
   }
 

@@ -49,8 +49,9 @@ export class WeaponView {
   }
 
   mount(active: WeaponActor | undefined, config: WeaponConfig | undefined, angle: number) {
-    if (this.heldBy !== active || !config || !active?.canAim) this.detach();
-    if (!config || !active?.canAim) return;
+    const hold = active && config && (active.canAim || config.held.oneHand);
+    if (this.heldBy !== active || !hold) this.detach();
+    if (!config || !active || !hold) return;
     this.heldBy = active;
     active.renderer.setWeapon(config.held, angle, this.art.instantiate);
   }

@@ -1,5 +1,6 @@
 import type * as Rapier from '@dimforge/rapier2d-compat';
 
+export const fighterGroup = 1;
 export const unitsPerMeter = 32;
 export const timestep = 1 / 60;
 

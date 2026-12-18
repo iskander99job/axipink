@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js';
-import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, pivots, radians, weaponFrame, weaponPoint, weaponRay } from './weapon-pose';
+import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, oneHandArm, oneHandGrip, pivots, radians, weaponFrame, weaponPoint, weaponRay } from './weapon-pose';
 import type { PartPose, Pose } from './weapon-pose';
 export { bearScale, nativeDirection, pivots } from './weapon-pose';
 export type { PartPose, Pose } from './weapon-pose';
@@ -85,10 +85,12 @@ export class CharacterRenderer {
   private readonly joints = new Map<Part, Container>();
   private readonly layers = new Map<Part, Container>();
   private equipped?: { node: Container; held: HeldWeapon; aim: number; wanted: boolean; progress: number };
+  private oneHand?: { body: Container; arm: Container };
   private front = false;
   private recoilElapsed?: number;
   private recoil = 0;
   private body = neutralBody;
+  private pose?: Pose;
   private roll = 0;
 
   constructor(layers: { name: Part; node: Container }[]) {
@@ -133,15 +135,33 @@ export class CharacterRenderer {
     if (weapon) {
       const wanted = weapon.held === held;
       weapon.wanted = wanted;
-      if (wanted) weapon.aim = aim;
-      return;
+      if (wanted) {
+        weapon.aim = aim;
+        return;
+      }
+      if (!held && !weapon.held.oneHand) return;
+      this.removeWeapon();
     }
     if (!held || !instantiate) return;
     const node = instantiate(held.art).node;
     node.pivot.set(held.pivot.x, held.pivot.y);
     node.scale.set(held.scale * nativeDirection * (held.nativeDirection ?? 1), held.scale);
     node.alpha = held.farGrip ? 0 : 1;
-    this.mirror.addChild(node);
+    if (held.oneHand) {
+      const { arm, renderBefore } = held.oneHand;
+      const body = new Container();
+      body.pivot.set(pivots.body.x, pivots.body.y);
+      const joint = new Container();
+      joint.pivot.set(pivots[arm].x, pivots[arm].y);
+      const grip = oneHandGrip(held);
+      node.position.set(grip.x, grip.y);
+      joint.addChild(node);
+      body.addChild(joint);
+      this.mirror.addChildAt(body, this.mirror.getChildIndex(this.layers.get(renderBefore)!));
+      this.oneHand = { body, arm: joint };
+    } else {
+      this.mirror.addChild(node);
+    }
     this.equipped = { node, held, aim, wanted: true, progress: held.farGrip ? 0 : 1 };
   }
 
@@ -154,7 +174,8 @@ export class CharacterRenderer {
   weaponRay(held: HeldWeapon, aim: number, direction: number) {
     const weapon = this.equipped;
     const visible = weapon?.held === held && weapon.progress > grasp;
-    return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1, visible ? this.recoil : 0);
+    return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1,
+      visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
   }
 
   private setWeaponLayers(front: boolean) {
@@ -169,6 +190,7 @@ export class CharacterRenderer {
 
   apply(pose: Pose, direction: number, roll: number, deltaMs: number) {
     this.body = pose.body;
+    this.pose = pose;
     this.roll = roll;
     this.mirror.scale.x = direction * nativeDirection;
     this.turn.rotation = roll;
@@ -181,6 +203,14 @@ export class CharacterRenderer {
     if (!weapon) return;
 
     const { node, held, aim, progress } = weapon;
+    if (held.oneHand && this.oneHand) {
+      const { arm } = held.oneHand;
+      const adjusted = oneHandArm(held.oneHand, pose[arm]);
+      this.transform(this.joints.get(arm)!, adjusted);
+      this.transform(this.oneHand.body, body);
+      this.transform(this.oneHand.arm, adjusted);
+      return;
+    }
     const frame = weaponFrame(held, pose.body, aim, progress, this.recoil);
     node.position.set(frame.x, frame.y);
     node.rotation = frame.angle;
@@ -213,13 +243,19 @@ export class CharacterRenderer {
     const step = weapon.held.farGrip ? deltaMs / duration : 1;
     weapon.progress = clamp(weapon.progress + (raising ? step : -step));
     if (!raising && weapon.progress === 0) {
-      this.setWeaponLayers(false);
-      this.layers.get('arm_far')!.alpha = 1;
-      weapon.node.destroy({ children: true });
-      this.equipped = undefined;
+      this.removeWeapon();
       return;
     }
     return weapon;
+  }
+
+  private removeWeapon() {
+    this.setWeaponLayers(false);
+    this.layers.get('arm_far')!.alpha = 1;
+    (this.oneHand?.body ?? this.equipped?.node)?.destroy({ children: true });
+    this.oneHand = this.equipped = undefined;
+    this.recoilElapsed = undefined;
+    this.recoil = 0;
   }
 
   private grip(name: Arm, target: Point, body: PartPose, base: PartPose, barrel: number | undefined, weight: number) {

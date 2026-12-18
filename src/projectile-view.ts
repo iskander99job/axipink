@@ -8,7 +8,12 @@ const trailInterval = 0.038;
 export class ProjectileView {
   private readonly nodes = new Map<string, { node: Container; trailIn: number }>();
   private readonly visible = new Set<string>();
-  followTarget?: Container;
+  private followTarget?: Container;
+  private followDuringRetreat = false;
+
+  cameraTarget(retreating: boolean) {
+    return !retreating || this.followDuringRetreat ? this.followTarget : undefined;
+  }
 
   constructor(private readonly layer: Container, private readonly art: WeaponArt, private readonly emit: EmitCue) {}
 
@@ -29,9 +34,13 @@ export class ProjectileView {
       const { node } = entry;
       node.position.set(pose.x, pose.y);
       node.rotation = pose.angle;
+      const tint = pose.flashRed ? 0xff2222 : 0xffffff;
+      if (node.tint !== tint) node.tint = tint;
       visible.add(pose.id);
       this.followTarget = node;
-      if (pose.rocketTrail ?? pose.art === 'rocket') {
+      const rocketTrail = pose.rocketTrail ?? pose.art === 'rocket';
+      this.followDuringRetreat = !rocketTrail;
+      if (rocketTrail) {
         entry.trailIn -= Math.min(delta, trailInterval);
         if (entry.trailIn <= 0) {
           entry.trailIn += trailInterval;
