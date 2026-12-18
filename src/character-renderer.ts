@@ -147,7 +147,10 @@ export class CharacterRenderer {
     node.scale.set(held.scale * nativeDirection * (held.nativeDirection ?? 1), held.scale);
     node.alpha = held.farGrip ? 0 : 1;
     if (held.oneHand) {
-      this.mirror.addChildAt(node, this.mirror.getChildIndex(this.layers.get(held.oneHand.renderBefore)!));
+      const arm = this.layers.get(held.oneHand.renderBefore)!;
+      const frontIndex = this.mirror.children.length - 1;
+      this.mirror.setChildIndex(arm, frontIndex);
+      this.mirror.addChildAt(node, frontIndex);
     } else {
       this.mirror.addChild(node);
     }
@@ -203,7 +206,7 @@ export class CharacterRenderer {
     const { node, held, aim, progress } = weapon;
     if (held.oneHand) {
       const { arm } = held.oneHand;
-      const frame = oneHandFrame(held, body, pose[arm]);
+      const frame = oneHandFrame(held, body, pose[arm], aim);
       this.transform(this.joints.get(arm)!, frame.arm);
       node.position.set(frame.x, frame.y);
       node.rotation = frame.angle;
@@ -250,7 +253,10 @@ export class CharacterRenderer {
   private removeWeapon() {
     this.setWeaponLayers(false);
     this.layers.get('arm_far')!.alpha = 1;
-    this.equipped?.node.destroy({ children: true });
+    const weapon = this.equipped;
+    weapon?.node.destroy({ children: true });
+    const arm = weapon?.held.oneHand?.renderBefore;
+    if (arm) this.mirror.setChildIndex(this.layers.get(arm)!, order.indexOf(arm));
     this.equipped = undefined;
     this.recoilElapsed = undefined;
     this.recoil = 0;

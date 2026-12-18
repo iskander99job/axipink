@@ -62,9 +62,11 @@ export function weaponPoint(held: HeldWeapon, frame: ReturnType<typeof weaponFra
 }
 
 type OneHand = NonNullable<HeldWeapon['oneHand']>;
-function oneHandArm(hold: OneHand, base: PartPose): PartPose {
+function oneHandArm(hold: OneHand, base: PartPose, aim: number): PartPose {
   const offset = hold.poseOffset;
-  return { ...base, x: base.x + offset.x, y: base.y + offset.y, angle: base.angle * hold.motionWeight + offset.angle };
+  const aimOffset = -nativeDirection * aim / radians;
+  return { ...base, x: base.x + offset.x, y: base.y + offset.y,
+    angle: base.angle * hold.motionWeight + offset.angle + aimOffset };
 }
 
 function oneHandGrip(held: HeldWeapon) {
@@ -81,9 +83,9 @@ function rotatedPoint(point: Point, pivot: Point, pose: PartPose): Point {
   };
 }
 
-export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose) {
+export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose, aim: number) {
   const hold = held.oneHand!;
-  const arm = oneHandArm(hold, baseArm);
+  const arm = oneHandArm(hold, baseArm, aim);
   const position = rotatedPoint(rotatedPoint(oneHandGrip(held), pivots[hold.arm], arm), pivots.body, body);
   const angle = (arm.angle + body.angle) * radians;
   return { ...position, angle, cos: Math.cos(angle), sin: Math.sin(angle),
@@ -95,8 +97,11 @@ export function aimDirection(aim: number, facing: number): Point {
 }
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
-  roll: number, progress: number, recoil: number, arm = neutralBody) {
-  const frame = held.oneHand ? oneHandFrame(held, body, arm) : weaponFrame(held, body, aim, progress, recoil);
+  roll: number, progress: number, recoil: number, animatedArm?: PartPose) {
+  // The simulation uses the existing neutral throw origin. Only the rendered arm follows aim.
+  const frame = held.oneHand
+    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm ? aim : 0)
+    : weaponFrame(held, body, aim, progress, recoil);
   const muzzle = weaponPoint(held, frame, held.muzzle);
   const mirror = direction * nativeDirection;
   const pivot = backflip.rotationPivot;
