@@ -171,16 +171,30 @@ export class ProjectileManager {
       entry.age += dt;
       const position = entry.body.translation();
       const x = position.x * scale, y = position.y * scale;
-      const { mode, lifetime } = entry.config.projectile;
-      const expired = entry.age >= lifetime;
-      const detonate = mode === 'timer' ? entry.age + 1e-9 >= Math.min(lifetime, entry.fuseAt) : this.impacts.has(entry);
-      const submerged = mode === 'timer' && this.waterY !== undefined && y >= this.waterY;
-      const outside = mode === 'impact' && (x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600);
-      if (submerged || detonate || expired || outside) {
+      const projectile = entry.config.projectile;
+      if (projectile.mode === 'timer') {
+        const { radius } = projectile;
+        // There is no top limit. Once fully past a side, only inward motion can bring it back.
+        const left = x + radius < 0;
+        const right = x - radius > this.width;
+        const vx = left || right ? entry.body.linvel().x : 0;
+        const outside = y - radius > this.height || (left && vx <= 0) || (right && vx >= 0);
+        const submerged = this.waterY !== undefined && y >= this.waterY;
+        const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
+        if (outside || submerged || fuseElapsed) {
+          this.remove(entry);
+          if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+        }
+        continue;
+      }
+
+      const impact = this.impacts.has(entry);
+      const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
+      if (impact || outside || entry.age >= projectile.lifetime) {
         this.remove(entry);
-        if (detonate && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
-      } else if (mode === 'impact' && (entry.age >= entry.nextTrail ||
-        Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6)) {
+        if (impact) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+      } else if (entry.age >= entry.nextTrail ||
+        Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6) {
         entry.nextTrail = entry.age + 0.038;
         this.emit({ type: 'rocket-trail', x: entry.previous.x * scale, y: entry.previous.y * scale });
       }
@@ -202,7 +216,7 @@ export class ProjectileManager {
       } else {
         entry.angle = entry.body.rotation();
       }
-      const remaining = Math.min(projectile.lifetime, entry.fuseAt) - entry.age;
+      const remaining = entry.fuseAt - entry.age;
       const flashRed = projectile.mode === 'timer' && remaining <= projectile.warningSeconds + 1e-9 &&
         Math.floor((projectile.warningSeconds - remaining + 1e-9) * 8) % 2 === 0;
       yield { id: entry.id, art: projectile.art, rocketTrail: projectile.mode === 'impact', flashRed,

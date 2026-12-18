@@ -71,11 +71,6 @@
       "value": 0.45,
       "hiddenInShop": true
     },
-    "lifetime": {
-      "name": "Время жизни ракеты",
-      "value": 10,
-      "hiddenInShop": true
-    },
     "minAimAngle": {
       "name": "Минимальный угол прицеливания",
       "value": -90,
@@ -136,7 +131,7 @@
     341
   ],
   "renderOrder": "before:arm_near",
-  "scale": 0.50,
+  "scale": 1.50,
   "offset": {
     "x": 0,
     "y": 0

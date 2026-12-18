@@ -35,18 +35,27 @@ export function ownedWeapons(items: readonly { weapon_key: string; level: number
   return levels;
 }
 
-export interface WeaponConfig {
+type ProjectileBehavior =
+  { mode: 'impact'; lifetime: number } |
+  { mode: 'timer'; fuseSeconds: number; friction: number; spinSpeed: number; angularDamping: number; warningSeconds: number };
+
+interface ProjectileGeometry {
+  art: string;
+  width: number;
+  pivot: Point;
+  radius: number;
+  gravityScale: number;
+  restitution: number;
+}
+
+export interface WeaponConfig<Behavior extends ProjectileBehavior = ProjectileBehavior> {
   id: WeaponId;
   level: number;
   label: string;
   held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
       poseOffset: Point & { angle: number }; motionWeight: number; launchScale: number } };
-  projectile: { art: string; width: number; pivot: Point; radius: number; gravityScale: number; restitution: number;
-    lifetime: number } & (
-    { mode: 'impact' } |
-    { mode: 'timer'; fuseSeconds: number; friction: number; spinSpeed: number; angularDamping: number; warningSeconds: number }
-  );
+  projectile: ProjectileGeometry & Behavior;
   minSpeed: number;
   maxSpeed: number;
   chargeSeconds: number;
@@ -68,13 +77,14 @@ interface WeaponLevelConfig {
   grip_near: Point;
   props: Record<keyof ExplosionConfig | 'minSpeed' | 'maxSpeed' | 'chargeSeconds' |
     'projectileRadius' | 'projectileWidth' | 'projectilePivotX' | 'projectilePivotY' |
-    'gravityScale' | 'restitution' | 'lifetime' | 'minAimAngle' | 'maxAimAngle', WeaponStat>;
+    'gravityScale' | 'restitution' | 'minAimAngle' | 'maxAimAngle', WeaponStat>;
 }
 
 interface BazookaLevelConfig extends WeaponLevelConfig {
   pivot: Point;
   grip_far: Point;
   muzzle: Point;
+  props: WeaponLevelConfig['props'] & { lifetime: WeaponStat };
 }
 
 interface GrenadeLevelConfig extends WeaponLevelConfig {
@@ -86,11 +96,10 @@ interface GrenadeLevelConfig extends WeaponLevelConfig {
   props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds' | 'launchScale', WeaponStat>;
 }
 
-function createWeapon(id: WeaponId, config: WeaponLevelConfig,
+function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config: WeaponLevelConfig,
   placement: Pick<WeaponConfig['held'], 'pivot' | 'muzzle' | 'farGrip' | 'oneHand'>,
-  behavior: Pick<Extract<WeaponConfig['projectile'], { mode: 'timer' }>,
-    'mode' | 'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds'> | { mode: 'impact' },
-): WeaponConfig {
+  behavior: Behavior,
+): WeaponConfig<Behavior> {
   const { props, level } = config;
   const directory = `${id}/level${level}`;
   return {
@@ -102,7 +111,7 @@ function createWeapon(id: WeaponId, config: WeaponLevelConfig,
       art: `${directory}/${behavior.mode === 'impact' ? 'rocket' : id}`, width: props.projectileWidth.value,
       pivot: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
       radius: props.projectileRadius.value, gravityScale: props.gravityScale.value,
-      restitution: props.restitution.value, lifetime: props.lifetime.value, ...behavior,
+      restitution: props.restitution.value, ...behavior,
     },
     minSpeed: props.minSpeed.value, maxSpeed: props.maxSpeed.value, chargeSeconds: props.chargeSeconds.value,
     explosion: {
@@ -114,7 +123,7 @@ function createWeapon(id: WeaponId, config: WeaponLevelConfig,
 
 function createBazooka(config: BazookaLevelConfig) {
   return createWeapon('bazooka', config, { pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle },
-    { mode: 'impact' });
+    { mode: 'impact', lifetime: config.props.lifetime.value });
 }
 
 function createGrenade(config: GrenadeLevelConfig) {
@@ -142,5 +151,5 @@ export function weaponAt(id: WeaponId, level?: number) {
 }
 
 export function bazookaAt(level?: number) {
-  return weaponAt(defaultWeapon, level);
+  return bazookaLevels[(level ?? 1) - 1] ?? bazookaLevels[0];
 }
