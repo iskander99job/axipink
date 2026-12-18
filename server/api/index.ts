@@ -6,7 +6,6 @@ import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
 import { registerFighters } from './fighters';
 import { registerMaxAuth } from './max-auth';
-import { registerMissions } from './missions';
 
 const issuer = 'axpkgameissuer';
 
@@ -35,7 +34,6 @@ export async function createApi(pool: Pool) {
   registerArsenal(api, pool);
   registerFighters(api, pool);
   registerDuelInvites(api, pool);
-  registerMissions(api, pool);
   api.get('/api/player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send({ error: 'unavailable' });

@@ -2,8 +2,6 @@ import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } fro
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import type { BotDifficulty } from '../../battle/bot-config';
-import type { DuelReward } from '../../network/duel-config';
-import { missionRewards, type MissionOutcome, type SubmitMissionOutcome } from '../../battle/mission-rewards';
 import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
 import type { UserProfile } from '../../platform/user-profile';
@@ -75,7 +73,6 @@ function showFighter(fighter: FighterSelection) {
 interface PlayerRequests {
   arsenal: RequestArsenal;
   fighters: RequestFighters;
-  startMission: (difficulty: BotDifficulty) => Promise<SubmitMissionOutcome>;
 }
 
 let playerSession: Promise<PlayerRequests | undefined> | undefined;
@@ -574,26 +571,6 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
     return {
       arsenal: (purchase, signal) => send(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', purchase, signal),
       fighters: (action, signal) => send('/api/player/fighters', action, signal),
-      async startMission(difficulty) {
-        const response = await send('/api/player/missions/start', { difficulty });
-        if (!response.ok) throw Error('Не удалось зарегистрировать миссию');
-        const { id } = await response.json() as { id: string };
-        const finish = (outcome: MissionOutcome) => send('/api/player/missions/finish', { id, outcome });
-        return async (outcome) => {
-          const first = await finish(outcome).catch(() => undefined);
-          const result = !first || first.status >= 500 ? await finish(outcome) : first;
-          if (!result.ok) throw Error('Не удалось сохранить итог миссии');
-          const reward = await result.json() as DuelReward;
-          if (outcome === 'win') {
-            void send('/api/player').then(async profileResponse => {
-              if (profileResponse.ok && requestedInitData === initData && invites === duelInvites) {
-                showProgress(await profileResponse.json() as PlayerProgress);
-              }
-            }).catch(() => {});
-          }
-          return reward;
-        };
-      },
     };
   } catch {
     if (requestedInitData === initData) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
@@ -619,18 +596,10 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    const mission = playerSession?.then(session => session?.startMission(difficulty)).then(
-      submit => ({ submit }),
-      (error: unknown) => ({ error }),
-    );
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, loadBattleInventory(), async outcome => {
-      const entry = await mission;
-      if (entry && 'error' in entry) throw entry.error;
-      return entry?.submit?.(outcome);
-    });
+    }, mapId, lobbyFighter, loadBattleInventory());
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');
@@ -643,8 +612,5 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
 
 for (const button of missions) {
   const difficulty = button.dataset.difficulty as BotDifficulty;
-  const { coins, xp } = missionRewards[difficulty];
-  button.querySelector('[data-mission-reward="coins"]')!.textContent = `+${coins}`;
-  button.querySelector('[data-mission-reward="xp"]')!.textContent = `+${xp} XP`;
   button.addEventListener('click', () => void playMission(difficulty));
 }
