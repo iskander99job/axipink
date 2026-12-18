@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [online, online-max-fix, weapon/bazooka]
+    branches: [online, online-max-fix, weapons]
   workflow_dispatch:
 
 permissions:
@@ -33,10 +33,9 @@ jobs:
   deploy:
     if: >-
       github.ref == 'refs/heads/online' || github.ref == 'refs/heads/online-max-fix' ||
-      github.ref == 'refs/heads/weapon/bazooka' ||
+      github.ref == 'refs/heads/weapons' ||
       (github.event_name == 'workflow_dispatch' &&
-      (github.ref == 'refs/heads/ch' || github.ref == 'refs/heads/lobby' ||
-      github.ref == 'refs/heads/weapons'))
+      (github.ref == 'refs/heads/ch' || github.ref == 'refs/heads/lobby'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
