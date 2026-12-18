@@ -1,3 +1,5 @@
+import { rewardText } from './network/duel-config';
+import type { ClaimMissionReward } from './battle/mission-rewards';
 import type { WeaponLevel } from './network/arsenal-api';
 import { starterFighter } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
@@ -17,8 +19,11 @@ export class BattleSession extends DuelRules {
   private readonly bot?: BotController;
   private readonly botId?: string;
   private readonly hud: BattleHud;
+  private rewardRequested = false;
+  private disposed = false;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>,
+    private readonly claimMissionReward?: ClaimMissionReward) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -111,8 +116,23 @@ export class BattleSession extends DuelRules {
 
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
-    this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result }, this.hpAt, this.viewAt);
+    const result = this.core.result;
+    this.hud.render(now, shake, { phase, playerId, remaining, wind, result }, this.hpAt, this.viewAt);
+    if (!result || 'draw' in result || result.winnerId !== this.core.participants.players[0].id ||
+      this.rewardRequested || !this.claimMissionReward) return;
+    this.rewardRequested = true;
+    this.hud.showMissionReward('Начисляем награду…');
+    void this.claimMissionReward().then(reward => {
+      if (!this.disposed) {
+        this.hud.showMissionReward(reward ? rewardText(reward) : 'Награда недоступна без входа в профиль.');
+      }
+    }).catch(() => {
+      if (!this.disposed) this.hud.showMissionReward('Не удалось подтвердить начисление награды.');
+    });
   }
 
-  dispose() { this.hud.dispose(); }
+  dispose() {
+    this.disposed = true;
+    this.hud.dispose();
+  }
 }
