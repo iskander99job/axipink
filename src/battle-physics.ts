@@ -16,6 +16,7 @@ import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
 import { defaultWeapon } from './weapon-config';
+import { initialAimAngle } from './aim-controller';
 import type { Point, WeaponConfig, WeaponId, WeaponLevels } from './weapon-config';
 import { WeaponController } from './weapon-controller';
 export { timestep } from './physics-units';
@@ -27,6 +28,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected activeIndex = 0;
   private loadouts: readonly WeaponLevels[] = [];
   private readonly selectedWeapons: WeaponId[] = [];
+  private readonly aimAngles: number[] = [];
   protected battle?: BattlePort;
   readonly weapon: WeaponController;
   protected readonly world: Rapier.World;
@@ -81,6 +83,10 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return this.selectedWeapons[slot] ?? defaultWeapon;
   }
 
+  aimAngleAt(slot: number) {
+    return slot === this.activeIndex ? this.weapon.aim.angle : this.aimAngles[slot] ?? initialAimAngle;
+  }
+
   equipWeapon(id: WeaponId) {
     const level = this.loadouts[this.activeIndex]?.[id] ?? (id === defaultWeapon ? 1 : undefined);
     if (!level || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
@@ -93,6 +99,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.weapon.reset();
     this.loadouts = [];
     this.selectedWeapons.length = 0;
+    this.aimAngles.length = 0;
     this.resizeRoster(0);
     this.battle = battle;
     this.terrain.reset();
@@ -258,9 +265,12 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   selectCharacter(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < this.characters.length) {
       const changed = index !== this.activeIndex;
+      const angle = this.aimAngleAt(index);
+      if (changed) this.aimAngles[this.activeIndex] = this.weapon.aim.angle;
       this.activeIndex = index;
       const selected = this.selectedWeaponAt(index);
       this.weapon.select(selected, this.loadouts[index]?.[selected]);
+      this.weapon.aim.setAngle(angle);
       if (changed) this.bringActiveCharacterToFront();
     }
   }

@@ -1,6 +1,6 @@
 import type { BattleAction } from './battle/battle-manager';
 import type { CharacterController } from './character-controller';
-import { AimController } from './aim-controller';
+import { AimController, initialAimAngle } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponAt } from './weapon-config';
 import type { WeaponConfig, WeaponId } from './weapon-config';
@@ -66,6 +66,7 @@ export class WeaponController {
   reset() {
     this.projectiles.clear();
     this.select(defaultWeapon);
+    this.aim.setAngle(initialAimAngle);
   }
 
   detach() {

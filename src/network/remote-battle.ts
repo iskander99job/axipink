@@ -13,6 +13,7 @@ import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
+import { initialAimAngle } from '../aim-controller';
 import { bazookaAt, defaultWeapon, isBattleWeapon, weaponAt } from '../weapon-config';
 import type { WeaponConfig } from '../weapon-config';
 import { OnlineNotice } from '../ui/notifications/online-notice';
@@ -198,7 +199,9 @@ export class RemoteBattle implements WeaponInputPort {
   }
   get angle() {
     const state = this.network.latest;
-    return state && this.desiredTurn === state.turn ? this.desiredAngle : state?.angle ?? 0;
+    if (!state) return initialAimAngle;
+    if (this.localTurn && this.desiredTurn === state.turn) return this.desiredAngle;
+    return state.aimAngles?.[this.network.info.slot] ?? (this.localTurn ? state.angle : initialAimAngle);
   }
 
   setAim(degrees: number) {

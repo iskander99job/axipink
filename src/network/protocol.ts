@@ -78,6 +78,7 @@ export interface BattleSnapshot {
   loadouts?: readonly [WeaponLevels, WeaponLevels];
   activeWeapon?: WeaponId;
   selectedWeapons?: readonly [WeaponId, WeaponId];
+  aimAngles?: readonly [number, number];
   fighters: FighterPose[];
   projectiles: ProjectilePose[];
   terrainRevision: TerrainRevision;

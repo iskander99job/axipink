@@ -155,7 +155,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   cameraInput = bindCameraInput(renderer.canvas, camera, orientation, inputLocked, () => { followCamera = false; });
   const local = physics;
   if (local) {
-    local.weapon.aim.setDegrees(12);
     weaponInput.enable({
       get angle() { return local.weapon.aim.angle; },
       get aimLimits() { return local.weapon.selected.held; },

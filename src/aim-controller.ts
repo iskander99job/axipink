@@ -1,18 +1,26 @@
 import { minAimAngle, maxAimAngle } from './weapon-config';
 
+export const initialAimAngle = 12 * Math.PI / 180;
+
 export class AimController {
   private min = minAimAngle;
   private max = maxAimAngle;
-  private elevation = 0.2;
+  private elevation = initialAimAngle;
 
   get angle() { return this.elevation; }
   setRange(min: number, max: number) {
     this.min = min;
     this.max = max;
-    this.setDegrees(this.angle * 180 / Math.PI);
+    this.setAngle(this.angle);
   }
 
   setDegrees(value: number) {
-    if (Number.isFinite(value)) this.elevation = Math.max(this.min, Math.min(this.max, value)) * Math.PI / 180;
+    this.setAngle(value * Math.PI / 180);
+  }
+
+  setAngle(value: number) {
+    if (Number.isFinite(value)) {
+      this.elevation = Math.max(this.min * Math.PI / 180, Math.min(this.max * Math.PI / 180, value));
+    }
   }
 }

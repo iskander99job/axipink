@@ -127,7 +127,6 @@ export class CreatorRoom extends Room {
       if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
     });
     this.physics.resetScenario(2, this.rules, random);
-    this.physics.weapon.aim.setDegrees(12);
     this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
       this.revision++;
       this.hash = terrainHash(this.terrain);
@@ -339,7 +338,7 @@ export class CreatorRoom extends Room {
       case 'release': {
         const { angle } = command;
         if (typeof angle !== 'number' || !(Math.abs(angle) <= Math.PI) || !dispatch({ type: 'AIM', angle })) return;
-        weapon.aim.setDegrees(angle * 180 / Math.PI);
+        weapon.aim.setAngle(angle);
         if (command.type === 'release') weapon.release();
         break;
       }
@@ -539,6 +538,7 @@ export class CreatorRoom extends Room {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs: this.onlinePauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, loadouts: this.loadouts, activeWeapon: weapon.selected.id,
       selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],
+      aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
       canMove: core.canMove, canAim: core.canControl && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
