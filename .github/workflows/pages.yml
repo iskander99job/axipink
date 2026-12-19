@@ -35,7 +35,8 @@ jobs:
       github.ref == 'refs/heads/online' || github.ref == 'refs/heads/online-max-fix' ||
       github.ref == 'refs/heads/dd' ||
       (github.event_name == 'workflow_dispatch' &&
-      (github.ref == 'refs/heads/ch' || github.ref == 'refs/heads/lobby' ||
+      (github.ref == 'refs/heads/bot' || github.ref == 'refs/heads/ch' ||
+      github.ref == 'refs/heads/lobby' ||
       github.ref == 'refs/heads/weapons'))
     needs: build
     runs-on: ubuntu-latest

@@ -15,6 +15,11 @@ import { weapons } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
+export interface MissionPlayerProfile {
+  nickname: string;
+  avatarUrl: string | null;
+}
+
 export class BattleSession extends DuelRules {
   private readonly bot?: BotController;
   private readonly botId?: string;
@@ -23,7 +28,7 @@ export class BattleSession extends DuelRules {
   private disposed = false;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
     private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>,
-    private readonly claimMissionReward?: ClaimMissionReward) {
+    private readonly claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -79,12 +84,18 @@ export class BattleSession extends DuelRules {
         cancelCharge: () => physics.weapon.cancel(),
       });
     }
-    this.hud = new BattleHud(world, players.map((player, index) => index === 0 ? { ...player, appearance } : player), fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
+    const hudPlayers = players.map((player, index) => index === 0 ? {
+      ...player,
+      appearance,
+      nickname: profile?.nickname.trim() || undefined,
+      avatarUrl: profile?.avatarUrl ?? undefined,
+    } : player);
+    this.hud = new BattleHud(world, hudPlayers, fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
       () => this.finished || locked(), () => { if (!this.botTurn) physics.weapon.cancel(); }, () => {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
-      }, inventory);
+      }, inventory, difficulty !== undefined);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
   }

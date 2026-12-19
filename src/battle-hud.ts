@@ -37,6 +37,21 @@ interface FighterLabel {
   lastHp?: number;
 }
 
+interface HudPlayer extends Player {
+  readonly nickname?: string;
+}
+
+function missionAvatarUrl(value?: string) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+  } catch {
+    // The selected fighter supplies the fallback.
+  }
+  return undefined;
+}
+
 export class BattleHud {
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
@@ -66,13 +81,14 @@ export class BattleHud {
   private readonly anchor = new Point();
   private readonly notices = new Set<{ element: HTMLElement; x: number; y: number; start: number }>();
 
-  private players: readonly Player[] = [];
+  private players: readonly HudPlayer[] = [];
   private surrenderErrorUntil = 0;
 
-  constructor(private readonly world: Container, players: readonly Player[],
+  constructor(private readonly world: Container, players: readonly HudPlayer[],
     private readonly fighters: readonly Fighter[], private readonly maxHp: number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
-    onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
+    onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>,
+    private readonly mission = false) {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const fighter of fighters) {
@@ -222,7 +238,7 @@ export class BattleHud {
     }
   }
 
-  setPlayers(players: readonly Player[]) {
+  setPlayers(players: readonly HudPlayer[]) {
     if (players === this.players) return;
     this.players = players;
     this.fighters.forEach((fighter, slot) => {
@@ -231,16 +247,24 @@ export class BattleHud {
       const { avatar, hp, nickname } = this.scores[slot];
       this.labels[slot].name.textContent = player.name;
       hp.setAttribute('aria-label', `Здоровье: ${player.name}`);
-      nickname.textContent = player.xp === undefined ? player.name : `${player.name} · ${player.xp} XP`;
-      if (player.appearance) avatar.style.backgroundImage = `url("${fighterImage(player.appearance, 'portrait')}")`;
-      const url = player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl) ? player.avatarUrl : undefined;
+      nickname.textContent = player.xp === undefined ? player.nickname ?? player.name : `${player.name} · ${player.xp} XP`;
+      const missionPlayer = this.mission && player.id === this.localPlayerId;
+      if (player.appearance) {
+        avatar.style.backgroundImage = `url("${fighterImage(player.appearance, missionPlayer ? 'battle' : 'portrait')}")`;
+      }
+      const url = missionPlayer ? missionAvatarUrl(player.avatarUrl)
+        : player.avatarUrl && /^https?:\/\//i.test(player.avatarUrl) ? player.avatarUrl : undefined;
       if (avatar.firstElementChild?.getAttribute('src') === url) return;
       avatar.replaceChildren();
       if (url) {
         const image = document.createElement('img');
-        image.src = url;
         image.alt = '';
         image.onerror = () => image.remove();
+        if (missionPlayer) {
+          image.hidden = true;
+          image.onload = () => { image.hidden = false; };
+        }
+        image.src = url;
         avatar.append(image);
       }
     });
@@ -300,7 +324,7 @@ export class BattleHud {
       if (score.lastHp !== hp) {
         score.lastHp = hp;
         if (score.hp.value !== hp) score.hp.value = hp;
-        score.number.textContent = `${hp} / ${this.maxHp}`;
+        score.number.textContent = `${hp}/${this.maxHp} HP`;
       }
       const actor = viewAt(slot);
       const hidden = isActive || !actor?.visible || hp <= 0;

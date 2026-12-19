@@ -1,6 +1,7 @@
 import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
+import type { MissionPlayerProfile } from '../../battle-session';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { DuelReward } from '../../network/duel-config';
 import { missionRewards } from '../../battle/mission-rewards';
@@ -78,6 +79,7 @@ interface PlayerRequests {
   claimMissionReward: (difficulty: BotDifficulty) => Promise<DuelReward>;
 }
 
+let missionPlayerProfile: MissionPlayerProfile | undefined;
 let playerSession: Promise<PlayerRequests | undefined> | undefined;
 
 function catalogScreen<Request>(
@@ -281,6 +283,7 @@ const orientation = new OrientationManager(
     }
 
     requestedInitData = initData;
+    missionPlayerProfile = undefined;
     duelInvites = undefined;
     inviteScreenRevision++;
     showProfileStatus();
@@ -535,8 +538,8 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
       showProfileStatus(failure);
       return;
     }
-    const player = await response.json() as PlayerProgress & {
-      id: string; nickname: string; avatarUrl: string | null; fighter?: FighterSelection;
+    const player = await response.json() as PlayerProgress & MissionPlayerProfile & {
+      id: string; fighter?: FighterSelection;
     };
     if (requestedInitData !== initData) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
@@ -556,6 +559,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
         if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
       }
     });
+    missionPlayerProfile = { nickname: player.nickname, avatarUrl: player.avatarUrl };
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
     showFighter(player.fighter ?? starterFighter);
@@ -614,7 +618,7 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, loadBattleInventory(), async () => (await session)?.claimMissionReward(difficulty));
+    }, mapId, lobbyFighter, loadBattleInventory(), async () => (await session)?.claimMissionReward(difficulty), missionPlayerProfile);
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');
