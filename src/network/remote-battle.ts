@@ -478,7 +478,11 @@ export class RemoteBattle implements WeaponInputPort {
       if (cue.type === 'explosion') exploded = true;
       if (cue.type === 'shotgun-shot') {
         const slot = cue.slot ?? latest.activeSlot;
-        this.fighters[slot]?.renderer.playRecoil(weaponAt('shotgun', cue.level).held);
+        const fighter = this.fighters[slot];
+        const held = weaponAt('shotgun', cue.level).held;
+        this.emit(fighter?.view.visible ? fighter.renderer.shotgunCue(cue, held, fighter.view.position) : cue);
+        fighter?.renderer.playRecoil(held);
+        continue;
       }
       if (cue.type === 'rocket-shot') {
         const slot = cue.slot ?? latest.activeSlot;

@@ -332,7 +332,7 @@ export class CharacterController {
   }
 
   weaponRay(held: WeaponConfig['held'], aim: number, facing: number) {
-    return weaponRay(held, aim, facing, neutralBody, 0, 1, 0);
+    return weaponRay(held, aim, facing, neutralBody, 0, 1, 0, undefined, held.shotOriginScale);
   }
 
   get position() { return this.current; }

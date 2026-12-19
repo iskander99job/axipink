@@ -95,12 +95,12 @@ export function aimDirection(aim: number, facing: number): Point {
 }
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
-  roll: number, progress: number, recoil: number, animatedArm?: PartPose) {
+  roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number) {
   // The simulation uses the existing neutral throw origin. Only the rendered arm follows aim.
   const frame = held.oneHand
     ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm ? aim : 0)
     : weaponFrame(held, body, aim, progress, recoil);
-  const muzzle = weaponPoint(held, frame, held.muzzle, animatedArm ? held.scale : held.oneHand?.throwScale);
+  const muzzle = weaponPoint(held, frame, held.muzzle, muzzleScale ?? (animatedArm ? held.scale : held.oneHand?.throwScale));
   const mirror = direction * nativeDirection;
   const pivot = backflip.rotationPivot;
   const x = centerX + (muzzle.x - centerX) * mirror - pivot.x;

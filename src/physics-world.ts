@@ -46,7 +46,10 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue,
     localArt: CharacterArt, botArt: CharacterArt) {
     super(api, terrain, map, (cue) => {
-      if (cue.type !== 'rocket-trail') emit(cue);
+      if (cue.type === 'shotgun-shot') {
+        const { renderer, view } = this.character;
+        emit(renderer.shotgunCue(cue, this.weapon.selected.held, view.position));
+      } else if (cue.type !== 'rocket-trail') emit(cue);
     }, (...args) => new CharacterView(args[5] === 0 ? localArt : botArt, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);

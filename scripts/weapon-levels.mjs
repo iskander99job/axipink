@@ -67,6 +67,7 @@ function validate(config, id, level, fail) {
   }
   if (!rolling) check(Number.isFinite(config.scale) && config.scale > 0, 'scale');
   if (id === 'shotgun') {
+    check(Number.isFinite(config.shotOriginScale) && config.shotOriginScale > 0, 'shotOriginScale');
     check(Number.isSafeInteger(config.props.shotsPerTurn.value), 'props.shotsPerTurn.value');
     check(Number.isInteger(config.props.traceCount.value) && config.props.traceCount.value <= 16, 'props.traceCount.value');
     check(config.props.spreadDegrees.value < 180, 'props.spreadDegrees.value');

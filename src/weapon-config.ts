@@ -76,7 +76,7 @@ export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   level: number;
   label: string;
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
-  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId;
+  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId; shotOriginScale?: number;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
       poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number } };
   projectile: Projectile;
@@ -204,6 +204,7 @@ interface ShotgunLevelConfig {
   grip_far: Point;
   muzzle: Point;
   scale: number;
+  shotOriginScale: number;
   props: Record<keyof ExplosionConfig | 'range' | 'traceCount' | 'spreadDegrees' | 'shotsPerTurn', WeaponStat>;
 }
 
@@ -215,6 +216,7 @@ function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): Weapon
       art: `shotgun/level${level}/shotgun`, minAimAngle: config.minAimAngle, maxAimAngle: config.maxAimAngle,
       mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
       nearGrip: config.grip_near, farGrip: config.grip_far, pivot: config.pivot, muzzle: config.muzzle, scale: config.scale, motion, levelSwapGroup: 'shotgun',
+      shotOriginScale: config.shotOriginScale,
     },
     projectile: {
       mode: 'hitscan', range: props.range.value, traceCount: props.traceCount.value,

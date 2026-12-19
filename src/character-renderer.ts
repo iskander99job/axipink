@@ -1,3 +1,4 @@
+import type { PresentationCue } from './presentation-cue';
 import { Container } from 'pixi.js';
 import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, oneHandFrame, pivots, radians, weaponFrame, weaponPoint, weaponRay } from './weapon-pose';
 import type { PartPose, Pose } from './weapon-pose';
@@ -182,6 +183,15 @@ export class CharacterRenderer {
     const visible = weapon?.held === held && weapon.progress > grasp;
     return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1,
       visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
+  }
+
+  shotgunCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
+    const facing = this.mirror.scale.x * nativeDirection;
+    const equipped = this.equipped?.held === held ? this.equipped : undefined;
+    const aim = equipped?.aim ?? Math.atan2(-Math.sin(cue.angle), Math.abs(Math.cos(cue.angle)));
+    const ray = weaponRay(held, aim, facing, this.body, this.roll, equipped?.progress ?? 1, equipped ? this.recoil : 0);
+    return { ...cue, x: position.x + ray.muzzle.x, y: position.y + ray.muzzle.y,
+      angle: Math.atan2(ray.direction.y, ray.direction.x) };
   }
 
   heldProjectilePose() {

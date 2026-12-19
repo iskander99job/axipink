@@ -81,16 +81,18 @@ export class EffectsManager {
           this.spawn('wave', x, y, 0xfcb7fc, 9, 0.26, { expansion: 17 });
         }
         break;
-      case 'shotgun-shot':
+      case 'shotgun-shot': {
+        const forwardX = Math.cos(cue.angle), forwardY = Math.sin(cue.angle);
         this.spawn('muzzle', cue.x, cue.y, 0xffae48, 15, 0.10, { rotation: cue.angle, expansion: 5 });
         this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, 9, 0.08, { rotation: cue.angle });
         for (const point of cue.traces) {
           const dx = point.x - cue.x, dy = point.y - cue.y;
           const distance = Math.hypot(dx, dy);
-          if (distance > 0) this.spawn('shotTrace', cue.x, cue.y, 0xffe6a1, distance, 0.10,
+          if (dx * forwardX + dy * forwardY > 0) this.spawn('shotTrace', cue.x, cue.y, 0xffe6a1, distance, 0.10,
             { rotation: Math.atan2(dy, dx) });
         }
         break;
+      }
       case 'rocket-shot':
         this.spawn('muzzle', cue.x, cue.y, 0xffae48, 13, 0.11, { rotation: cue.angle, expansion: 5 });
         this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, 8, 0.08, { rotation: cue.angle });
