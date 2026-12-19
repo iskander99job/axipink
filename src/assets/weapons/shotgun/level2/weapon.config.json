@@ -54,7 +54,7 @@
   "minAimAngle": -90,
   "maxAimAngle": 90,
   "renderOrder": "before:arm_far",
-  "scale": 1.02,
+  "scale": 0.765,
   "shotOriginScale": 0.51,
   "offset": {
     "x": 230,
