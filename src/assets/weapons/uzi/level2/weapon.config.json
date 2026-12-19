@@ -18,7 +18,7 @@
     },
     "burstDuration": {
       "name": "Продолжительность очереди",
-      "value": 2,
+      "value": 1,
       "hiddenInShop": true
     },
     "cutRadius": {

@@ -134,8 +134,11 @@ export class ProjectileManager {
       (collider) => collider.handle !== owner && !this.ignores(collider),
     );
     if (hit && projectile.mode === 'impact') {
-      this.explosions.detonate(id, { x: origin.x + movement.x * hit.time_of_impact * scale,
-        y: origin.y + movement.y * hit.time_of_impact * scale }, config.explosion);
+      const position = { x: origin.x + movement.x * hit.time_of_impact * scale,
+        y: origin.y + movement.y * hit.time_of_impact * scale };
+      const underwater = this.rocketInWater(position.x, position.y);
+      if (underwater) this.emit({ type: 'water-splash', projectile: true });
+      this.explosions.detonate(id, position, config.explosion, position, { underwater });
       return;
     }
     const t = hit ? Math.max(0, hit.time_of_impact - 0.03) : 1;
@@ -237,7 +240,7 @@ export class ProjectileManager {
       const { maxDamage, impulseSpeed, cutRadius } = impact.explosion;
       this.hitFighter(handle, maxDamage, direction.x * impulseSpeed, liftSpeed, airLiftLimit);
       if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'uzi-impact', ...impact.point });
-    } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target, true);
+    } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target, { hitscan: true });
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -252,6 +255,13 @@ export class ProjectileManager {
       const x = position.x * scale, y = position.y * scale;
       const projectile = entry.projectile;
       if (projectile.mode !== 'impact') {
+        const { radius } = projectile;
+        const waterContactY = projectile.mode === 'teleport' ? y + radius : y;
+        if (this.waterY !== undefined && waterContactY >= this.waterY) {
+          this.emit({ type: 'water-splash', projectile: true });
+          this.remove(entry);
+          continue;
+        }
         // Rapier can start a contact pair while the shapes are still separated.
         // Check each step for actual contact, including persistent pairs.
         let slow = false;
@@ -271,17 +281,13 @@ export class ProjectileManager {
           }
         }
         entry.touchingTerrain = touchingTerrain;
-        const { radius } = projectile;
         // There is no top limit. Once fully past a side, only inward motion can bring it back.
         const left = x + radius < 0;
         const right = x - radius > this.width;
         const vx = left || right ? entry.body.linvel().x : 0;
         const outside = y - radius > this.height || (left && vx <= 0) || (right && vx >= 0);
-        const waterContactY = projectile.mode === 'teleport' ? y + radius : y;
-        const submerged = this.waterY !== undefined && waterContactY >= this.waterY;
-        if (submerged) this.emit({ type: 'water-splash', projectile: true });
         if (projectile.mode === 'teleport') {
-          if (outside || submerged || !this.ownerAlive(entry.owner)) {
+          if (outside || !this.ownerAlive(entry.owner)) {
             this.remove(entry);
             continue;
           }
@@ -306,21 +312,22 @@ export class ProjectileManager {
         }
         const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
         const remaining = entry.fuseAt - entry.age;
-        if (!outside && !submerged && !fuseElapsed && remaining <= 1 + 1e-9) {
+        if (!outside && !fuseElapsed && remaining <= 1 + 1e-9) {
           const tick = Math.floor((1 - remaining + 1e-9) * 4);
           if (tick !== entry.warningTick) {
             entry.warningTick = tick;
             this.emit({ type: 'grenade-tick' });
           }
         }
-        if (outside || submerged || fuseElapsed) {
+        if (outside || fuseElapsed) {
           this.remove(entry);
-          if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
+          if (!outside) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
         }
         continue;
       }
 
-      if (!entry.submerged && this.waterY !== undefined && y >= this.waterY && x >= 0 && x <= this.width) {
+      const underwater = this.rocketInWater(x, y);
+      if (!entry.submerged && underwater) {
         entry.submerged = true;
         this.emit({ type: 'water-splash', projectile: true });
       }
@@ -328,7 +335,10 @@ export class ProjectileManager {
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       if (impact || outside || entry.age >= projectile.lifetime) {
         this.remove(entry);
-        if (impact) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
+        if (impact) {
+          const position = { x, y };
+          this.explosions.detonate(entry.id, position, entry.explosion, position, { underwater });
+        }
       } else if (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6) {
         entry.nextTrail = entry.age + 0.038;
@@ -336,6 +346,10 @@ export class ProjectileManager {
       }
     }
     this.impacts.clear();
+  }
+
+  private rocketInWater(x: number, y: number) {
+    return this.waterY !== undefined && y >= this.waterY && x >= 0 && x <= this.width;
   }
 
   private terrainContact(projectile: Rapier.Collider, checkSupport: boolean) {

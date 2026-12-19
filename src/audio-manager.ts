@@ -130,7 +130,7 @@ export class AudioManager {
   receive(cue: PresentationCue) {
     switch (cue.type) {
       case 'explosion':
-        if (!cue.hitscan) this.play('explosion');
+        if (!cue.hitscan && !cue.underwater) this.play('explosion');
         break;
       case 'grenade-bounce':
         this.play(cue.type, cue.gain);
