@@ -170,25 +170,46 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const height = radius + halfSegment;
     const { waterY } = this.mapConfig;
     const shape = new this.api.Capsule(halfSegment / unitsPerMeter, radius / unitsPerMeter);
-    const start = { x: x / unitsPerMeter, y: (y - halfSegment - radius - collisionOffset) / unitsPerMeter };
-    if (x < radius || x > this.width - radius) return;
-
     const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
-    const hit = this.world.castShape(start, 0, { x: 0, y: 1 }, shape, collisionOffset / unitsPerMeter,
-      (projectileRadius + groundReach + collisionOffset) / unitsPerMeter, false,
-      this.api.QueryFilterFlags.ONLY_FIXED | flags);
-    if (!hit || -hit.normal1.y < Math.cos(maxSlopeDegrees * Math.PI / 180)) return;
-    const center = { x: start.x, y: start.y + hit.time_of_impact };
-    const centerY = center.y * unitsPerMeter;
-    const feetY = centerY + height;
-    if (centerY < height || feetY > this.height || (waterY !== undefined && feetY + collisionOffset >= waterY) ||
-        this.overlapsSolid(x, centerY, 0) ||
-        this.world.intersectionWithShape(center, 0, shape, flags, undefined, undefined, undefined,
-          (collider) => collider.handle !== handle && !this.weapon.projectiles.ignores(collider))) return;
+    const terrainFlags = this.api.QueryFilterFlags.ONLY_FIXED | flags;
+    const maxSlope = maxSlopeDegrees * Math.PI / 180;
+    const minGroundNormal = Math.cos(maxSlope);
+    const risePerUnit = Math.tan(maxSlope);
+    const origin = { x, y };
+    const positionAt = (offset: number) => {
+      const candidateX = x + offset;
+      if (candidateX < radius || candidateX > this.width - radius) return;
 
+      // Allow the surface to rise or fall over the horizontal search distance.
+      const rise = Math.abs(offset) * risePerUnit;
+      for (const lift of rise ? [0, rise] : [0]) {
+        const start = { x: candidateX / unitsPerMeter, y: (y - height - collisionOffset - lift) / unitsPerMeter };
+        const hit = this.world.castShape(start, 0, { x: 0, y: 1 }, shape, collisionOffset / unitsPerMeter,
+          (projectileRadius + groundReach + collisionOffset + rise + lift) / unitsPerMeter, false, terrainFlags);
+        if (!hit || -hit.normal1.y < minGroundNormal) continue;
+
+        const center = { x: start.x, y: start.y + hit.time_of_impact };
+        const centerY = center.y * unitsPerMeter;
+        const feetY = centerY + height;
+        if (centerY < height || feetY > this.height || (waterY !== undefined && feetY + collisionOffset >= waterY) ||
+            this.overlapsSolid(candidateX, centerY, 0) ||
+            this.world.intersectionWithShape(center, 0, shape, flags, undefined, undefined, undefined,
+              (collider) => collider.handle !== handle && !this.weapon.projectiles.ignores(collider))) continue;
+
+        // A clear landing on the far side of a wall is outside the grenade's reach.
+        if (offset && this.terrainHit(origin, { x: candidateX, y: centerY + halfSegment })) continue;
+        return { x: candidateX, y: centerY };
+      }
+    };
+
+    let destination = positionAt(0);
+    for (let distance = 1; !destination && distance <= 14; distance++) {
+      destination = positionAt(-distance) ?? positionAt(distance);
+    }
+    if (!destination) return;
     const from = { ...actor.position };
-    actor.teleportTo({ x, y: centerY });
-    this.emit({ type: 'teleport', x, y: centerY, from });
+    actor.teleportTo(destination);
+    this.emit({ type: 'teleport', ...destination, from });
   }
 
   get arenaWidth() { return this.width; }

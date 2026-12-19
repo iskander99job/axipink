@@ -250,12 +250,16 @@ export class ProjectileManager {
         if (contact === 'support') return;
         for (let i = 0; i < manifold.numContacts(); i++) {
           if (manifold.contactDist(i) <= 0 || manifold.contactImpulse(i) > 0) {
-            // The normal points from the first collider toward the second.
             contact ??= 'touch';
-            if (checkSupport && manifold.normal().y * (flipped ? -1 : 1) >= minSupportNormal) {
-              // Check the post-step geometry too. The solver contact can survive a bounce.
-              const current = projectile.contactCollider(terrain, characterConfig.collisionOffset / scale);
-              if (current && current.normal1.y >= minSupportNormal) contact = 'support';
+            if (!checkSupport) return;
+            const normal = manifold.normal();
+            const sign = flipped ? -1 : 1;
+            if (normal.y * sign >= minSupportNormal) {
+              // Probe along this manifold's normal. A nearest-point query on
+              // a polyline can return the wall instead of the floor.
+              const ray = new this.api.Ray(projectile.translation(), { x: normal.x * sign, y: normal.y * sign });
+              const support = terrain.castRayAndGetNormal(ray, projectile.radius() + characterConfig.collisionOffset / scale, false);
+              if (support && -support.normal.y >= minSupportNormal) contact = 'support';
             }
             return;
           }
