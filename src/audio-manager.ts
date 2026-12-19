@@ -38,7 +38,10 @@ export class AudioManager {
         });
       }
     }
-    if (Howler.ctx?.state === 'suspended') void Howler.ctx.resume().catch(() => {});
+    const context = Howler.ctx;
+    if (context && context.state !== 'running' && context.state !== 'closed') {
+      void context.resume().catch(() => {});
+    }
   }
 
   private load(name: Sound, src: string, format: string) {
@@ -74,11 +77,14 @@ export class AudioManager {
 
   private fadeOut(name: Sound, id: number) {
     const sound = this.sounds.get(name);
-    if (!sound?.playing(id)) return;
-    sound.once('fade', () => sound.stop(id), id);
+    if (!sound) return;
     const gain = sound.volume(id);
-    if (typeof gain === 'number') sound.fade(gain, 0, 15, id);
-    else sound.stop(id);
+    if (typeof gain === 'number' && sound.playing(id)) {
+      sound.once('fade', () => sound.stop(id), id);
+      sound.fade(gain, 0, 15, id);
+    } else {
+      sound.stop(id);
+    }
   }
 
   syncCharge(progress: number, seconds: number) {
