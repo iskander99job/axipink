@@ -89,13 +89,13 @@ export class BattleSession extends DuelRules {
       appearance,
       nickname: profile?.nickname.trim() || undefined,
       avatarUrl: profile?.avatarUrl ?? undefined,
-    } : player);
+    } : { ...player, appearance: starterFighter });
     this.hud = new BattleHud(world, hudPlayers, fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
       () => this.finished || locked(), () => { if (!this.botTurn) physics.weapon.cancel(); }, () => {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
-      }, inventory, difficulty !== undefined);
+      }, inventory);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
   }
