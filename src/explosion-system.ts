@@ -12,14 +12,18 @@ export class ExplosionSystem {
     private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void,
     private readonly emit: EmitCue) {}
 
-  detonate(id: string, position: Point, config: ExplosionConfig, damageOrigin = position) {
-    let terrainHit = false;
-    this.onDamage(id, damageOrigin, config);
+  cut(position: Point, radius: number) {
     try {
-      terrainHit = this.terrain.cut(position.x, position.y, config.cutRadius) > 0;
+      return this.terrain.cut(position.x, position.y, radius) > 0;
     } catch (error: unknown) {
       console.error('Не удалось вырезать кратер.', error);
+      return false;
     }
+  }
+
+  detonate(id: string, position: Point, config: ExplosionConfig, damageOrigin = position) {
+    this.onDamage(id, damageOrigin, config);
+    const terrainHit = this.cut(position, config.cutRadius);
     for (const target of this.targets()) {
       const x = target.position.x - position.x, y = target.position.y - position.y;
       const distance = Math.hypot(x, y);

@@ -220,8 +220,11 @@ export class RemoteBattle implements WeaponInputPort {
   }
 
   fire() {
-    return this.canAim && (this.network.latest?.shotgunShotsRemaining ?? 0) > 0 &&
-      this.network.send({ type: 'fire', angle: this.angle });
+    const state = this.network.latest;
+    if (!state || !this.canAim) return false;
+    const weapon = selectedWeapon(state, this.network.info.slot).projectile;
+    if (weapon.mode !== 'hitscan' || (weapon.automatic ? state.automaticSecondsRemaining !== undefined : !(state.shotgunShotsRemaining ?? 0))) return false;
+    return this.network.send({ type: 'fire', angle: this.angle });
   }
 
   startCharge() { return this.canAim && this.network.send({ type: 'charge' }); }
@@ -476,11 +479,11 @@ export class RemoteBattle implements WeaponInputPort {
     for (const cue of this.network.drainCues()) {
       if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'explosion') exploded = true;
-      if (cue.type === 'shotgun-shot') {
+      if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
         const slot = cue.slot ?? latest.activeSlot;
         const fighter = this.fighters[slot];
-        const held = weaponAt('shotgun', cue.level).held;
-        this.emit(fighter?.view.visible ? fighter.renderer.shotgunCue(cue, held, fighter.view.position) : cue);
+        const held = weaponAt(cue.type === 'uzi-shot' ? 'uzi' : 'shotgun', cue.level).held;
+        this.emit(fighter?.view.visible ? fighter.renderer.hitscanCue(cue, held, fighter.view.position) : cue);
         fighter?.renderer.playRecoil(held);
         continue;
       }
@@ -509,6 +512,9 @@ export class RemoteBattle implements WeaponInputPort {
           }
         }
       }
+    }
+    if (equipped?.id === 'uzi') {
+      angle = Math.min(equipped.held.maxAimAngle * Math.PI / 180, angle + (shown.aimOffset ?? 0));
     }
     const released = this.weaponView.mount(actor, equipped, angle);
     const localFocus = this.renderLocalFighter(now, delta, latest, from, to, alpha, exploded);

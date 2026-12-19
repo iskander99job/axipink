@@ -97,7 +97,7 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
       const { rows: levels } = await db.query<BattleInventoryItem & { player_id: string }>(
         `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
            FROM player_weapons pw JOIN weapons w USING (weapon_key)
-          WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun')`,
+          WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi')`,
         [participants],
       );
       if (!ready()) return { busy };

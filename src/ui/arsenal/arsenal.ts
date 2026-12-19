@@ -45,7 +45,7 @@ const inventory: readonly {
     name: weaponNames.uzi,
     image: levelIcons['./assets/weapons/uzi/level1/icon.webp'],
     colors: ['#72d9f3', '#5682da'],
-    description: 'Компактный Uzi пока доступен только в арсенале.',
+    description: 'Выпускает очередь одним нажатием. Во время очереди можно двигаться и менять прицел.',
   },
 ];
 

@@ -64,7 +64,8 @@ type OneHand = NonNullable<HeldWeapon['oneHand']>;
 function oneHandArm(hold: OneHand, base: PartPose, aim: number): PartPose {
   const offset = hold.poseOffset;
   const aimOffset = -nativeDirection * aim / radians;
-  return { ...base, x: base.x + offset.x, y: base.y + offset.y,
+  const weight = hold.aimWithArm ? hold.motionWeight : 1;
+  return { ...base, x: base.x * weight + offset.x, y: base.y * weight + offset.y,
     angle: base.angle * hold.motionWeight + offset.angle + aimOffset };
 }
 
@@ -96,9 +97,9 @@ export function aimDirection(aim: number, facing: number): Point {
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
   roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number) {
-  // The simulation uses the existing neutral throw origin. Only the rendered arm follows aim.
+  // Grenades use a neutral throw origin. The Uzi aims from its one-handed mount.
   const frame = held.oneHand
-    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm ? aim : 0)
+    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0)
     : weaponFrame(held, body, aim, progress, recoil);
   const muzzle = weaponPoint(held, frame, held.muzzle, muzzleScale ?? (animatedArm ? held.scale : held.oneHand?.throwScale));
   const mirror = direction * nativeDirection;
@@ -113,7 +114,7 @@ export function weaponRay(held: HeldWeapon, aim: number, direction: number, body
       x: (pivot.x + x * cos - y * sin - centerX) * bearScale,
       y: capsuleHalfHeight + (pivot.y + x * sin + y * cos - walk.groundY) * bearScale,
     },
-    direction: held.oneHand ? aimDirection(aim, direction) :
+    direction: held.oneHand && !held.oneHand.aimWithArm ? aimDirection(aim, direction) :
       { x: barrelX * cos - barrelY * sin, y: barrelX * sin + barrelY * cos },
   };
 }

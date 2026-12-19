@@ -81,10 +81,15 @@ export class EffectsManager {
           this.spawn('wave', x, y, 0xfcb7fc, 9, 0.26, { expansion: 17 });
         }
         break;
+      case 'uzi-impact':
+        this.spawn('debris', cue.x, cue.y, 0x99765d, 2, 0.18, { vy: -24, gravity: 200 });
+        break;
+      case 'uzi-shot':
       case 'shotgun-shot': {
         const forwardX = Math.cos(cue.angle), forwardY = Math.sin(cue.angle);
-        this.spawn('muzzle', cue.x, cue.y, 0xffae48, 15, 0.10, { rotation: cue.angle, expansion: 5 });
-        this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, 9, 0.08, { rotation: cue.angle });
+        const size = cue.type === 'uzi-shot' ? 8 : 15;
+        this.spawn('muzzle', cue.x, cue.y, 0xffae48, size, 0.10, { rotation: cue.angle, expansion: 5 });
+        this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, size * 0.6, 0.08, { rotation: cue.angle });
         for (const point of cue.traces) {
           const dx = point.x - cue.x, dy = point.y - cue.y;
           const distance = Math.hypot(dx, dy);

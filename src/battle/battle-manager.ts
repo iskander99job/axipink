@@ -11,6 +11,7 @@ export type BattleAction =
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |
+  { type: 'START_UZI' | 'FINISH_UZI' } |
   { type: 'FIRE_SHOTGUN'; shotsPerTurn: number } |
   { type: 'ATTACK' | 'THROW_TELEPORT'; weapon: string; angle: number; direction: -1 | 1; power: number };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
@@ -46,7 +47,9 @@ export class BattleManager {
     if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
     if (command.type === 'MOVE') return this.canMove;
     if (!this.canControl) return false;
-    if (command.type === 'FIRE_SHOTGUN') return this.turn.fireBurst(command.shotsPerTurn);
+    if (command.type === 'START_UZI') return this.turn.startAutomatic();
+    if (command.type === 'FINISH_UZI') return this.turn.finishAutomatic();
+    if (command.type === 'FIRE_SHOTGUN') return !this.turn.automaticActive && this.turn.fireBurst(command.shotsPerTurn);
     if (this.turn.equipLocked && (command.type === 'EQUIP' || command.type === 'ATTACK' ||
         command.type === 'THROW_TELEPORT' || command.type === 'CHARGE')) return false;
     if (command.type === 'ATTACK') this.turn.attack();
@@ -66,6 +69,10 @@ export class BattleManager {
     if (this.result) return [];
     return this.damage.fromExplosion(id, position, profile, targets)
       .map(({ id: targetId, amount }) => this.applyDamage(targetId, amount)).filter((event) => event.damage > 0);
+  }
+
+  hit(id: string, damage: number) {
+    if (!this.result) return this.applyDamage(id, damage);
   }
 
   fall(id: string) {

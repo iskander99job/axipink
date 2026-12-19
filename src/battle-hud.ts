@@ -53,6 +53,7 @@ export class BattleHud {
   private readonly weaponSlots = {
     bazooka: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="bazooka"]')!,
     teleport_grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="teleport_grenade"]')!,
+    uzi: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="uzi"]')!,
     shotgun: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="shotgun"]')!,
     grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="grenade"]')!,
   };
@@ -211,6 +212,7 @@ export class BattleHud {
     this.setWeaponSlot('bazooka', levels.bazooka ?? 1);
     this.setWeaponSlot('grenade', levels.grenade);
     this.setWeaponSlot('shotgun', levels.shotgun);
+    this.setWeaponSlot('uzi', levels.uzi);
     this.setWeaponSlot('teleport_grenade', levels.teleport_grenade, teleportRemaining);
     const level = levels[selected] ?? 1;
     if (selected === this.displayedSelection && level === this.displayedSelectedLevel) return;

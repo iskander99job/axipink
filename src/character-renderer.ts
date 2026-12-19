@@ -163,8 +163,11 @@ export class CharacterRenderer {
     if (held.oneHand) {
       const arm = this.layers.get(held.oneHand.renderBefore)!;
       const frontIndex = this.mirror.children.length - 1;
-      this.mirror.setChildIndex(arm, frontIndex);
-      this.mirror.addChildAt(node, frontIndex);
+      if (held.oneHand.aimWithArm) this.mirror.addChildAt(node, this.mirror.getChildIndex(arm));
+      else {
+        this.mirror.setChildIndex(arm, frontIndex);
+        this.mirror.addChildAt(node, frontIndex);
+      }
     } else {
       this.mirror.addChild(node);
     }
@@ -185,11 +188,11 @@ export class CharacterRenderer {
       visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
   }
 
-  shotgunCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
+  hitscanCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' | 'uzi-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
     const facing = this.mirror.scale.x * nativeDirection;
     const equipped = this.equipped?.held === held ? this.equipped : undefined;
     const aim = equipped?.aim ?? Math.atan2(-Math.sin(cue.angle), Math.abs(Math.cos(cue.angle)));
-    const ray = weaponRay(held, aim, facing, this.body, this.roll, equipped?.progress ?? 1, equipped ? this.recoil : 0);
+    const ray = weaponRay(held, aim, facing, this.body, this.roll, equipped?.progress ?? 1, equipped ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
     return { ...cue, x: position.x + ray.muzzle.x, y: position.y + ray.muzzle.y,
       angle: Math.atan2(ray.direction.y, ray.direction.x) };
   }

@@ -16,7 +16,22 @@ export class TurnManager {
   private shotTaken = false;
   private burstRemaining?: number;
 
-  get equipLocked() { return this.burstRemaining !== undefined; }
+  private automatic = false;
+
+  get equipLocked() { return this.burstRemaining !== undefined || this.automatic; }
+  get automaticActive() { return this.automatic; }
+
+  startAutomatic() {
+    if (this.equipLocked) return false;
+    this.automatic = true;
+    return true;
+  }
+
+  finishAutomatic() {
+    if (!this.automatic) return false;
+    this.attack();
+    return true;
+  }
 
   shotsAvailable(limit: number) {
     return this.phase === 'PLAYER_CONTROL' ? this.burstRemaining ?? limit : 0;
@@ -39,11 +54,13 @@ export class TurnManager {
     this.windLevel = rollWind(this.random);
     this.shotTaken = false;
     this.burstRemaining = undefined;
+    this.automatic = false;
     this.remaining = this.config.turnSeconds;
     this.phase = 'TURN_START';
   }
 
   attack() {
+    this.automatic = false;
     this.shotTaken = true;
     this.remaining = this.config.retreatSeconds;
     this.phase = 'RETREAT';
@@ -56,6 +73,7 @@ export class TurnManager {
   }
 
   settle() {
+    this.automatic = false;
     this.remaining = 0;
     this.settleElapsed = this.quietElapsed = 0;
     this.phase = 'PHYSICS_SETTLING';
@@ -68,7 +86,7 @@ export class TurnManager {
         break;
       case 'PLAYER_CONTROL':
         this.remaining = this.countDown(delta);
-        if (!this.remaining) this.waitForProjectiles(projectiles);
+        if (!this.remaining && !this.automatic) this.waitForProjectiles(projectiles);
         break;
       case 'RETREAT':
         this.remaining = this.countDown(delta);

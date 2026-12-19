@@ -3,17 +3,43 @@
   "level": 3,
   "displayName": "Uzi",
   "props": {
-    "damage": {
-      "name": "Максимальный урон",
-      "value": 54
+    "maxDamage": {
+      "name": "Урон за попадание",
+      "value": 5
     },
-    "speed": {
-      "name": "Максимальная скорость",
-      "value": 600
+    "shotsPerTurn": {
+      "name": "Выстрелов за ход",
+      "value": 10
     },
-    "radius": {
+    "range": {
+      "name": "Дальность",
+      "value": 200,
+      "hiddenInShop": true
+    },
+    "shotInterval": {
+      "name": "Интервал между выстрелами",
+      "value": 0.09,
+      "hiddenInShop": true
+    },
+    "recoilDegrees": {
+      "name": "Угол отдачи",
+      "value": 4,
+      "hiddenInShop": true
+    },
+    "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 28
+      "value": 5,
+      "hiddenInShop": true
+    },
+    "impulseSpeed": {
+      "name": "Скорость отбрасывания",
+      "value": 23,
+      "hiddenInShop": true
+    },
+    "liftSpeed": {
+      "name": "Подъём при попадании",
+      "value": 12,
+      "hiddenInShop": true
     }
   },
   "arsenalUi": {
@@ -35,7 +61,7 @@
     832
   ],
   "renderOrder": "before:arm_near",
-  "scale": 0.28,
+  "scale": 0.45,
   "offset": {
     "x": 0,
     "y": 0
@@ -50,5 +76,15 @@
     "x": 246,
     "y": 520
   },
-  "mirrorWithCharacter": true
+  "mirrorWithCharacter": true,
+  "muzzle": {
+    "x": 742,
+    "y": 312
+  },
+  "aimIndicator": {
+    "mode": "muzzle",
+    "offset": 0
+  },
+  "minAimAngle": -90,
+  "maxAimAngle": 90
 }

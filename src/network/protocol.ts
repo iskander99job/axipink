@@ -82,6 +82,8 @@ export interface BattleSnapshot {
   weaponLocked?: boolean;
   equipLocked?: boolean;
   shotgunShotsRemaining?: number;
+  automaticSecondsRemaining?: number;
+  aimOffset?: number;
   activeWeapon?: WeaponId;
   selectedWeapons?: readonly [WeaponId, WeaponId];
   aimAngles?: readonly [number, number];

@@ -324,7 +324,8 @@ export class MovementPrediction {
       this.blocked = undefined;
     }
     // The server spends the timer after physics, so the step that reaches zero still takes input.
-    const movementSteps = Math.max(0, Math.ceil((snapshot.remaining - phaseRemainderEpsilon) / timestep));
+    const movementSeconds = Math.max(snapshot.remaining, snapshot.automaticSecondsRemaining ?? 0);
+    const movementSteps = Math.max(0, Math.ceil((movementSeconds - phaseRemainderEpsilon) / timestep));
     const movementEndTick = snapshot.tick + movementSteps;
     if (!Number.isFinite(snapshot.remaining) || snapshot.remaining < 0 || !Number.isSafeInteger(movementEndTick)) {
       this.reset('Invalid snapshot');

@@ -46,9 +46,9 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue,
     localArt: CharacterArt, botArt: CharacterArt) {
     super(api, terrain, map, (cue) => {
-      if (cue.type === 'shotgun-shot') {
+      if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
         const { renderer, view } = this.character;
-        emit(renderer.shotgunCue(cue, this.weapon.selected.held, view.position));
+        emit(renderer.hitscanCue(cue, this.weapon.selected.held, view.position));
       } else if (cue.type !== 'rocket-trail') emit(cue);
     }, (...args) => new CharacterView(args[5] === 0 ? localArt : botArt, ...args),
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
@@ -94,11 +94,12 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     }
     const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
     const equipped = (this.battle?.canAct ?? true) ? this.weapon.selected : undefined;
-    const released = this.weaponView.mount(this.character, equipped, this.weapon.aim.angle);
+    const angle = this.weapon.aim.angle + this.weapon.aimOffset;
+    const released = this.weaponView.mount(this.character, equipped, angle);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);
     }
-    this.weaponView.render(equipped, this.weapon.aim.angle, this.weapon.power);
+    this.weaponView.render(equipped, angle, this.weapon.power);
     if (this.weapon.projectiles.count) {
       this.projectileView.render(this.weapon.projectiles.poses(alpha), delta, released);
     } else {

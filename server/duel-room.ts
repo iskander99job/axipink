@@ -115,7 +115,7 @@ export class CreatorRoom extends Room {
     this.hash = terrainHash(this.terrain);
     this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
       (cue) => {
-        if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot') {
+        if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
           cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
         }
         this.cues.push(cue);
@@ -241,7 +241,8 @@ export class CreatorRoom extends Room {
     rememberDisconnect(this.inviteId, seat.slot);
     this.discardMovement();
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
-      this.physics.weapon.cancel();
+      if (this.physics.weapon.automaticActive) this.physics.weapon.cancelCharge();
+      else this.physics.weapon.cancel();
     }
     this.broadcast('snapshot', this.liveSnapshot([]));
   }
@@ -338,7 +339,7 @@ export class CreatorRoom extends Room {
       case 'aim':
       case 'release':
       case 'fire': {
-        if (command.type === 'fire' && (weapon.selected.projectile.mode !== 'hitscan' || !character.canAim)) return;
+        if (command.type === 'fire' && (weapon.selected.projectile.mode !== 'hitscan' || weapon.automaticActive || !character.canAim)) return;
         const { angle } = command;
         if (typeof angle !== 'number' || !(Math.abs(angle) <= Math.PI) || !dispatch({ type: 'AIM', angle })) return;
         weapon.aim.setAngle(angle);
@@ -544,12 +545,13 @@ export class CreatorRoom extends Room {
       teleportStock: [this.physics.teleportRemainingAt(0), this.physics.teleportRemainingAt(1)],
       weaponLocked: this.physics.weaponLocked,
       equipLocked: core.turn.equipLocked,
-      shotgunShotsRemaining: weapon.selected.projectile.mode === 'hitscan'
+      automaticSecondsRemaining: weapon.automaticSecondsRemaining, aimOffset: weapon.aimOffset,
+      shotgunShotsRemaining: weapon.selected.projectile.mode === 'hitscan' && !weapon.selected.projectile.automatic
         ? core.turn.shotsAvailable(weapon.selected.projectile.shotsPerTurn) : undefined,
       selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],
       aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
-      canMove: core.canMove, canAim: this.rules.canAct && character.canAim,
+      canMove: core.canMove, canAim: this.rules.canAct && (character.canAim || weapon.automaticActive),
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);

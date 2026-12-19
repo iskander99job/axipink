@@ -158,7 +158,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     weaponInput.enable({
       get angle() { return local.weapon.aim.angle; },
       get aimLimits() { return local.weapon.selected.held; },
-      get canAim() { return local.character.canAim; },
+      get canAim() { return local.character.canAim || local.weapon.automaticActive; },
       get instantFire() { return local.weapon.selected.projectile.mode === 'hitscan'; },
       fire: () => local.weapon.fire(local.character),
       startCharge: () => local.command({ type: 'CHARGE' }) && local.weapon.hold(local.character),

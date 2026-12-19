@@ -3,9 +3,9 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promi
 const root = new URL('../src/assets/weapons/', import.meta.url);
 const output = new URL('../src/generated/', import.meta.url);
 const families = ['bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi'];
-const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds', 'range', 'traceCount', 'shotsPerTurn'];
+const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds', 'range', 'traceCount', 'shotsPerTurn', 'shotInterval'];
 const nonnegative = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed', 'gravityScale',
-  'restitution', 'friction', 'angularDamping', 'warningSeconds', 'spreadDegrees', 'damage', 'speed', 'radius'];
+  'restitution', 'friction', 'angularDamping', 'warningSeconds', 'recoilDegrees', 'liftSpeed', 'spreadDegrees', 'damage', 'speed', 'radius'];
 const battleProps = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed',
   'gravityScale', 'restitution', 'chargeSeconds', 'projectileRadius', 'projectileWidth', 'projectilePivotX',
   'projectilePivotY', 'minAimAngle', 'maxAimAngle'];
@@ -43,7 +43,7 @@ function validate(config, id, level, fail) {
   const combat = rolling || id === 'bazooka';
   const required = combat ? [...battleProps] : id === 'shotgun'
     ? ['maxDamage', 'shotsPerTurn', 'range', 'traceCount', 'spreadDegrees', 'cutRadius', 'damageRadius', 'forceRadius', 'impulseSpeed']
-    : ['damage', 'speed', 'radius'];
+    : ['maxDamage', 'shotsPerTurn', 'range', 'shotInterval', 'recoilDegrees', 'cutRadius', 'impulseSpeed', 'liftSpeed'];
   if (id === 'bazooka') required.push('lifetime');
   if (rolling) required.push('heldWidth', 'throwReferenceWidth', 'spinSpeed', 'friction', 'angularDamping');
   if (id === 'grenade') required.push('fuseSeconds', 'warningSeconds');
@@ -66,6 +66,14 @@ function validate(config, id, level, fail) {
       config.assetViewBox.every(Number.isFinite) && config.assetViewBox[2] > 0 && config.assetViewBox[3] > 0, 'assetViewBox');
   }
   if (!rolling) check(Number.isFinite(config.scale) && config.scale > 0, 'scale');
+  if (id === 'uzi') {
+    check(Number.isSafeInteger(config.props.shotsPerTurn.value), 'props.shotsPerTurn.value');
+    check(point(config.muzzle), 'muzzle');
+    check(config.arm === 'arm_near', 'arm');
+    check(config.aimIndicator?.mode === 'muzzle' && Number.isFinite(config.aimIndicator.offset), 'aimIndicator');
+    check(Number.isFinite(config.minAimAngle) && Number.isFinite(config.maxAimAngle) &&
+      config.minAimAngle <= config.maxAimAngle, 'minAimAngle / maxAimAngle');
+  }
   if (id === 'shotgun') {
     check(Number.isFinite(config.shotOriginScale) && config.shotOriginScale > 0, 'shotOriginScale');
     check(Number.isSafeInteger(config.props.shotsPerTurn.value), 'props.shotsPerTurn.value');

@@ -45,6 +45,12 @@ export class DuelRules implements BattlePort {
     if (event) this.apply(event);
   }
 
+  hit(slot: number, damage: number) {
+    const fighter = this.core.participants.fighters[slot];
+    const event = fighter && this.core.hit(fighter.id, damage);
+    if (event) this.apply(event);
+  }
+
   explosion(id: string, position: DamagePoint, profile: DamageProfile) {
     const targets = this.core.participants.fighters.flatMap((fighter, slot) => {
       const actor = this.physics.fighterAt(slot);

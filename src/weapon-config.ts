@@ -12,12 +12,12 @@ export interface ExplosionConfig {
   damageRadius: number;
 }
 
-export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun';
+export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun' | 'uzi';
 export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;
 export const defaultWeapon: WeaponId = 'bazooka';
 
 export function isBattleWeapon(id: unknown): id is WeaponId {
-  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun';
+  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun' || id === 'uzi';
 }
 
 export class UnsupportedWeaponLevelError extends Error {
@@ -69,7 +69,8 @@ interface ProjectileGeometry {
 export type WeaponMotion = (typeof weaponLevels.bazooka)[number]['motion'];
 
 type ProjectileConfig = ProjectileGeometry & ProjectileBehavior;
-export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number };
+export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number;
+  automatic?: { interval: number; recoil: number; liftSpeed: number } };
 
 export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   id: WeaponId;
@@ -78,7 +79,7 @@ export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
   held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId; shotOriginScale?: number;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number } };
+      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number; aimWithArm?: boolean } };
   projectile: Projectile;
   minSpeed: number;
   maxSpeed: number;
@@ -230,7 +231,32 @@ function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): Weapon
   };
 }
 
+type UziLevelConfig = (typeof weaponLevels.uzi)[number]['config'];
+
+function createUzi(config: UziLevelConfig): WeaponConfig<HitscanConfig> {
+  const { level, props } = config;
+  return {
+    id: 'uzi', level, label: config.displayName, aimIndicator: { mode: 'muzzle', offset: config.aimIndicator.offset },
+    held: {
+      art: `uzi/level${level}/uzi`, minAimAngle: config.minAimAngle, maxAimAngle: config.maxAimAngle,
+      mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
+      nearGrip: config.grip_near, pivot: config.grip_near, muzzle: config.muzzle, scale: config.scale,
+      oneHand: { arm: 'arm_near', renderBefore: 'arm_near', poseOffset: config.armPoseOffset,
+        motionWeight: config.nearArmMotionWeight, throwScale: config.scale, aimWithArm: true },
+    },
+    projectile: {
+      mode: 'hitscan', range: props.range.value, traceCount: 1, spreadDegrees: 0, shotsPerTurn: props.shotsPerTurn.value,
+      automatic: { interval: props.shotInterval.value, recoil: props.recoilDegrees.value * Math.PI / 180,
+        liftSpeed: props.liftSpeed.value },
+    },
+    minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
+    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.impulseSpeed.value,
+      maxDamage: props.maxDamage.value, damageRadius: 0, forceRadius: 0 },
+  };
+}
+
 export const weaponConfigs = {
+  uzi: weaponLevels.uzi.map(({ config }) => createUzi(config)),
   shotgun: weaponLevels.shotgun.map(({ config, motion }) => createShotgun(config, motion)),
   bazooka: weaponLevels.bazooka.map(({ config, motion }) => createBazooka(config, motion)),
   teleport_grenade: weaponLevels.teleport_grenade.map(({ config }) => createTeleportGrenade(config)),
@@ -238,6 +264,7 @@ export const weaponConfigs = {
 };
 
 const battleLevels = {
+  uzi: new Map(weaponConfigs.uzi.map(config => [config.level, config])),
   shotgun: new Map(weaponConfigs.shotgun.map(config => [config.level, config])),
   bazooka: new Map(weaponConfigs.bazooka.map(config => [config.level, config])),
   grenade: new Map(weaponConfigs.grenade.map(config => [config.level, config])),

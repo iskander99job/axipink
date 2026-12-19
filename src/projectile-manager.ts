@@ -51,7 +51,8 @@ export class ProjectileManager {
   private readonly events: Rapier.EventQueue;
   private serial = 0;
   private teleportFlight?: Projectile;
-  private shotgunImpact?: { id: string; point: Point; target?: Point; explosion: ExplosionConfig };
+  private hitscanImpact?: { id: string; point: Point; target?: Point; explosion: ExplosionConfig;
+    direct?: { handle: number; direction: Point; liftSpeed: number } };
 
   constructor(
     private readonly api: typeof Rapier,
@@ -62,6 +63,7 @@ export class ProjectileManager {
     private readonly waterY: number | undefined,
     private readonly emit: EmitCue,
     private readonly ownerAlive: (handle: number) => boolean,
+    private readonly hitFighter: (handle: number, damage: number, impulse: Point) => void,
     private readonly teleport: (handle: number, position: Point, radius: number) => void,
   ) {
     this.events = new api.EventQueue(true);
@@ -90,7 +92,7 @@ export class ProjectileManager {
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     if (projectile.mode === 'hitscan') {
-      this.fireShotgun(id, projectile, config.explosion, config.level, owner, origin, muzzle, direction);
+      this.fireHitscan(id, projectile, config.explosion, config.level, owner, origin, muzzle, direction);
       return;
     }
     const hitsFighters = projectile.mode === 'impact' || (projectile.mode === 'teleport' && projectile.hitsFighters);
@@ -161,7 +163,7 @@ export class ProjectileManager {
     }
   }
 
-  private fireShotgun(id: string, config: HitscanConfig, explosion: ExplosionConfig, level: number, owner: number,
+  private fireHitscan(id: string, config: HitscanConfig, explosion: ExplosionConfig, level: number, owner: number,
     origin: Point, muzzle: Point, direction: Point) {
     const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
     const cast = (from: Point, along: Point, range: number) => this.world.castRay(
@@ -180,7 +182,7 @@ export class ProjectileManager {
     const angle = Math.atan2(direction.y, direction.x);
     const spread = config.spreadDegrees * Math.PI / 180;
     const traces: Point[] = [];
-    let impact: { point: Point; target?: Point; distance: number } | undefined;
+    let impact: { point: Point; target?: Point; distance: number; handle: number } | undefined;
     for (let i = 0; i < config.traceCount; i++) {
       const offset = config.traceCount > 1 ? i / (config.traceCount - 1) - 0.5 : 0;
       const along = { x: Math.cos(angle + offset * spread), y: Math.sin(angle + offset * spread) };
@@ -194,11 +196,13 @@ export class ProjectileManager {
       // Resolve one impact for the entire shot. A fighter hit takes priority
       // over terrain struck by a different trace.
       if (!impact || (target && !impact.target) || (!!target === !!impact.target && distance < impact.distance)) {
-        impact = { point, target, distance };
+        impact = { point, target, distance, handle: hit.collider.handle };
       }
     }
-    this.emit({ type: 'shotgun-shot', ...start, angle, traces, level });
-    if (impact) this.shotgunImpact = { id, point: impact.point, target: impact.target, explosion };
+    const automatic = config.automatic;
+    this.emit({ type: automatic ? 'uzi-shot' : 'shotgun-shot', ...start, angle, traces, level });
+    if (impact) this.hitscanImpact = { id, point: impact.point, target: impact.target, explosion,
+      direct: automatic && { handle: impact.handle, direction, liftSpeed: automatic.liftSpeed } };
   }
 
   step() {
@@ -217,9 +221,16 @@ export class ProjectileManager {
 
   resolve(dt: number) {
     // Apply the impulse after character movement, as with other projectile hits.
-    const impact = this.shotgunImpact;
-    this.shotgunImpact = undefined;
-    if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target);
+    const impact = this.hitscanImpact;
+    this.hitscanImpact = undefined;
+    if (impact?.direct) {
+      const { handle, direction, liftSpeed } = impact.direct;
+      const { maxDamage, impulseSpeed, cutRadius } = impact.explosion;
+      this.hitFighter(handle, maxDamage, {
+        x: direction.x * impulseSpeed, y: Math.min(0, direction.y * impulseSpeed) - liftSpeed,
+      });
+      if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'uzi-impact', ...impact.point });
+    } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target);
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -366,7 +377,7 @@ export class ProjectileManager {
   }
 
   clear() {
-    this.shotgunImpact = undefined;
+    this.hitscanImpact = undefined;
     for (const entry of this.projectiles.values()) this.remove(entry);
     this.impacts.clear();
     this.events.clear();
