@@ -70,7 +70,7 @@ export type WeaponMotion = (typeof weaponLevels.bazooka)[number]['motion'];
 
 type ProjectileConfig = ProjectileGeometry & ProjectileBehavior;
 export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number;
-  automatic?: { duration: number; interval: number; recoilMin: number; recoilMax: number; oscillationSeconds: number; liftSpeed: number } };
+  automatic?: { duration: number; interval: number; liftSpeed: number; airLiftLimit: number } };
 
 export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   id: WeaponId;
@@ -79,7 +79,7 @@ export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
   held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId; shotOriginScale?: number;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number; aimWithArm?: boolean } };
+      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number; aimWithArm?: boolean; kick?: { distance: number; seconds: number } } };
   projectile: Projectile;
   minSpeed: number;
   maxSpeed: number;
@@ -242,21 +242,19 @@ function createUzi(config: UziLevelConfig): WeaponConfig<HitscanConfig> {
       mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
       nearGrip: config.grip_near, pivot: config.grip_near, muzzle: config.muzzle, scale: config.scale,
       oneHand: { arm: 'arm_near', renderBefore: 'arm_near', poseOffset: config.armPoseOffset,
-        motionWeight: config.nearArmMotionWeight, throwScale: config.scale, aimWithArm: true },
+        motionWeight: config.nearArmMotionWeight, throwScale: config.scale, aimWithArm: true,
+        kick: { distance: props.visualRecoilDistance.value, seconds: props.visualRecoilSeconds.value } },
     },
     projectile: {
       mode: 'hitscan', range: props.range.value, traceCount: 1, spreadDegrees: 0, shotsPerTurn: props.shotsPerTurn.value,
       automatic: {
         duration: props.burstDuration.value,
         interval: props.burstDuration.value / (props.shotsPerTurn.value - 1),
-        recoilMin: props.recoilMinDegrees.value * Math.PI / 180,
-        recoilMax: props.recoilMaxDegrees.value * Math.PI / 180,
-        oscillationSeconds: props.oscillationSeconds.value,
-        liftSpeed: props.liftSpeed.value,
+        liftSpeed: props.liftSpeed.value, airLiftLimit: props.airLiftLimit.value,
       },
     },
     minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
-    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.impulseSpeed.value,
+    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.horizontalKnockback.value,
       maxDamage: props.maxDamage.value, damageRadius: 0, forceRadius: 0 },
   };
 }

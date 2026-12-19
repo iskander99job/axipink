@@ -10,7 +10,7 @@ export class WeaponController {
   private config = weaponAt(defaultWeapon);
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; angle?: number };
-  private automatic?: { remaining: number; untilShot: number; amplitudes: number[] };
+  private automatic?: { remaining: number; untilShot: number };
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
@@ -27,21 +27,6 @@ export class WeaponController {
     const { projectile } = this.selected;
     if (!this.automatic || projectile.mode !== 'hitscan' || !projectile.automatic) return undefined;
     return this.automatic.untilShot + (this.automatic.remaining - 1) * projectile.automatic.interval;
-  }
-
-  get aimOffset() {
-    const { projectile } = this.selected;
-    if (!this.automatic || projectile.mode !== 'hitscan' || !projectile.automatic) return 0;
-    const { duration, oscillationSeconds } = projectile.automatic;
-    const elapsed = duration - (this.automaticSecondsRemaining ?? duration);
-    if (elapsed <= 0 || elapsed >= duration) return 0;
-    const index = Math.floor(elapsed / oscillationSeconds);
-    const start = index * oscillationSeconds;
-    const length = Math.min(oscillationSeconds, duration - start);
-    const progress = (elapsed - start) / length;
-    // Each lobe starts and ends at zero with zero angular velocity.
-    const envelope = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
-    return (index % 2 === 0 ? 1 : -1) * this.automatic.amplitudes[index] * envelope;
   }
 
   get attackPending() { return this.pending !== undefined; }
@@ -100,10 +85,7 @@ export class WeaponController {
     const { projectile } = shot.config;
     if (projectile.mode === 'hitscan' && projectile.automatic) {
       if (!this.authorize({ type: 'START_UZI' })) return;
-      const { duration, oscillationSeconds, recoilMin, recoilMax } = projectile.automatic;
-      const amplitudes = Array.from({ length: Math.ceil(duration / oscillationSeconds) },
-        () => recoilMin + Math.random() * (recoilMax - recoilMin));
-      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0, amplitudes };
+      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0 };
       this.fireAutomatic(active, wind, shot.angle);
       return;
     }
@@ -118,10 +100,8 @@ export class WeaponController {
 
   private fireAutomatic(active: CharacterController, wind: number, initialAngle?: number) {
     const burst = this.automatic;
-    const { projectile, held } = this.selected;
+    const { projectile } = this.selected;
     if (!burst || projectile.mode !== 'hitscan' || !projectile.automatic || burst.untilShot > 1e-9) return;
-    const angle = Math.max(held.minAimAngle * Math.PI / 180,
-      Math.min(held.maxAimAngle * Math.PI / 180, (initialAngle ?? this.aim.angle) + this.aimOffset));
     burst.remaining--;
     if (burst.remaining === 0) {
       this.automatic = undefined;
@@ -129,7 +109,7 @@ export class WeaponController {
     } else {
       burst.untilShot += projectile.automatic.interval;
     }
-    this.launch(this.selected, active, angle, 0, wind);
+    this.launch(this.selected, active, initialAngle ?? this.aim.angle, 0, wind);
   }
 
   private launch(config: WeaponConfig, active: CharacterController, angle: number, power: number, wind: number) {

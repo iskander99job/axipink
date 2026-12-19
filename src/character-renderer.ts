@@ -86,6 +86,7 @@ export class CharacterRenderer {
   private readonly layers = new Map<Part, Container>();
   private equipped?: { node: Container; held: HeldWeapon; aim: number; wanted: boolean; progress: number };
   private front = false;
+  private oneHandRecoilSeconds = 0;
   private recoilElapsed?: number;
   private recoil = 0;
   private body = neutralBody;
@@ -175,24 +176,32 @@ export class CharacterRenderer {
   }
 
   playRecoil(held: HeldWeapon) {
+    if (this.equipped?.held === held && held.oneHand?.kick) {
+      this.oneHandRecoilSeconds = held.oneHand.kick.seconds;
+    }
     if (this.equipped?.held === held && held.farGrip &&
         (this.recoilElapsed === undefined || held.levelSwapGroup === 'shotgun')) {
       this.recoilElapsed = 0;
     }
   }
 
+  private oneHandKick(held: HeldWeapon) {
+    const kick = held.oneHand?.kick;
+    return kick ? kick.distance * ease(this.oneHandRecoilSeconds / kick.seconds) : 0;
+  }
+
   weaponRay(held: HeldWeapon, aim: number, direction: number) {
     const weapon = this.equipped;
     const visible = weapon?.held === held && weapon.progress > grasp;
     return weaponRay(held, aim, direction, this.body, this.roll, visible ? weapon.progress : 1,
-      visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
+      visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined, undefined, this.oneHandKick(held));
   }
 
   hitscanCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' | 'uzi-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
     const facing = this.mirror.scale.x * nativeDirection;
     const equipped = this.equipped?.held === held ? this.equipped : undefined;
     const aim = equipped?.aim ?? Math.atan2(-Math.sin(cue.angle), Math.abs(Math.cos(cue.angle)));
-    const ray = weaponRay(held, aim, facing, this.body, this.roll, equipped?.progress ?? 1, equipped ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined);
+    const ray = weaponRay(held, aim, facing, this.body, this.roll, equipped?.progress ?? 1, equipped ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined, undefined, this.oneHandKick(held));
     return { ...cue, x: position.x + ray.muzzle.x, y: position.y + ray.muzzle.y,
       angle: Math.atan2(ray.direction.y, ray.direction.x) };
   }
@@ -217,6 +226,7 @@ export class CharacterRenderer {
   }
 
   apply(pose: Pose, direction: number, roll: number, deltaMs: number) {
+    this.oneHandRecoilSeconds = Math.max(0, this.oneHandRecoilSeconds - deltaMs / 1000);
     this.body = pose.body;
     this.pose = pose;
     this.roll = roll;
@@ -233,7 +243,7 @@ export class CharacterRenderer {
     const { node, held, aim, progress } = weapon;
     if (held.oneHand) {
       const { arm } = held.oneHand;
-      const frame = oneHandFrame(held, body, pose[arm], aim, roll * this.mirror.scale.x);
+      const frame = oneHandFrame(held, body, pose[arm], aim, roll * this.mirror.scale.x, this.oneHandKick(held));
       this.transform(this.joints.get(arm)!, frame.arm);
       node.position.set(frame.x, frame.y);
       node.rotation = frame.angle;
@@ -287,6 +297,7 @@ export class CharacterRenderer {
     if (arm) this.mirror.setChildIndex(this.layers.get(arm)!, order.indexOf(arm));
     this.equipped = undefined;
     this.recoilElapsed = undefined;
+    this.oneHandRecoilSeconds = 0;
     this.recoil = 0;
   }
 

@@ -60,11 +60,11 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
     const projectiles = new ProjectileManager(api, this.world, explosions, width, height, mapConfig.waterY, emit,
       (handle) => !!this.characters.find((actor) => actor.colliderHandle === handle)?.enabled,
-      (handle, damage, impulse) => {
+      (handle, damage, horizontal, lift, airLiftLimit) => {
         const slot = this.characters.findIndex(actor => actor.colliderHandle === handle && actor.enabled);
         if (slot < 0) return;
         this.battle?.hit(slot, damage);
-        if (this.characters[slot].enabled) this.characters[slot].applyBlast(impulse.x, impulse.y);
+        if (this.characters[slot].enabled) this.characters[slot].applyUziHit(horizontal, lift, airLiftLimit);
       },
       (handle, position, radius) => this.teleportCharacter(handle, position, radius));
     this.weapon = new WeaponController(projectiles, (action) =>

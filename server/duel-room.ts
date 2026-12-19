@@ -545,7 +545,7 @@ export class CreatorRoom extends Room {
       teleportStock: [this.physics.teleportRemainingAt(0), this.physics.teleportRemainingAt(1)],
       weaponLocked: this.physics.weaponLocked,
       equipLocked: core.turn.equipLocked,
-      automaticSecondsRemaining: weapon.automaticSecondsRemaining, aimOffset: weapon.aimOffset,
+      automaticSecondsRemaining: weapon.automaticSecondsRemaining,
       shotgunShotsRemaining: weapon.selected.projectile.mode === 'hitscan' && !weapon.selected.projectile.automatic
         ? core.turn.shotsAvailable(weapon.selected.projectile.shotsPerTurn) : undefined,
       selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],

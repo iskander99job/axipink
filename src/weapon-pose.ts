@@ -83,12 +83,15 @@ function rotatedPoint(point: Point, pivot: Point, pose: PartPose): Point {
   };
 }
 
-export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose, aim: number, mirroredRoll = 0) {
+export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose, aim: number, mirroredRoll = 0, kick = 0) {
   const hold = held.oneHand!;
   const arm = oneHandArm(hold, baseArm, aim);
   if (hold.aimWithArm) {
     // Animate the attachment position while cancelling the rig rotations at the held grip.
     arm.angle = -nativeDirection * aim / radians - body.angle - mirroredRoll / radians;
+    const angle = arm.angle * radians;
+    arm.x -= nativeDirection * Math.cos(angle) * kick / body.sx;
+    arm.y -= nativeDirection * Math.sin(angle) * kick / body.sy;
   }
   const position = rotatedPoint(rotatedPoint(oneHandGrip(held), pivots[hold.arm], arm), pivots.body, body);
   const angle = (arm.angle + body.angle) * radians;
@@ -100,11 +103,11 @@ export function aimDirection(aim: number, facing: number): Point {
 }
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
-  roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number) {
+  roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number, kick = 0) {
   // Grenades use a neutral throw origin. The Uzi aims from its one-handed mount.
   const mirror = direction * nativeDirection;
   const frame = held.oneHand
-    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0, roll * mirror)
+    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0, roll * mirror, kick)
     : weaponFrame(held, body, aim, progress, recoil);
   const muzzle = weaponPoint(held, frame, held.muzzle, muzzleScale ?? (animatedArm ? held.scale : held.oneHand?.throwScale));
   const pivot = backflip.rotationPivot;

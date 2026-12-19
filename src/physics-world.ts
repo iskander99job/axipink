@@ -94,11 +94,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     }
     const alpha = this.battle?.finished ? 1 : this.accumulator / timestep;
     const equipped = (this.battle?.canAct ?? true) ? this.weapon.selected : undefined;
-    const { minAimAngle, maxAimAngle } = this.weapon.selected.held;
-    const angle = this.weapon.automaticActive
-      ? Math.max(minAimAngle * Math.PI / 180,
-        Math.min(maxAimAngle * Math.PI / 180, this.weapon.aim.angle + this.weapon.aimOffset))
-      : this.weapon.aim.angle;
+    const angle = this.weapon.aim.angle;
     const released = this.weaponView.mount(this.character, equipped, angle);
     for (const character of this.characters) {
       character.render(alpha, Math.min(delta, 0.1), timestep, character === this.character);

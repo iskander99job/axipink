@@ -403,6 +403,12 @@ export class CharacterController {
 
   face(direction: -1 | 1) { this.direction = direction; }
 
+  applyUziHit(horizontal: number, lift: number, airLiftLimit: number) {
+    // Air hits can soften a fall or add a small lift without stacking upward speed.
+    const vertical = this.grounded ? -lift : Math.min(0, Math.max(-airLiftLimit, -airLiftLimit - this.vy));
+    this.applyBlast(horizontal, vertical);
+  }
+
   applyBlast(x: number, y: number) {
     this.vx += x;
     this.vy += y;

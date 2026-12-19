@@ -21,34 +21,34 @@
       "value": 2,
       "hiddenInShop": true
     },
-    "recoilMinDegrees": {
-      "name": "Минимальная амплитуда отдачи",
-      "value": 2,
-      "hiddenInShop": true
-    },
-    "recoilMaxDegrees": {
-      "name": "Максимальная амплитуда отдачи",
-      "value": 4,
-      "hiddenInShop": true
-    },
-    "oscillationSeconds": {
-      "name": "Продолжительность одного отклонения",
-      "value": 0.3333333333333333,
-      "hiddenInShop": true
-    },
     "cutRadius": {
       "name": "Радиус разрушения",
       "value": 5,
       "hiddenInShop": true
     },
-    "impulseSpeed": {
-      "name": "Скорость отбрасывания",
+    "horizontalKnockback": {
+      "name": "Горизонтальное отбрасывание",
       "value": 23,
       "hiddenInShop": true
     },
     "liftSpeed": {
-      "name": "Подъём при попадании",
+      "name": "Скорость подскока с земли",
+      "value": 105,
+      "hiddenInShop": true
+    },
+    "airLiftLimit": {
+      "name": "Предел подскока в воздухе",
+      "value": 18,
+      "hiddenInShop": true
+    },
+    "visualRecoilDistance": {
+      "name": "Смещение модели при отдаче",
       "value": 12,
+      "hiddenInShop": true
+    },
+    "visualRecoilSeconds": {
+      "name": "Продолжительность отдачи модели",
+      "value": 0.11,
       "hiddenInShop": true
     }
   },

@@ -52,7 +52,7 @@ export class ProjectileManager {
   private serial = 0;
   private teleportFlight?: Projectile;
   private hitscanImpact?: { id: string; point: Point; target?: Point; explosion: ExplosionConfig;
-    direct?: { handle: number; direction: Point; liftSpeed: number } };
+    direct?: { handle: number; direction: Point; liftSpeed: number; airLiftLimit: number } };
 
   constructor(
     private readonly api: typeof Rapier,
@@ -63,7 +63,7 @@ export class ProjectileManager {
     private readonly waterY: number | undefined,
     private readonly emit: EmitCue,
     private readonly ownerAlive: (handle: number) => boolean,
-    private readonly hitFighter: (handle: number, damage: number, impulse: Point) => void,
+    private readonly hitFighter: (handle: number, damage: number, horizontal: number, lift: number, airLiftLimit: number) => void,
     private readonly teleport: (handle: number, position: Point, radius: number) => void,
   ) {
     this.events = new api.EventQueue(true);
@@ -202,7 +202,7 @@ export class ProjectileManager {
     const automatic = config.automatic;
     this.emit({ type: automatic ? 'uzi-shot' : 'shotgun-shot', ...start, angle, traces, level });
     if (impact) this.hitscanImpact = { id, point: impact.point, target: impact.target, explosion,
-      direct: automatic && { handle: impact.handle, direction, liftSpeed: automatic.liftSpeed } };
+      direct: automatic && { handle: impact.handle, direction, liftSpeed: automatic.liftSpeed, airLiftLimit: automatic.airLiftLimit } };
   }
 
   step() {
@@ -224,11 +224,9 @@ export class ProjectileManager {
     const impact = this.hitscanImpact;
     this.hitscanImpact = undefined;
     if (impact?.direct) {
-      const { handle, direction, liftSpeed } = impact.direct;
+      const { handle, direction, liftSpeed, airLiftLimit } = impact.direct;
       const { maxDamage, impulseSpeed, cutRadius } = impact.explosion;
-      this.hitFighter(handle, maxDamage, {
-        x: direction.x * impulseSpeed, y: Math.min(0, direction.y * impulseSpeed) - liftSpeed,
-      });
+      this.hitFighter(handle, maxDamage, direction.x * impulseSpeed, liftSpeed, airLiftLimit);
       if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'uzi-impact', ...impact.point });
     } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target);
     this.events.drainCollisionEvents((a, b, started) => {

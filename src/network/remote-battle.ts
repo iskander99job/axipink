@@ -514,13 +514,6 @@ export class RemoteBattle implements WeaponInputPort {
         }
       }
     }
-    if (equipped?.id === 'uzi') {
-      const sameBurst = sharedAim && from.turn === to.turn && from.activeSlot === to.activeSlot &&
-        to.automaticSecondsRemaining !== undefined;
-      const offset = sameBurst ? mix(from.aimOffset ?? 0, to.aimOffset ?? 0, alpha) : shown.aimOffset ?? 0;
-      angle = Math.max(equipped.held.minAimAngle * Math.PI / 180,
-        Math.min(equipped.held.maxAimAngle * Math.PI / 180, angle + offset));
-    }
     const released = this.weaponView.mount(actor, equipped, angle);
     const localFocus = this.renderLocalFighter(now, delta, latest, from, to, alpha, exploded);
     this.fighters.forEach((fighter, slot) => {
