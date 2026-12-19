@@ -70,7 +70,8 @@ export type WeaponMotion = (typeof weaponLevels.bazooka)[number]['motion'];
 
 type ProjectileConfig = ProjectileGeometry & ProjectileBehavior;
 export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number;
-  automatic?: { duration: number; interval: number; liftSpeed: number; airLiftLimit: number } };
+  automatic?: { duration: number; interval: number; liftSpeed: number; airLiftLimit: number;
+    minAimRecoil: number; maxAimRecoil: number } };
 
 export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   id: WeaponId;
@@ -251,6 +252,8 @@ function createUzi(config: UziLevelConfig): WeaponConfig<HitscanConfig> {
         duration: props.burstDuration.value,
         interval: props.burstDuration.value / (props.shotsPerTurn.value - 1),
         liftSpeed: props.liftSpeed.value, airLiftLimit: props.airLiftLimit.value,
+        minAimRecoil: props.minAimRecoilDegrees.value * Math.PI / 180,
+        maxAimRecoil: props.maxAimRecoilDegrees.value * Math.PI / 180,
       },
     },
     minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,

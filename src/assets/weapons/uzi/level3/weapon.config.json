@@ -5,11 +5,11 @@
   "props": {
     "maxDamage": {
       "name": "Урон за попадание",
-      "value": 5
+      "value": 3
     },
     "shotsPerTurn": {
       "name": "Выстрелов за ход",
-      "value": 10
+      "value": 20
     },
     "range": {
       "name": "Дальность",
@@ -18,7 +18,17 @@
     },
     "burstDuration": {
       "name": "Продолжительность очереди",
+      "value": 2,
+      "hiddenInShop": true
+    },
+    "minAimRecoilDegrees": {
+      "name": "Минимальное отклонение прицела при отдаче",
       "value": 1,
+      "hiddenInShop": true
+    },
+    "maxAimRecoilDegrees": {
+      "name": "Максимальное отклонение прицела при отдаче",
+      "value": 2,
       "hiddenInShop": true
     },
     "cutRadius": {

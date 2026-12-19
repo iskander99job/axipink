@@ -504,7 +504,7 @@ export class RemoteBattle implements WeaponInputPort {
     const localSlot = this.network.info.slot;
     let equipped = this.finished ? undefined : equippedAt(shown);
     const sharedAim = equipped?.id === 'uzi' && shown.automaticSecondsRemaining !== undefined;
-    let angle = !sharedAim && shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.angle;
+    let angle = !sharedAim && shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.firingAngle ?? shown.angle;
     if (equipped && (shown.activeSlot !== localSlot || sharedAim)) {
       if (!Number.isFinite(angle)) {
         equipped = undefined;
@@ -513,7 +513,7 @@ export class RemoteBattle implements WeaponInputPort {
         const shownAngle = aimInRange(angle, equipped.held);
         angle = shownAngle ?? angle;
         if (alpha < 1 && shownAngle !== undefined && compatibleAim(from, to, equipped)) {
-          const otherAngle = aimInRange(to.angle, equipped.held);
+          const otherAngle = aimInRange(to.firingAngle ?? to.angle, equipped.held);
           if (otherAngle !== undefined) {
             // Both angles lie in the same legal arc. Interpolate within it,
             // even for the two endpoints of a half turn.

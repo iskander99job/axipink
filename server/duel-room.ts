@@ -552,7 +552,8 @@ export class CreatorRoom extends Room {
       aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
       canMove: core.canMove, canAim: this.rules.canAct && (character.canAim || weapon.automaticActive),
-      angle: weapon.aim.angle, power: weapon.power, chargeDuration: weapon.chargeDuration, terrainRevision: this.revision, terrainHash: this.hash,
+      angle: weapon.aim.angle, firingAngle: weapon.automaticActive ? weapon.firingAngle : undefined,
+      power: weapon.power, chargeDuration: weapon.chargeDuration, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);
         return { ...actor.position, ...actor.animationFrame(1, timestep, actor === character),

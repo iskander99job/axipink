@@ -10,7 +10,7 @@ export class WeaponController {
   private config = weaponAt(defaultWeapon);
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; angle?: number };
-  private automatic?: { remaining: number; untilShot: number };
+  private automatic?: { remaining: number; untilShot: number; aimOffset: number; nextAimOffset: number };
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
@@ -29,6 +29,17 @@ export class WeaponController {
     const { projectile } = this.selected;
     if (!this.automatic || projectile.mode !== 'hitscan' || !projectile.automatic) return undefined;
     return this.automatic.untilShot + (this.automatic.remaining - 1) * projectile.automatic.interval;
+  }
+
+  get firingAngle() {
+    const burst = this.automatic;
+    if (!burst) return this.aim.angle;
+    const { projectile } = this.selected;
+    if (projectile.mode !== 'hitscan' || !projectile.automatic) return this.aim.angle;
+    const progress = Math.max(0, Math.min(1, 1 - burst.untilShot / projectile.automatic.interval));
+    const eased = progress * progress * (3 - 2 * progress);
+    const offset = burst.aimOffset + (burst.nextAimOffset - burst.aimOffset) * eased;
+    return this.aim.clampAngle(this.aim.angle + offset);
   }
 
   get attackPending() { return this.pending !== undefined; }
@@ -87,7 +98,7 @@ export class WeaponController {
     const { projectile } = shot.config;
     if (projectile.mode === 'hitscan' && projectile.automatic) {
       if (!this.authorize({ type: 'START_UZI' })) return;
-      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0 };
+      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0, aimOffset: 0, nextAimOffset: 0 };
       this.fireAutomatic(active, wind, shot.angle);
       return;
     }
@@ -104,14 +115,21 @@ export class WeaponController {
     const burst = this.automatic;
     const { projectile } = this.selected;
     if (!burst || projectile.mode !== 'hitscan' || !projectile.automatic || burst.untilShot > 1e-9) return;
+    const firingAngle = this.aim.clampAngle((initialAngle ?? this.aim.angle) + burst.nextAimOffset);
+    burst.aimOffset = burst.nextAimOffset;
     burst.remaining--;
     if (burst.remaining === 0) {
       this.automatic = undefined;
       if (!this.authorize({ type: 'FINISH_UZI' })) return;
     } else {
-      burst.untilShot += projectile.automatic.interval;
+      const { interval, minAimRecoil, maxAimRecoil } = projectile.automatic;
+      burst.untilShot += interval;
+      // Alternate the direction of each peak and ease back to the player's aim for the last shot.
+      const direction = burst.aimOffset === 0 ? (Math.random() < 0.5 ? -1 : 1) : -Math.sign(burst.aimOffset);
+      burst.nextAimOffset = burst.remaining === 1 ? 0
+        : direction * (minAimRecoil + Math.random() * (maxAimRecoil - minAimRecoil));
     }
-    this.launch(this.selected, active, initialAngle ?? this.aim.angle, 0, wind);
+    this.launch(this.selected, active, firingAngle, 0, wind);
   }
 
   private launch(config: WeaponConfig, active: CharacterController, angle: number, power: number, wind: number) {

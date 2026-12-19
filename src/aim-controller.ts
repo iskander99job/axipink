@@ -18,9 +18,13 @@ export class AimController {
     this.setAngle(value * Math.PI / 180);
   }
 
+  clampAngle(value: number) {
+    return Math.max(this.min * Math.PI / 180, Math.min(this.max * Math.PI / 180, value));
+  }
+
   setAngle(value: number) {
     if (Number.isFinite(value)) {
-      this.elevation = Math.max(this.min * Math.PI / 180, Math.min(this.max * Math.PI / 180, value));
+      this.elevation = this.clampAngle(value);
     }
   }
 }
