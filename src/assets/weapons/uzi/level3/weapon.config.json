@@ -23,12 +23,12 @@
     },
     "recoilMinDegrees": {
       "name": "Минимальная амплитуда отдачи",
-      "value": 8,
+      "value": 2,
       "hiddenInShop": true
     },
     "recoilMaxDegrees": {
       "name": "Максимальная амплитуда отдачи",
-      "value": 16,
+      "value": 4,
       "hiddenInShop": true
     },
     "oscillationSeconds": {
