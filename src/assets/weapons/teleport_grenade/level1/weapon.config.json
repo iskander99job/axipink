@@ -127,6 +127,7 @@
   "arsenalUi": {
     "y": -51
   },
+  "heldScaleMultiplier": 1.3,
   "visualHold": "one-handed",
   "arm": "arm_near",
   "nativeFacing": "left",

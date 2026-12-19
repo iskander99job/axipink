@@ -144,7 +144,8 @@ export class CharacterRenderer {
     if (!held || !instantiate) return;
     const node = instantiate(held.art).node;
     node.pivot.set(held.pivot.x, held.pivot.y);
-    node.scale.set(held.scale * nativeDirection * (held.nativeDirection ?? 1), held.scale);
+    const scale = held.scale * (held.scaleMultiplier ?? 1);
+    node.scale.set(scale * nativeDirection * (held.nativeDirection ?? 1), scale);
     node.alpha = held.farGrip ? 0 : 1;
     if (held.oneHand) {
       const arm = this.layers.get(held.oneHand.renderBefore)!;

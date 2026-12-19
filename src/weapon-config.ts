@@ -72,7 +72,7 @@ export interface WeaponConfig<Behavior extends ProjectileBehavior = ProjectileBe
   level: number;
   label: string;
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
-  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
+  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; scaleMultiplier?: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
       poseOffset: Point & { angle: number }; motionWeight: number } };
   projectile: ProjectileGeometry & Behavior;
@@ -92,6 +92,7 @@ interface WeaponLevelConfig {
   level: number;
   displayName: string;
   nativeFacing: string;
+  heldScaleMultiplier?: number;
   aimIndicator: { mode: string; offset: number };
   offset: Point;
   grip_near: Point;
@@ -130,7 +131,7 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
     id, level, label: config.displayName, aimIndicator: { mode, offset },
     held: { art: `${directory}/${id}`, minAimAngle: props.minAimAngle.value, maxAimAngle: props.maxAimAngle.value,
       mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
-      nearGrip: config.grip_near, ...placement },
+      nearGrip: config.grip_near, scaleMultiplier: config.heldScaleMultiplier, ...placement },
     projectile: {
       art: `${directory}/${behavior.mode === 'impact' ? 'rocket' : id}`, width: props.projectileWidth.value,
       pivot: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
