@@ -11,7 +11,7 @@ export type BattleAction =
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |
-  { type: 'ATTACK'; weapon: string; angle: number; direction: -1 | 1; power: number };
+  { type: 'ATTACK' | 'THROW_TELEPORT'; weapon: string; angle: number; direction: -1 | 1; power: number };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
 export type BattleEvent = { id: string; damage: number; dead: boolean };
@@ -95,7 +95,7 @@ export class BattleManager {
 
     if (this.turn.phase === 'PLAYER_CONTROL' &&
       (!this.activeFighter || new Set(this.participants.fighters.filter(({ id }) => this.health.hp(id) > 0).map(({ ownerId }) => ownerId)).size <= 1)) {
-      this.turn.settle();
+      this.turn.waitForProjectiles(projectiles);
     }
     this.turn.tick(delta, projectiles, moving);
   }

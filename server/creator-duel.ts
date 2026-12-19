@@ -1,4 +1,4 @@
-import { ownedWeapons, type WeaponLevels } from '../src/weapon-config';
+import { ownedWeapons, teleportUses, type BattleInventoryItem, type WeaponLevels } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
 import type { CreatorRoom } from './duel-room';
@@ -91,23 +91,25 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
       row.creator_id === player || row.opponent_id === player)?.battle_id);
     const start = invite.opponent_id && !busy.some(Boolean) && ready();
     let loadouts: readonly [WeaponLevels, WeaponLevels] | undefined;
+    let teleportStock: readonly [number, number] | undefined;
     if (start) {
-      const { rows: levels } = await db.query<{ player_id: string; weapon_key: string; level: number }>(
-        `SELECT player_id, weapon_key, level FROM player_weapons
-         WHERE player_id=ANY($1::uuid[]) AND weapon_key IN ('bazooka', 'grenade')`,
+      const { rows: levels } = await db.query<BattleInventoryItem & { player_id: string }>(
+        `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
+           FROM player_weapons pw JOIN weapons w USING (weapon_key)
+          WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade')`,
         [participants],
       );
       if (!ready()) return { busy };
-      loadouts = [
-        ownedWeapons(levels.filter(row => row.player_id === invite.creator_id)),
-        ownedWeapons(levels.filter(row => row.player_id === invite.opponent_id)),
-      ];
+      const creator = levels.filter(row => row.player_id === invite.creator_id);
+      const opponent = levels.filter(row => row.player_id === invite.opponent_id);
+      loadouts = [ownedWeapons(creator), ownedWeapons(opponent)];
+      teleportStock = [teleportUses(creator), teleportUses(opponent)];
       const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
       if (!updated.rowCount) return { expired: true };
     }
     await db.query('COMMIT');
     committed = true;
-    return { busy, loadouts };
+    return { busy, loadouts, teleportStock };
   } finally {
     try { if (!committed) await db.query('ROLLBACK'); }
     finally { db.release(); }

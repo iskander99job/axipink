@@ -1,4 +1,5 @@
 import { bearScale } from './weapon-pose';
+import teleportGrenade from './assets/weapons/teleport_grenade/level1/weapon.config.json';
 import grenadeLevel1 from './assets/weapons/grenade/level1/weapon.config.json';
 import grenadeLevel2 from './assets/weapons/grenade/level2/weapon.config.json';
 import grenadeLevel3 from './assets/weapons/grenade/level3/weapon.config.json';
@@ -20,12 +21,12 @@ export interface ExplosionConfig {
   damageRadius: number;
 }
 
-export type WeaponId = 'bazooka' | 'grenade';
+export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade';
 export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;
 export const defaultWeapon: WeaponId = 'bazooka';
 
 export function isBattleWeapon(id: unknown): id is WeaponId {
-  return id === 'bazooka' || id === 'grenade';
+  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade';
 }
 
 export function ownedWeapons(items: readonly { weapon_key: string; level: number }[]): WeaponLevels {
@@ -36,9 +37,26 @@ export function ownedWeapons(items: readonly { weapon_key: string; level: number
   return levels;
 }
 
+export interface BattleInventoryItem {
+  weapon_key: string;
+  level: number;
+  extra_uses?: number;
+  base_uses?: number | null;
+  max_uses?: number | null;
+}
+
+export function teleportUses(items: readonly BattleInventoryItem[]) {
+  const item = items.find(({ weapon_key, level }) => weapon_key === 'teleport_grenade' && level === 1);
+  if (!item || item.base_uses == null || item.max_uses == null) return 0;
+  return Math.min(item.max_uses, item.base_uses + (item.extra_uses ?? 0));
+}
+
+type RollingPhysics = { friction: number; spinSpeed: number; angularDamping: number };
 type ProjectileBehavior =
   { mode: 'impact'; lifetime: number } |
-  { mode: 'timer'; fuseSeconds: number; friction: number; spinSpeed: number; angularDamping: number; warningSeconds: number };
+  (RollingPhysics & { mode: 'timer'; fuseSeconds: number; warningSeconds: number }) |
+  (RollingPhysics & { mode: 'teleport'; stopSpeed: number; stopSeconds: number; contactTimeout: number;
+    affectedByWind: boolean; hitsFighters: boolean });
 
 interface ProjectileGeometry {
   art: string;
@@ -90,14 +108,14 @@ interface BazookaLevelConfig extends WeaponLevelConfig {
   props: WeaponLevelConfig['props'] & { lifetime: WeaponStat };
 }
 
-interface GrenadeLevelConfig extends WeaponLevelConfig {
+interface RollingLevelConfig extends WeaponLevelConfig {
   assetViewBox: number[];
   visualHold: string;
   arm: string;
   renderOrder: string;
   armPoseOffset: Point & { angle: number };
   nearArmMotionWeight: number;
-  props: WeaponLevelConfig['props'] & Record<'fuseSeconds' | 'friction' | 'spinSpeed' | 'angularDamping' | 'warningSeconds', WeaponStat>;
+  props: WeaponLevelConfig['props'] & Record<'friction' | 'spinSpeed' | 'angularDamping', WeaponStat>;
 }
 
 function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config: WeaponLevelConfig,
@@ -132,23 +150,44 @@ function createBazooka(config: BazookaLevelConfig) {
     { mode: 'impact', lifetime: config.props.lifetime.value });
 }
 
-function createGrenade(config: GrenadeLevelConfig) {
+type RollingBehavior = Omit<Extract<ProjectileBehavior, { mode: 'timer' }>, keyof RollingPhysics> |
+  Omit<Extract<ProjectileBehavior, { mode: 'teleport' }>, keyof RollingPhysics>;
+
+function createRollingWeapon<Behavior extends RollingBehavior>(
+  id: 'grenade' | 'teleport_grenade', config: RollingLevelConfig, behavior: Behavior,
+) {
   const { arm, props } = config;
   if (config.visualHold !== 'one-handed' || (arm !== 'arm_near' && arm !== 'arm_far') ||
       config.renderOrder !== `before:${arm}`) throw Error('Некорректная конфигурация одноручного оружия.');
-  return createWeapon('grenade', config, {
+  return createWeapon(id, config, {
     scale: props.projectileWidth.value / (config.assetViewBox[2] * bearScale),
     pivot: config.grip_near, muzzle: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
     oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight },
   }, {
-    mode: 'timer', fuseSeconds: props.fuseSeconds.value, friction: props.friction.value,
-    spinSpeed: props.spinSpeed.value, angularDamping: props.angularDamping.value, warningSeconds: props.warningSeconds.value,
+    ...behavior, friction: props.friction.value,
+    spinSpeed: props.spinSpeed.value, angularDamping: props.angularDamping.value,
+  });
+}
+
+function createGrenade(config: RollingLevelConfig & { props: Record<'fuseSeconds' | 'warningSeconds', WeaponStat> }) {
+  return createRollingWeapon('grenade', config, {
+    mode: 'timer', fuseSeconds: config.props.fuseSeconds.value, warningSeconds: config.props.warningSeconds.value,
+  });
+}
+
+function createTeleportGrenade(config: typeof teleportGrenade) {
+  const { props } = config;
+  return createRollingWeapon('teleport_grenade', config, {
+    mode: 'teleport', stopSpeed: props.stopSpeed.value, stopSeconds: props.stopSeconds.value,
+    contactTimeout: props.contactTimeout.value, affectedByWind: props.affectedByWind.value,
+    hitsFighters: props.hitsFighters.value,
   });
 }
 
 export const bazookaLevels = [bazookaLevel1, bazookaLevel2, bazookaLevel3].map(createBazooka);
 export const weaponConfigs = {
   bazooka: bazookaLevels,
+  teleport_grenade: [createTeleportGrenade(teleportGrenade)],
   grenade: [grenadeLevel1, grenadeLevel2, grenadeLevel3].map(createGrenade),
 };
 

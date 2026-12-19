@@ -1,4 +1,4 @@
-import type { WeaponLevel } from './network/arsenal-api';
+import type { BattleInventoryItem } from './weapon-config';
 import { starterFighter, type FighterSelection } from './network/fighters-api';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
@@ -23,16 +23,16 @@ import './game-hud.css';
 
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
-  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
+  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>) {
   return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission, fighter, inventory);
 }
 
-export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly WeaponLevel[]>) {
+export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly BattleInventoryItem[]>) {
   return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal }, undefined, starterFighter, inventory);
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: (reopenDuel?: boolean) => void, mapId: MapId,
-  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, fighter: FighterSelection = starterFighter, inventory?: Promise<readonly WeaponLevel[]>) {
+  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, fighter: FighterSelection = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>) {
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;

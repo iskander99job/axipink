@@ -74,6 +74,12 @@ export class EffectsManager {
         }
         break;
       }
+      case 'teleport':
+        for (const { x, y } of [cue.from, cue]) {
+          this.spawn('flash', x, y, 0xcb05ed, 17, 0.24, { expansion: 12 });
+          this.spawn('wave', x, y, 0xfcb7fc, 9, 0.26, { expansion: 17 });
+        }
+        break;
       case 'rocket-shot':
         this.spawn('muzzle', cue.x, cue.y, 0xffae48, 13, 0.11, { rotation: cue.angle, expansion: 5 });
         this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, 8, 0.08, { rotation: cue.angle });

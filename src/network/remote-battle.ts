@@ -42,7 +42,7 @@ function selectedWeapon(snapshot: BattleSnapshot, slot: number) {
 }
 
 function equippedAt(snapshot: BattleSnapshot) {
-  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result ? selectedWeapon(snapshot, snapshot.activeSlot) : undefined;
+  return snapshot.phase === 'PLAYER_CONTROL' && !snapshot.result && !snapshot.weaponLocked ? selectedWeapon(snapshot, snapshot.activeSlot) : undefined;
 }
 
 function aimInRange(angle: number, { minAimAngle, maxAimAngle }: WeaponConfig['held']) {
@@ -87,7 +87,9 @@ class RemoteFighter {
 
   render(from: FighterPose, to: FighterPose, alpha: number, delta: number) {
     const pose = alpha < 1 ? from : to;
-    const x = mix(from.x, to.x, alpha), y = mix(from.y, to.y, alpha);
+    const teleported = from.teleportSequence !== to.teleportSequence;
+    const x = teleported ? pose.x : mix(from.x, to.x, alpha);
+    const y = teleported ? pose.y : mix(from.y, to.y, alpha);
     const flipProgress = from.flipProgress !== undefined && to.flipProgress !== undefined
       ? mix(from.flipProgress, to.flipProgress, alpha) : pose.flipProgress;
     this.place(x, y, pose, pose.visible, pose.canAim, flipProgress, delta);
@@ -143,6 +145,7 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly phaseExitSmoothing = new PredictionSmoothing();
   private localAuthority?: BattleSnapshot;
   private localResumeSequence?: number;
+  private localTeleportSequence = 0;
   private clearMovement?: () => void;
   private cancelWeaponInput?: () => void;
   private unsubscribe?: () => void;
@@ -344,6 +347,16 @@ export class RemoteBattle implements WeaponInputPort {
     const fighter = this.fighters[slot];
     const server = latest.fighters[slot];
     const previous = this.localRender;
+    const teleported = (server.teleportSequence ?? 0) !== this.localTeleportSequence;
+    if (teleported) {
+      this.localTeleportSequence = server.teleportSequence ?? 0;
+      this.holdUntil = 0;
+      this.holdingWater = false;
+      this.followingPhaseExit = false;
+      this.phaseExitSmoothing.reset();
+      this.localResumeSequence = latest.sequence;
+      previous.epoch = undefined;
+    }
     const session = latest.inputSessions?.[slot] ?? undefined;
     const supported = latest.movementPredictionVersion === movementPredictionVersion;
     const sameFighter = previous.turn === latest.turn && previous.activeSlot === latest.activeSlot &&
@@ -359,7 +372,7 @@ export class RemoteBattle implements WeaponInputPort {
     const awaitingWater = waterUntil > now && (this.holdingWater || previous.epoch !== undefined);
     const reason = this.network.predictionInterruption;
     const transitionAllowed = !reason || reason === 'Hidden' || reason === 'Fall' || temporaryInterruptions.has(reason);
-    const canCarry = canPredict && sameContext && transitionAllowed && (!blast || awaitingWater) && fighter.view.visible &&
+    const canCarry = !teleported && canPredict && sameContext && transitionAllowed && (!blast || awaitingWater) && fighter.view.visible &&
       Number.isFinite(server.x) && Number.isFinite(server.y);
     const predicted = liveLocalFighter ? this.network.predictedPose : undefined;
     let prediction = canPredict || predicted?.phaseJump ? predicted : undefined;
@@ -367,7 +380,7 @@ export class RemoteBattle implements WeaponInputPort {
     const phaseEnded = (previous.phase === 'RETREAT' &&
       (latest.phase === 'PROJECTILE_FLIGHT' || latest.phase === 'PHYSICS_SETTLING')) ||
       (previous.phase === 'PLAYER_CONTROL' && latest.phase === 'PHYSICS_SETTLING');
-    const enteringPhaseExit = phaseEnded &&
+    const enteringPhaseExit = !teleported && phaseEnded &&
       (previous.epoch !== undefined || this.holdUntil > now || this.localAuthority?.canMove);
     this.followingPhaseExit = liveLocalFighter && sameFighter && !latest.canMove &&
       (latest.phase === 'PROJECTILE_FLIGHT' || latest.phase === 'PHYSICS_SETTLING') &&
@@ -520,7 +533,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.hud.setPlayers(players);
     const slot = this.network.info.slot;
     this.hud.setWeapons(state.loadouts?.[slot] ?? { bazooka: state.bazookaLevels?.[slot] ?? 1 },
-      selectedWeapon(state, slot).id);
+      selectedWeapon(state, slot).id, state.teleportStock?.[slot]);
     players.forEach(({ appearance }, slot) => {
       if (!appearance || this.appearances[slot] === appearance) return;
       const previous = this.appearances[slot];
@@ -546,6 +559,7 @@ export class RemoteBattle implements WeaponInputPort {
     const hud = this.hudState;
     hud.playerId = this.network.info.players[state.activeSlot]?.id;
     hud.phase = state.phase;
+    hud.weaponLocked = state.weaponLocked;
     hud.remaining = state.remaining;
     hud.wind = state.wind;
     hud.result = state.result;

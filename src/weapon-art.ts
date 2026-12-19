@@ -1,7 +1,7 @@
 import { decodeVectorLayer } from './map-mesh';
 import { weaponConfigs } from './weapon-config';
 
-const urls = import.meta.glob<string>('./generated/weapons/{bazooka,grenade}/level*/*.bin', { eager: true, query: '?url', import: 'default' });
+const urls = import.meta.glob<string>('./generated/weapons/{bazooka,grenade,teleport_grenade}/level*/*.bin', { eager: true, query: '?url', import: 'default' });
 
 export async function loadWeaponArt() {
   const configs = Object.values(weaponConfigs).flat();

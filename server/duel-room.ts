@@ -293,9 +293,9 @@ export class CreatorRoom extends Room {
           current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
         });
       }
-      if (!status.loadouts) return;
+      if (!status.loadouts || !status.teleportStock) return;
       this.loadouts = status.loadouts;
-      this.physics.setLoadouts(this.loadouts);
+      this.physics.setLoadouts(this.loadouts, status.teleportStock);
       this.inviteTimeout?.clear();
     } catch {
       void this.disconnect();
@@ -537,15 +537,17 @@ export class CreatorRoom extends Room {
     return {
       sequence: ++this.snapshotSequence, tick: this.tick, turn: this.turn, pauseMs: this.onlinePauseMs, activeSlot: core.participants.players.findIndex(({ id }) => id === playerId),
       phase, remaining, wind, loadouts: this.loadouts, activeWeapon: weapon.selected.id,
+      teleportStock: [this.physics.teleportRemainingAt(0), this.physics.teleportRemainingAt(1)],
+      weaponLocked: this.physics.weaponLocked,
       selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],
       aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
-      canMove: core.canMove, canAim: core.canControl && character.canAim,
+      canMove: core.canMove, canAim: this.rules.canAct && character.canAim,
       angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);
         return { ...actor.position, ...actor.animationFrame(1, timestep, actor === character),
-          visible: actor.visible, canAim: actor.canAim, hp: core.health.hp(id) };
+          visible: actor.visible, canAim: actor.canAim, teleportSequence: actor.teleportSequence, hp: core.health.hp(id) };
       }),
       projectiles: [...weapon.projectiles.poses(1)], cues,
     };

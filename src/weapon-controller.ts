@@ -14,6 +14,7 @@ export class WeaponController {
 
   constructor(readonly projectiles: ProjectileManager,
     private readonly authorize: (action: BattleAction) => boolean,
+    private readonly launched: (config: WeaponConfig) => void,
     private readonly recoil?: (actor: CharacterController, held: WeaponConfig['held']) => void) {
   }
 
@@ -28,7 +29,7 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (!shooter.canAim || this.charging || this.pending) return false;
+    if (!shooter.canAim || !this.projectiles.canLaunch || this.charging || this.pending) return false;
     this.charging = shooter;
     this.power = 0;
     return true;
@@ -52,14 +53,16 @@ export class WeaponController {
     const shot = this.pending;
     if (!shot) return;
     this.pending = undefined;
-    if (shot.shooter !== active || !active.canAim) return;
+    if (shot.shooter !== active || !active.canAim || !this.projectiles.canLaunch) return;
     const facing = active.facing;
-    if (!this.authorize({ type: 'ATTACK', weapon: shot.config.id, angle: this.aim.angle, direction: facing, power: shot.power })) return;
+    const type = shot.config.projectile.mode === 'teleport' ? 'THROW_TELEPORT' : 'ATTACK';
+    if (!this.authorize({ type, weapon: shot.config.id, angle: this.aim.angle, direction: facing, power: shot.power })) return;
     const { held } = shot.config;
     const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
     const pos = active.position;
     this.projectiles.launch(shot.config, active.colliderHandle, pos,
       { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind, facing);
+    this.launched(shot.config);
     if (shot.config.projectile.mode === 'impact') this.recoil?.(active, held);
   }
 

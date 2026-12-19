@@ -275,6 +275,17 @@ export class CharacterController {
     this.visible = true;
   }
 
+  teleportSequence = 0;
+
+  teleportTo(position: { x: number; y: number }) {
+    this.spawnAt(position, this.facing);
+    this.world.propagateModifiedBodyPositionsToColliders();
+    this.supportNormal = this.probeGround(this.body.translation());
+    this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
+    this.walkDirection = 0;
+    this.teleportSequence++;
+  }
+
   private findSpawn(columns: readonly number[]) {
     for (const x of columns) {
       const ray = new this.api.Ray({ x: x / scale, y: -config.respawnMargin / scale }, down);

@@ -3,17 +3,125 @@
   "level": 1,
   "displayName": "Телепорт-граната",
   "props": {
-    "damage": {
-      "name": "Максимальный урон",
-      "value": 36
+    "maxDamage": {
+      "name": "Макс. урон",
+      "value": 0,
+      "hiddenInShop": true
     },
-    "speed": {
+    "damageRadius": {
+      "name": "Радиус урона",
+      "value": 0,
+      "hiddenInShop": true
+    },
+    "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 369
+      "value": 540,
+      "hiddenInShop": true
     },
-    "radius": {
+    "minSpeed": {
+      "name": "Минимальная скорость",
+      "value": 170,
+      "hiddenInShop": true
+    },
+    "chargeSeconds": {
+      "name": "Время заряда",
+      "value": 1.1,
+      "hiddenInShop": true
+    },
+    "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 36
+      "value": 0,
+      "hiddenInShop": true
+    },
+    "forceRadius": {
+      "name": "Радиус отбрасывания",
+      "value": 0,
+      "hiddenInShop": true
+    },
+    "impulseSpeed": {
+      "name": "Скорость отбрасывания",
+      "value": 0,
+      "hiddenInShop": true
+    },
+    "projectileRadius": {
+      "name": "Радиус снаряда",
+      "value": 5,
+      "hiddenInShop": true
+    },
+    "projectileWidth": {
+      "name": "Ширина модели снаряда",
+      "value": 13,
+      "hiddenInShop": true
+    },
+    "projectilePivotX": {
+      "name": "Центр снаряда по X",
+      "value": 350,
+      "hiddenInShop": true
+    },
+    "projectilePivotY": {
+      "name": "Центр снаряда по Y",
+      "value": 350,
+      "hiddenInShop": true
+    },
+    "gravityScale": {
+      "name": "Множитель гравитации",
+      "value": 0.7,
+      "hiddenInShop": true
+    },
+    "restitution": {
+      "name": "Коэффициент упругости",
+      "value": 0.45,
+      "hiddenInShop": true
+    },
+    "minAimAngle": {
+      "name": "Минимальный угол прицеливания",
+      "value": -90,
+      "hiddenInShop": true
+    },
+    "maxAimAngle": {
+      "name": "Максимальный угол прицеливания",
+      "value": 90,
+      "hiddenInShop": true
+    },
+    "friction": {
+      "name": "Трение",
+      "value": 0.6,
+      "hiddenInShop": true
+    },
+    "spinSpeed": {
+      "name": "Скорость вращения",
+      "value": 7,
+      "hiddenInShop": true
+    },
+    "angularDamping": {
+      "name": "Затухание вращения",
+      "value": 0.8,
+      "hiddenInShop": true
+    },
+    "stopSpeed": {
+      "name": "Порог скорости остановки",
+      "value": 15,
+      "hiddenInShop": true
+    },
+    "stopSeconds": {
+      "name": "Подтверждение остановки",
+      "value": 0.2,
+      "hiddenInShop": true
+    },
+    "contactTimeout": {
+      "name": "Максимальное ожидание после контакта",
+      "value": 3,
+      "hiddenInShop": true
+    },
+    "affectedByWind": {
+      "name": "Влияние ветра",
+      "value": false,
+      "hiddenInShop": true
+    },
+    "hitsFighters": {
+      "name": "Столкновение с персонажами",
+      "value": false,
+      "hiddenInShop": true
     }
   },
   "arsenalUi": {
@@ -36,7 +144,6 @@
     700
   ],
   "renderOrder": "before:arm_near",
-  "scale": 0.19,
   "offset": {
     "x": 0,
     "y": 0
@@ -50,5 +157,9 @@
   "grip_near": {
     "x": 585,
     "y": 280
+  },
+  "aimIndicator": {
+    "mode": "character",
+    "offset": 28
   }
 }

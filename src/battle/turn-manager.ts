@@ -33,6 +33,12 @@ export class TurnManager {
     this.phase = 'RETREAT';
   }
 
+  waitForProjectiles(projectiles: number) {
+    this.remaining = 0;
+    if (projectiles) this.phase = 'PROJECTILE_FLIGHT';
+    else this.settle();
+  }
+
   settle() {
     this.remaining = 0;
     this.settleElapsed = this.quietElapsed = 0;
@@ -46,14 +52,11 @@ export class TurnManager {
         break;
       case 'PLAYER_CONTROL':
         this.remaining = this.countDown(delta);
-        if (!this.remaining) this.settle();
+        if (!this.remaining) this.waitForProjectiles(projectiles);
         break;
       case 'RETREAT':
         this.remaining = this.countDown(delta);
-        if (!this.remaining) {
-          if (projectiles > 0) this.phase = 'PROJECTILE_FLIGHT';
-          else this.settle();
-        }
+        if (!this.remaining) this.waitForProjectiles(projectiles);
         break;
       case 'PROJECTILE_FLIGHT':
         if (!projectiles) this.settle();

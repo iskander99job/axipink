@@ -580,7 +580,12 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
 async function loadBattleInventory(signal?: AbortSignal) {
   try {
     const session = await playerSession;
-    if (session) return (await readArsenal(session.arsenal, signal)).player_weapons;
+    if (session) {
+      const { player_weapons, weapon_stock } = await readArsenal(session.arsenal, signal);
+      return player_weapons.map(item => ({
+        ...item, ...weapon_stock?.find(stock => stock.weapon_key === item.weapon_key),
+      }));
+    }
   } catch {
     // The starter weapon remains available if the arsenal cannot be loaded.
   }

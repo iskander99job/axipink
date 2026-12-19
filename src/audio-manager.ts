@@ -43,6 +43,7 @@ export class AudioManager {
     switch (cue.type) {
       case 'rocket-trail':
       case 'footstep':
+      case 'teleport':
         return;
       case 'rocket-start': {
         const sound = this.getSound('rocket-flight');

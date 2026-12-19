@@ -19,6 +19,7 @@ export interface HudState {
   disconnected?: string;
   surrenderRecovery?: boolean;
   pauseStatus?: string;
+  weaponLocked?: boolean;
 }
 
 const phaseLabels = {
@@ -50,10 +51,12 @@ export class BattleHud {
   private readonly inventoryOverlay = document.querySelector<HTMLElement>('#battle-inventory')!;
   private readonly weaponSlots = {
     bazooka: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="bazooka"]')!,
+    teleport_grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="teleport_grenade"]')!,
     grenade: this.inventoryOverlay.querySelector<HTMLButtonElement>('[data-weapon="grenade"]')!,
   };
   private readonly pickedWeapon = this.inventoryOverlay.querySelector<HTMLElement>('.battle-inventory-selection')!;
   private readonly displayedLevels: Partial<Record<WeaponId, number>> = {};
+  private displayedTeleportStock?: number;
   private displayedSelection?: WeaponId;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
@@ -201,14 +204,14 @@ export class BattleHud {
     this.result.onkeydown = (event) => keepDialogFocus(event, this.result);
   }
 
-  setWeapons(levels: WeaponLevels, selected: WeaponId) {
+  setWeapons(levels: WeaponLevels, selected: WeaponId, teleportRemaining = 0) {
     this.setWeaponSlot('bazooka', levels.bazooka ?? 1);
     this.setWeaponSlot('grenade', levels.grenade);
+    this.setWeaponSlot('teleport_grenade', levels.teleport_grenade, teleportRemaining);
     if (selected === this.displayedSelection) return;
     this.displayedSelection = selected;
     this.pickedWeapon.textContent = weaponNames[selected];
-    this.weaponSlots.bazooka.setAttribute('aria-pressed', String(selected === 'bazooka'));
-    this.weaponSlots.grenade.setAttribute('aria-pressed', String(selected === 'grenade'));
+    for (const [id, slot] of Object.entries(this.weaponSlots)) slot.setAttribute('aria-pressed', String(selected === id));
   }
 
   private weaponIcon(key: WeaponId, level: number) {
@@ -216,19 +219,25 @@ export class BattleHud {
       levelIcons[`./assets/weapons/${key}/level1/icon.webp`];
   }
 
-  private setWeaponSlot(key: WeaponId, level?: number) {
+  private setWeaponSlot(key: WeaponId, level?: number, remaining?: number) {
     const slot = this.weaponSlots[key];
-    if (this.displayedLevels[key] === level && slot.disabled === !level) return;
+    const disabled = !level || remaining === 0;
+    const stockChanged = key === 'teleport_grenade' && this.displayedTeleportStock !== remaining;
+    if (this.displayedLevels[key] === level && slot.disabled === disabled && !stockChanged) return;
+    if (key === 'teleport_grenade') this.displayedTeleportStock = remaining;
     this.displayedLevels[key] = level;
-    slot.disabled = !level;
+    slot.disabled = disabled;
     if (level) slot.removeAttribute('aria-hidden');
     else slot.setAttribute('aria-hidden', 'true');
     const image = slot.querySelector('img')!;
     image.hidden = !level;
-    slot.querySelector<HTMLElement>('.battle-inventory-ammo')!.hidden = !level;
+    const ammo = slot.querySelector<HTMLElement>('.battle-inventory-ammo')!;
+    ammo.hidden = !level;
     if (level) {
-      image.src = this.weaponIcon(key, level);
-      slot.setAttribute('aria-label', `${weaponNames[key]}, неограниченный боезапас`);
+      const icon = this.weaponIcon(key, level);
+      if (icon && image.getAttribute('src') !== icon) image.src = icon;
+      ammo.textContent = remaining === undefined ? '∞' : String(remaining);
+      slot.setAttribute('aria-label', `${weaponNames[key]}, ${remaining === undefined ? 'неограниченный боезапас' : 'осталось ' + remaining}`);
     }
   }
 
@@ -296,7 +305,7 @@ export class BattleHud {
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
     const canOpenInventory = localId !== undefined && state.playerId === localId &&
-      state.phase === 'PLAYER_CONTROL' && !state.pauseStatus && !state.result && !state.disconnected && this.surrenderLoading.hidden;
+      state.phase === 'PLAYER_CONTROL' && !state.weaponLocked && !state.pauseStatus && !state.result && !state.disconnected && this.surrenderLoading.hidden;
     if (this.inventoryButton.disabled === canOpenInventory) this.inventoryButton.disabled = !canOpenInventory;
     if (!canOpenInventory && !this.inventoryOverlay.hidden) this.hideInventory();
     const turnLabel = state.playerId === localId ? 'Ваш ход' : 'Ход соперника';

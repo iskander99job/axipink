@@ -103,6 +103,9 @@ export class BattleClient {
           state.inputSessions?.[slot] === previous?.inputSessions?.[slot] &&
           state.lastProcessedInputSeq?.[slot] === previous?.lastProcessedInputSeq?.[slot];
         const move = acknowledgedMove ?? (sameAck ? this.received.at(-1)?.acknowledgedMove : undefined);
+        if (previous && state.fighters[slot]?.teleportSequence !== previous.fighters[slot]?.teleportSequence) {
+          this.resetPrediction('Teleport');
+        }
         this.observePredictionTime(state, previous, at, acknowledgedMove);
         this.inputHistory.observe(state, slot);
         this.received.push({ state, at, acknowledgedMove: move });

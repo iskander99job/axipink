@@ -44,6 +44,7 @@ export type FighterPose = ReturnType<CharacterController['animationFrame']> & {
   visible: boolean;
   canAim: boolean;
   hp: number;
+  teleportSequence?: number;
 };
 
 export interface MovementPredictionSeed {
@@ -76,6 +77,8 @@ export interface BattleSnapshot {
   power: number;
   bazookaLevels?: readonly [number, number];
   loadouts?: readonly [WeaponLevels, WeaponLevels];
+  teleportStock?: readonly [number, number];
+  weaponLocked?: boolean;
   activeWeapon?: WeaponId;
   selectedWeapons?: readonly [WeaponId, WeaponId];
   aimAngles?: readonly [number, number];

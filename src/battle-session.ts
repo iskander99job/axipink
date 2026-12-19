@@ -1,4 +1,3 @@
-import type { WeaponLevel } from './network/arsenal-api';
 import { starterFighter } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
@@ -9,7 +8,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { bazookaAt, ownedWeapons } from './weapon-config';
+import { bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
 import { windAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -19,7 +18,7 @@ export class BattleSession extends DuelRules {
   private readonly hud: BattleHud;
   private readonly loadout;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory: readonly WeaponLevel[] = [], resetWeaponInput?: () => void) {
+    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory: readonly BattleInventoryItem[] = [], resetWeaponInput?: () => void) {
     let serial = 0;
     super(physics, difficulty
       ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
@@ -88,13 +87,14 @@ export class BattleSession extends DuelRules {
         return true;
       }, Promise.resolve(inventory));
     this.selectedWeapon = () => physics.selectedWeaponAt(0);
+    this.teleportRemaining = () => physics.teleportRemainingAt(0);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
-    physics.setLoadouts([this.loadout, { bazooka: 1 }]);
+    physics.setLoadouts([this.loadout, { bazooka: 1 }], [teleportUses(inventory), 0]);
   }
 
   get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
-  get canControl() { return this.core.canControl && !this.botTurn && this.hud.inputOpen; }
+  get canControl() { return this.canAct && !this.botTurn && this.hud.inputOpen; }
   get canMove() { return this.core.canMove && !this.botTurn && this.hud.inputOpen; }
   get retreating() { return this.core.turn.phase === 'RETREAT'; }
 
@@ -116,13 +116,14 @@ export class BattleSession extends DuelRules {
   }
 
   private readonly selectedWeapon;
+  private readonly teleportRemaining;
   private readonly viewAt: (slot: number) => Container | undefined;
   private readonly hpAt = (slot: number) => this.core.health.hp(this.core.participants.fighters[slot].id);
 
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
-    this.hud.setWeapons(this.loadout, this.selectedWeapon());
-    this.hud.render(now, shake, { phase, playerId, remaining, wind, result: this.core.result }, this.hpAt, this.viewAt);
+    this.hud.setWeapons(this.loadout, this.selectedWeapon(), this.teleportRemaining());
+    this.hud.render(now, shake, { phase, playerId, remaining, wind, weaponLocked: this.core.canControl && !this.canAct, result: this.core.result }, this.hpAt, this.viewAt);
   }
 
   dispose() { this.hud.dispose(); }

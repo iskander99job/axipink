@@ -27,6 +27,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   protected readonly characters: Actor[] = [];
   protected activeIndex = 0;
   private loadouts: readonly WeaponLevels[] = [];
+  private teleportStock: number[] = [];
   private readonly selectedWeapons: WeaponId[] = [];
   private readonly aimAngles: number[] = [];
   protected battle?: BattlePort;
@@ -57,8 +58,19 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     this.terrainColliders = new TerrainColliders(api, this.world, terrain);
     const explosions = new ExplosionSystem(terrain, () => this.explosionTargets(),
       (id, position, config) => this.battle?.explosion(id, position, config), emit);
-    const projectiles = new ProjectileManager(api, this.world, explosions, width, height, mapConfig.waterY, emit);
-    this.weapon = new WeaponController(projectiles, (action) => this.command(action), recoil);
+    const projectiles = new ProjectileManager(api, this.world, explosions, width, height, mapConfig.waterY, emit,
+      (handle) => !!this.characters.find((actor) => actor.colliderHandle === handle)?.enabled,
+      (handle, position, radius) => this.teleportCharacter(handle, position, radius));
+    this.weapon = new WeaponController(projectiles, (action) =>
+      (action.type !== 'THROW_TELEPORT' || this.teleportRemainingAt(this.activeIndex) > 0) && this.command(action),
+      (config) => {
+        if (config.projectile.mode !== 'teleport') return;
+        const remaining = this.teleportRemainingAt(this.activeIndex) - 1;
+        this.teleportStock[this.activeIndex] = remaining;
+        if (remaining > 0) return;
+        this.selectedWeapons[this.activeIndex] = defaultWeapon;
+        this.weapon.select(defaultWeapon, this.loadouts[this.activeIndex]?.bazooka);
+      }, recoil);
     try {
       this.terrainColliders.build();
     } catch (error) {
@@ -73,11 +85,18 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     if (!this.battle) this.resizeRoster(count);
   }
 
-  setLoadouts(loadouts: readonly WeaponLevels[]) {
+  setLoadouts(loadouts: readonly WeaponLevels[], teleportStock: readonly number[]) {
     this.loadouts = loadouts;
+    this.teleportStock = [...teleportStock];
     const selected = this.selectedWeaponAt(this.activeIndex);
     this.weapon.select(selected, loadouts[this.activeIndex]?.[selected]);
   }
+
+  teleportRemainingAt(slot: number) {
+    return this.teleportStock[slot] ?? 0;
+  }
+
+  get weaponLocked() { return this.weapon.projectiles.teleportInFlight; }
 
   selectedWeaponAt(slot: number) {
     return this.selectedWeapons[slot] ?? defaultWeapon;
@@ -89,7 +108,8 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
 
   equipWeapon(id: WeaponId) {
     const level = this.loadouts[this.activeIndex]?.[id] ?? (id === defaultWeapon ? 1 : undefined);
-    if (!level || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
+    if (!level || (id === 'teleport_grenade' && !this.teleportRemainingAt(this.activeIndex)) ||
+        this.weaponLocked || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
     this.selectedWeapons[this.activeIndex] = id;
     this.weapon.select(id, level);
     return true;
@@ -98,6 +118,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
   resetScenario(count: number, battle?: BattlePort, random = Math.random) {
     this.weapon.reset();
     this.loadouts = [];
+    this.teleportStock = [];
     this.selectedWeapons.length = 0;
     this.aimAngles.length = 0;
     this.resizeRoster(0);
@@ -140,6 +161,34 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     return chooseDuelSpawns(this.mapConfig.spawnPoints, this.width, resolve, (left, right) =>
       Math.hypot(right.x - left.x, Math.max(0, Math.abs(right.y - left.y) - 2 * halfSegment)) >
         2 * radius + collisionOffset, random);
+  }
+
+  private teleportCharacter(handle: number, { x, y }: Point, projectileRadius: number) {
+    const actor = this.characters.find((fighter) => fighter.colliderHandle === handle);
+    if (!actor?.enabled || !actor.visible) return;
+    const { radius, halfSegment, collisionOffset, groundReach, maxSlopeDegrees } = characterConfig;
+    const height = radius + halfSegment;
+    const { waterY } = this.mapConfig;
+    const shape = new this.api.Capsule(halfSegment / unitsPerMeter, radius / unitsPerMeter);
+    const start = { x: x / unitsPerMeter, y: (y - halfSegment - radius - collisionOffset) / unitsPerMeter };
+    if (x < radius || x > this.width - radius) return;
+
+    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
+    const hit = this.world.castShape(start, 0, { x: 0, y: 1 }, shape, collisionOffset / unitsPerMeter,
+      (projectileRadius + groundReach + collisionOffset) / unitsPerMeter, false,
+      this.api.QueryFilterFlags.ONLY_FIXED | flags);
+    if (!hit || -hit.normal1.y < Math.cos(maxSlopeDegrees * Math.PI / 180)) return;
+    const center = { x: start.x, y: start.y + hit.time_of_impact };
+    const centerY = center.y * unitsPerMeter;
+    const feetY = centerY + height;
+    if (centerY < height || feetY > this.height || (waterY !== undefined && feetY + collisionOffset >= waterY) ||
+        this.overlapsSolid(x, centerY, 0) ||
+        this.world.intersectionWithShape(center, 0, shape, flags, undefined, undefined, undefined,
+          (collider) => collider.handle !== handle && !this.weapon.projectiles.ignores(collider))) return;
+
+    const from = { ...actor.position };
+    actor.teleportTo({ x, y: centerY });
+    this.emit({ type: 'teleport', x, y: centerY, from });
   }
 
   get arenaWidth() { return this.width; }
