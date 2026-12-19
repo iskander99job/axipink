@@ -79,7 +79,7 @@ export class BattleSession extends DuelRules {
       () => this.finished || locked(), () => {
         if (!this.botTurn) {
           resetWeaponInput?.();
-          physics.weapon.cancel();
+          physics.weapon.cancelCharge();
         }
       }, (weapon) => !locked() && !this.botTurn && physics.equipWeapon(weapon), () => {
         if (!this.surrender(players[0].id)) return false;
@@ -123,7 +123,7 @@ export class BattleSession extends DuelRules {
   render(now: number, shake: { x: number; y: number }) {
     const { phase, playerId, remaining, wind } = this.core.turn;
     this.hud.setWeapons(this.loadout, this.selectedWeapon(), this.teleportRemaining());
-    this.hud.render(now, shake, { phase, playerId, remaining, wind, weaponLocked: this.core.canControl && !this.canAct, result: this.core.result }, this.hpAt, this.viewAt);
+    this.hud.render(now, shake, { phase, playerId, remaining, wind, weaponLocked: this.core.turn.equipLocked || (this.core.canControl && !this.canAct), result: this.core.result }, this.hpAt, this.viewAt);
   }
 
   dispose() { this.hud.dispose(); }

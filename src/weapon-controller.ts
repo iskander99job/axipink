@@ -9,7 +9,7 @@ export class WeaponController {
   readonly aim = new AimController();
   private config = weaponAt(defaultWeapon);
   private charging?: CharacterController;
-  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig };
+  private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; angle?: number };
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
@@ -29,9 +29,15 @@ export class WeaponController {
   }
 
   hold(shooter: CharacterController) {
-    if (!shooter.canAim || !this.projectiles.canLaunch || this.charging || this.pending) return false;
+    if (this.selected.projectile.mode === 'hitscan' || !shooter.canAim || !this.projectiles.canLaunch || this.charging || this.pending) return false;
     this.charging = shooter;
     this.power = 0;
+    return true;
+  }
+
+  fire(shooter: CharacterController) {
+    if (this.selected.projectile.mode !== 'hitscan' || !shooter.canAim || !this.projectiles.canLaunch || this.pending) return false;
+    this.pending = { shooter, config: this.selected, power: 0, angle: this.aim.angle };
     return true;
   }
 
@@ -39,6 +45,12 @@ export class WeaponController {
     if (!this.charging) return;
     this.pending = { shooter: this.charging, config: this.selected, power: this.power };
     this.charging = undefined;
+    this.power = 0;
+  }
+
+  cancelCharge() {
+    this.charging = undefined;
+    if (this.pending?.config.projectile.mode !== 'hitscan') this.pending = undefined;
     this.power = 0;
   }
 
@@ -55,15 +67,20 @@ export class WeaponController {
     this.pending = undefined;
     if (shot.shooter !== active || !active.canAim || !this.projectiles.canLaunch) return;
     const facing = active.facing;
-    const type = shot.config.projectile.mode === 'teleport' ? 'THROW_TELEPORT' : 'ATTACK';
-    if (!this.authorize({ type, weapon: shot.config.id, angle: this.aim.angle, direction: facing, power: shot.power })) return;
+    const { projectile } = shot.config;
+    const angle = shot.angle ?? this.aim.angle;
+    const action: BattleAction = projectile.mode === 'hitscan'
+      ? { type: 'FIRE_SHOTGUN', shotsPerTurn: projectile.shotsPerTurn }
+      : { type: projectile.mode === 'teleport' ? 'THROW_TELEPORT' : 'ATTACK',
+        weapon: shot.config.id, angle, direction: facing, power: shot.power };
+    if (!this.authorize(action)) return;
     const { held } = shot.config;
-    const { muzzle, direction } = active.weaponRay(held, this.aim.angle, facing);
+    const { muzzle, direction } = active.weaponRay(held, angle, facing);
     const pos = active.position;
     this.projectiles.launch(shot.config, active.colliderHandle, pos,
       { x: pos.x + muzzle.x, y: pos.y + muzzle.y }, direction, shot.power, wind, facing);
     this.launched(shot.config);
-    if (shot.config.projectile.mode === 'impact') this.recoil?.(active, held);
+    if (projectile.mode === 'impact' || projectile.mode === 'hitscan') this.recoil?.(active, held);
   }
 
   reset() {

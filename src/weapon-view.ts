@@ -64,7 +64,7 @@ export class WeaponView {
     const active = this.heldBy;
     const visible = !!config && !!active?.canAim && active.view.visible;
     this.cursor.visible = visible;
-    this.setChargeSteps(visible ? Math.floor(Math.min(1, Math.max(0, power)) * chargeSteps) : 0);
+    this.setChargeSteps(visible && config.projectile.mode !== 'hitscan' ? Math.floor(Math.min(1, Math.max(0, power)) * chargeSteps) : 0);
     if (!active || !config || !visible) return;
     const { mode, offset } = config.aimIndicator;
     const { muzzle, direction } = mode === 'muzzle'

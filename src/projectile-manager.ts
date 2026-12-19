@@ -3,7 +3,7 @@ import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
 import { fighterGroup, unitsPerMeter as scale } from './physics-units';
-import type { Point, WeaponConfig } from './weapon-config';
+import type { ExplosionConfig, HitscanConfig, Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 
 interface Projectile {
@@ -11,7 +11,8 @@ interface Projectile {
   body: Rapier.RigidBody;
   collider: Rapier.Collider;
   owner: number;
-  config: WeaponConfig;
+  projectile: Exclude<WeaponConfig['projectile'], HitscanConfig>;
+  explosion: ExplosionConfig;
   previous: Point;
   angle: number;
   flipX?: boolean;
@@ -50,6 +51,7 @@ export class ProjectileManager {
   private readonly events: Rapier.EventQueue;
   private serial = 0;
   private teleportFlight?: Projectile;
+  private shotgunImpact?: { id: string; point: Point; target?: Point; explosion: ExplosionConfig };
 
   constructor(
     private readonly api: typeof Rapier,
@@ -87,6 +89,10 @@ export class ProjectileManager {
     if (!this.canLaunch) return;
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
+    if (projectile.mode === 'hitscan') {
+      this.fireShotgun(id, projectile, config.explosion, config.level, owner, origin, muzzle, direction);
+      return;
+    }
     const hitsFighters = projectile.mode === 'impact' || (projectile.mode === 'teleport' && projectile.hitsFighters);
     const affectedByWind = projectile.mode === 'impact' || (projectile.mode === 'teleport' && projectile.affectedByWind);
     const angle = Math.atan2(direction.y, direction.x);
@@ -144,7 +150,7 @@ export class ProjectileManager {
         body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
       }
       const flipX = config.held.oneHand ? facing !== config.held.nativeDirection : undefined;
-      const entry = { id, body, collider, owner, config, previous: { x, y }, angle, flipX, age: 0,
+      const entry = { id, body, collider, owner, projectile, explosion: config.explosion, previous: { x, y }, angle, flipX, age: 0,
         fuseAt: Infinity, touchingTerrain: false, restingFor: 0, lastBounce: -Infinity, speedBeforeStep: 0, nextTrail: 0 };
       this.projectiles.set(collider.handle, entry);
       if (projectile.mode === 'teleport') this.teleportFlight = entry;
@@ -155,13 +161,53 @@ export class ProjectileManager {
     }
   }
 
+  private fireShotgun(id: string, config: HitscanConfig, explosion: ExplosionConfig, level: number, owner: number,
+    origin: Point, muzzle: Point, direction: Point) {
+    const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
+    const cast = (from: Point, along: Point, range: number) => this.world.castRay(
+      new this.api.Ray({ x: from.x / scale, y: from.y / scale }, along), range / scale, true,
+      flags, undefined, undefined, undefined,
+      collider => collider.handle !== owner && !this.ignores(collider),
+    );
+    const dx = muzzle.x - origin.x, dy = muzzle.y - origin.y;
+    const muzzleDistance = Math.hypot(dx, dy);
+    const muzzleDirection = muzzleDistance ? { x: dx / muzzleDistance, y: dy / muzzleDistance } : direction;
+    const near = muzzleDistance ? cast(origin, muzzleDirection, muzzleDistance) : undefined;
+    const start = near
+      ? { x: origin.x + muzzleDirection.x * near.timeOfImpact * scale, y: origin.y + muzzleDirection.y * near.timeOfImpact * scale }
+      : muzzle;
+
+    const angle = Math.atan2(direction.y, direction.x);
+    const spread = config.spreadDegrees * Math.PI / 180;
+    const traces: Point[] = [];
+    let impact: { point: Point; target?: Point; distance: number } | undefined;
+    for (let i = 0; i < config.traceCount; i++) {
+      const offset = config.traceCount > 1 ? i / (config.traceCount - 1) - 0.5 : 0;
+      const along = { x: Math.cos(angle + offset * spread), y: Math.sin(angle + offset * spread) };
+      const hit = near ?? cast(start, along, config.range);
+      const distance = near ? 0 : hit ? hit.timeOfImpact * scale : config.range;
+      const point = { x: start.x + distance * along.x, y: start.y + distance * along.y };
+      traces.push(point);
+      if (!hit) continue;
+      const center = hit.collider.parent() ? hit.collider.translation() : undefined;
+      const target = center && { x: center.x * scale, y: center.y * scale };
+      // Resolve one impact for the entire shot. A fighter hit takes priority
+      // over terrain struck by a different trace.
+      if (!impact || (target && !impact.target) || (!!target === !!impact.target && distance < impact.distance)) {
+        impact = { point, target, distance };
+      }
+    }
+    this.emit({ type: 'shotgun-shot', ...start, angle, traces, level });
+    if (impact) this.shotgunImpact = { id, point: impact.point, target: impact.target, explosion };
+  }
+
   step() {
     if (!this.count) { this.world.step(); return; }
     for (const projectile of this.projectiles.values()) {
       const position = projectile.body.translation();
       projectile.previous.x = position.x;
       projectile.previous.y = position.y;
-      if (projectile.config.projectile.mode !== 'impact') {
+      if (projectile.projectile.mode !== 'impact') {
         const velocity = projectile.body.linvel();
         projectile.speedBeforeStep = Math.hypot(velocity.x, velocity.y) * scale;
       }
@@ -170,10 +216,14 @@ export class ProjectileManager {
   }
 
   resolve(dt: number) {
+    // Apply the impulse after character movement, as with other projectile hits.
+    const impact = this.shotgunImpact;
+    this.shotgunImpact = undefined;
+    if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target);
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (!projectile || projectile.config.projectile.mode !== 'impact') return;
+      if (!projectile || projectile.projectile.mode !== 'impact') return;
       const other = projectile.collider.handle === a ? b : a;
       if (this.projectiles.has(other)) return;
       if (other !== projectile.owner || projectile.age >= ownerGrace) this.impacts.add(projectile);
@@ -182,7 +232,7 @@ export class ProjectileManager {
       entry.age += dt;
       const position = entry.body.translation();
       const x = position.x * scale, y = position.y * scale;
-      const projectile = entry.config.projectile;
+      const projectile = entry.projectile;
       if (projectile.mode !== 'impact') {
         // Rapier can start a contact pair while the shapes are still separated.
         // Check each step for actual contact, including persistent pairs.
@@ -238,7 +288,7 @@ export class ProjectileManager {
         const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
         if (outside || submerged || fuseElapsed) {
           this.remove(entry);
-          if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+          if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
         }
         continue;
       }
@@ -247,7 +297,7 @@ export class ProjectileManager {
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       if (impact || outside || entry.age >= projectile.lifetime) {
         this.remove(entry);
-        if (impact) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
+        if (impact) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
       } else if (entry.age >= entry.nextTrail ||
         Math.hypot(x - entry.previous.x * scale, y - entry.previous.y * scale) >= 6) {
         entry.nextTrail = entry.age + 0.038;
@@ -291,7 +341,7 @@ export class ProjectileManager {
   *poses(alpha: number): Iterable<ProjectilePose> {
     for (const entry of this.projectiles.values()) {
       const position = entry.body.translation();
-      const projectile = entry.config.projectile;
+      const projectile = entry.projectile;
       if (projectile.mode === 'impact') {
         const velocity = entry.body.linvel();
         if (velocity.x || velocity.y) entry.angle = Math.atan2(velocity.y, velocity.x);
@@ -304,18 +354,19 @@ export class ProjectileManager {
       yield { id: entry.id, art: projectile.art, rocketTrail: projectile.mode === 'impact', flashRed, flipX: entry.flipX,
         x: (entry.previous.x + (position.x - entry.previous.x) * alpha) * scale,
         y: (entry.previous.y + (position.y - entry.previous.y) * alpha) * scale, angle: entry.angle,
-        pivot: entry.config.projectile.pivot, width: entry.config.projectile.width };
+        pivot: entry.projectile.pivot, width: entry.projectile.width };
     }
   }
 
   private remove(entry: Projectile) {
     this.projectiles.delete(entry.collider.handle);
     if (this.teleportFlight === entry) this.teleportFlight = undefined;
-    if (entry.config.projectile.mode === 'impact') this.emit({ type: 'rocket-stop', id: entry.id });
+    if (entry.projectile.mode === 'impact') this.emit({ type: 'rocket-stop', id: entry.id });
     this.world.removeRigidBody(entry.body);
   }
 
   clear() {
+    this.shotgunImpact = undefined;
     for (const entry of this.projectiles.values()) this.remove(entry);
     this.impacts.clear();
     this.events.clear();

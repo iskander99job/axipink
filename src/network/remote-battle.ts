@@ -214,6 +214,16 @@ export class RemoteBattle implements WeaponInputPort {
     this.aimChanged = true;
   }
 
+  get instantFire() {
+    const state = this.network.latest;
+    return !!state && selectedWeapon(state, this.network.info.slot).projectile.mode === 'hitscan';
+  }
+
+  fire() {
+    return this.canAim && (this.network.latest?.shotgunShotsRemaining ?? 0) > 0 &&
+      this.network.send({ type: 'fire', angle: this.angle });
+  }
+
   startCharge() { return this.canAim && this.network.send({ type: 'charge' }); }
   release() {
     if (this.canAim) this.network.send({ type: 'release', angle: this.angle });
@@ -466,6 +476,10 @@ export class RemoteBattle implements WeaponInputPort {
     for (const cue of this.network.drainCues()) {
       if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'explosion') exploded = true;
+      if (cue.type === 'shotgun-shot') {
+        const slot = cue.slot ?? latest.activeSlot;
+        this.fighters[slot]?.renderer.playRecoil(weaponAt('shotgun', cue.level).held);
+      }
       if (cue.type === 'rocket-shot') {
         const slot = cue.slot ?? latest.activeSlot;
         this.fighters[slot]?.renderer.playRecoil(bazookaAt(latest.bazookaLevels?.[slot]).held);
@@ -559,7 +573,7 @@ export class RemoteBattle implements WeaponInputPort {
     const hud = this.hudState;
     hud.playerId = this.network.info.players[state.activeSlot]?.id;
     hud.phase = state.phase;
-    hud.weaponLocked = state.weaponLocked;
+    hud.weaponLocked = state.weaponLocked || state.equipLocked;
     hud.remaining = state.remaining;
     hud.wind = state.wind;
     hud.result = state.result;

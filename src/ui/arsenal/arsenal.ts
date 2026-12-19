@@ -38,7 +38,7 @@ const inventory: readonly {
     name: weaponNames.shotgun,
     image: levelIcons['./assets/weapons/shotgun/level1/icon.webp'],
     colors: ['#9bec58', '#4ab76e'],
-    description: 'Дробовик пока доступен только в арсенале.',
+    description: 'Стреляет без заряда. После первого выстрела можно двигаться и прицеливаться.',
   },
   {
     id: 'uzi',

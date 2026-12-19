@@ -12,9 +12,9 @@ export class ExplosionSystem {
     private readonly onDamage: (id: string, position: Point, config: ExplosionConfig) => void,
     private readonly emit: EmitCue) {}
 
-  detonate(id: string, position: Point, config: ExplosionConfig) {
+  detonate(id: string, position: Point, config: ExplosionConfig, damageOrigin = position) {
     let terrainHit = false;
-    this.onDamage(id, position, config);
+    this.onDamage(id, damageOrigin, config);
     try {
       terrainHit = this.terrain.cut(position.x, position.y, config.cutRadius) > 0;
     } catch (error: unknown) {

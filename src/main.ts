@@ -159,9 +159,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       get angle() { return local.weapon.aim.angle; },
       get aimLimits() { return local.weapon.selected.held; },
       get canAim() { return local.character.canAim; },
+      get instantFire() { return local.weapon.selected.projectile.mode === 'hitscan'; },
+      fire: () => local.weapon.fire(local.character),
       startCharge: () => local.command({ type: 'CHARGE' }) && local.weapon.hold(local.character),
       release: () => local.weapon.release(),
-      cancel: () => local.weapon.cancel(),
+      cancel: () => local.weapon.cancelCharge(),
       setAim: (degrees) => {
         if (local.command({ type: 'AIM', angle: degrees * Math.PI / 180 })) local.weapon.aim.setDegrees(degrees);
       },

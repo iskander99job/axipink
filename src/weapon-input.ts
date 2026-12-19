@@ -2,6 +2,8 @@ export interface WeaponInputPort {
   readonly canAim: boolean;
   readonly angle: number;
   readonly aimLimits: { minAimAngle: number; maxAimAngle: number };
+  readonly instantFire: boolean;
+  fire(): boolean;
   startCharge(): boolean;
   release(): void;
   cancel(): void;
@@ -22,6 +24,7 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   const aimKeys = new Map<string, AimDirection>();
   let physics: WeaponInputPort | undefined;
   let held: FireSource | undefined;
+  let instant = false;
   let wasBlocked = true;
 
   function syncButtons() {
@@ -51,7 +54,9 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
 
   function press(source: FireSource) {
     if (!physics || locked() || held !== undefined || !physics.canAim) return false;
-    if (!physics.startCharge()) return false;
+    const firesOnPress = physics.instantFire;
+    if (!(firesOnPress ? physics.fire() : physics.startCharge())) return false;
+    instant = firesOnPress;
     held = source;
     syncButtons();
     return true;
@@ -60,8 +65,10 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   function release(source: FireSource) {
     if (held !== source) return;
     held = undefined;
-    if (locked()) physics?.cancel();
-    else physics?.release();
+    if (!instant) {
+      if (locked()) physics?.cancel();
+      else physics?.release();
+    }
     syncButtons();
   }
 

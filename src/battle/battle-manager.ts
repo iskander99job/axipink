@@ -11,6 +11,7 @@ export type BattleAction =
   { type: 'AIM'; angle: number } |
   { type: 'FACE'; direction: -1 | 1 } |
   { type: 'CHARGE' } |
+  { type: 'FIRE_SHOTGUN'; shotsPerTurn: number } |
   { type: 'ATTACK' | 'THROW_TELEPORT'; weapon: string; angle: number; direction: -1 | 1; power: number };
 export type BattleCommand = BattleAction & { playerId: string; characterId: string };
 
@@ -45,6 +46,9 @@ export class BattleManager {
     if (command.playerId !== this.turn.playerId || command.characterId !== this.activeFighter?.id) return false;
     if (command.type === 'MOVE') return this.canMove;
     if (!this.canControl) return false;
+    if (command.type === 'FIRE_SHOTGUN') return this.turn.fireBurst(command.shotsPerTurn);
+    if (this.turn.equipLocked && (command.type === 'EQUIP' || command.type === 'ATTACK' ||
+        command.type === 'THROW_TELEPORT' || command.type === 'CHARGE')) return false;
     if (command.type === 'ATTACK') this.turn.attack();
     return true;
   }

@@ -137,6 +137,19 @@ export class CharacterRenderer {
         weapon.aim = aim;
         return;
       }
+      if (held?.levelSwapGroup && held.levelSwapGroup === weapon.held.levelSwapGroup && instantiate) {
+        const node = instantiate(held.art).node;
+        node.pivot.set(held.pivot.x, held.pivot.y);
+        node.scale.set(held.scale * nativeDirection * (held.nativeDirection ?? 1), held.scale);
+        node.position.copyFrom(weapon.node.position);
+        node.rotation = weapon.node.rotation;
+        node.alpha = weapon.node.alpha;
+        const index = this.mirror.getChildIndex(weapon.node);
+        weapon.node.destroy({ children: true });
+        this.mirror.addChildAt(node, index);
+        Object.assign(weapon, { node, held, aim, wanted: true });
+        return;
+      }
       if (!held && !weapon.held.oneHand) return;
       this.removeWeapon();
     }
@@ -158,7 +171,8 @@ export class CharacterRenderer {
   }
 
   playRecoil(held: HeldWeapon) {
-    if (this.equipped?.held === held && held.farGrip && this.recoilElapsed === undefined) {
+    if (this.equipped?.held === held && held.farGrip &&
+        (this.recoilElapsed === undefined || held.levelSwapGroup === 'shotgun')) {
       this.recoilElapsed = 0;
     }
   }

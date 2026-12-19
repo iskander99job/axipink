@@ -3,9 +3,9 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promi
 const root = new URL('../src/assets/weapons/', import.meta.url);
 const output = new URL('../src/generated/', import.meta.url);
 const families = ['bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi'];
-const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds'];
+const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds', 'range', 'traceCount', 'shotsPerTurn'];
 const nonnegative = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed', 'gravityScale',
-  'restitution', 'friction', 'angularDamping', 'warningSeconds', 'damage', 'speed', 'radius'];
+  'restitution', 'friction', 'angularDamping', 'warningSeconds', 'spreadDegrees', 'damage', 'speed', 'radius'];
 const battleProps = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed',
   'gravityScale', 'restitution', 'chargeSeconds', 'projectileRadius', 'projectileWidth', 'projectilePivotX',
   'projectilePivotY', 'minAimAngle', 'maxAimAngle'];
@@ -41,7 +41,9 @@ function validate(config, id, level, fail) {
 
   const rolling = id === 'grenade' || id === 'teleport_grenade';
   const combat = rolling || id === 'bazooka';
-  const required = combat ? [...battleProps] : ['damage', 'speed', 'radius'];
+  const required = combat ? [...battleProps] : id === 'shotgun'
+    ? ['maxDamage', 'shotsPerTurn', 'range', 'traceCount', 'spreadDegrees', 'cutRadius', 'damageRadius', 'forceRadius', 'impulseSpeed']
+    : ['damage', 'speed', 'radius'];
   if (id === 'bazooka') required.push('lifetime');
   if (rolling) required.push('heldWidth', 'throwReferenceWidth', 'spinSpeed', 'friction', 'angularDamping');
   if (id === 'grenade') required.push('fuseSeconds', 'warningSeconds');
@@ -65,6 +67,10 @@ function validate(config, id, level, fail) {
   }
   if (!rolling) check(Number.isFinite(config.scale) && config.scale > 0, 'scale');
   if (id === 'shotgun') {
+    check(Number.isSafeInteger(config.props.shotsPerTurn.value), 'props.shotsPerTurn.value');
+    check(Number.isInteger(config.props.traceCount.value) && config.props.traceCount.value <= 16, 'props.traceCount.value');
+    check(config.props.spreadDegrees.value < 180, 'props.spreadDegrees.value');
+    check(config.renderOrder === 'before:arm_far', 'renderOrder');
     check(Number.isFinite(config.minAimAngle) && Number.isFinite(config.maxAimAngle) &&
       config.minAimAngle <= config.maxAimAngle, 'minAimAngle / maxAimAngle');
   }
@@ -104,7 +110,7 @@ export async function discoverWeaponLevels() {
         if (!asset?.isFile() || !asset.size) fail(file, 'Отсутствует обязательный ресурс или файл пуст');
       }
       let motion;
-      if (id === 'bazooka') {
+      if (id === 'bazooka' || id === 'shotgun') {
         const file = 'weapon-motion.config.json';
         if (level === 1 || files.some(entry => entry.name === file)) {
           motion = await json(levelDir, file, fail);

@@ -12,12 +12,12 @@ export interface ExplosionConfig {
   damageRadius: number;
 }
 
-export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade';
+export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun';
 export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;
 export const defaultWeapon: WeaponId = 'bazooka';
 
 export function isBattleWeapon(id: unknown): id is WeaponId {
-  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade';
+  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun';
 }
 
 export class UnsupportedWeaponLevelError extends Error {
@@ -68,15 +68,18 @@ interface ProjectileGeometry {
 
 export type WeaponMotion = (typeof weaponLevels.bazooka)[number]['motion'];
 
-export interface WeaponConfig<Behavior extends ProjectileBehavior = ProjectileBehavior> {
+type ProjectileConfig = ProjectileGeometry & ProjectileBehavior;
+export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number };
+
+export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   id: WeaponId;
   level: number;
   label: string;
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
-  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion;
+  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
       poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number } };
-  projectile: ProjectileGeometry & Behavior;
+  projectile: Projectile;
   minSpeed: number;
   maxSpeed: number;
   chargeSeconds: number;
@@ -122,7 +125,7 @@ interface RollingLevelConfig extends WeaponLevelConfig {
 function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config: WeaponLevelConfig,
   placement: Pick<WeaponConfig['held'], 'scale' | 'pivot' | 'muzzle' | 'farGrip' | 'motion' | 'oneHand'>,
   behavior: Behavior,
-): WeaponConfig<Behavior> {
+): WeaponConfig<ProjectileGeometry & Behavior> {
   const { props, level } = config;
   const { mode, offset } = config.aimIndicator;
   if (mode !== 'muzzle' && mode !== 'character') throw Error('Некорректная привязка индикатора прицеливания.');
@@ -189,13 +192,51 @@ function createTeleportGrenade(config: RollingLevelConfig & { props: Record<'sto
   });
 }
 
+interface ShotgunLevelConfig {
+  level: number;
+  displayName: string;
+  nativeFacing: string;
+  minAimAngle: number;
+  maxAimAngle: number;
+  offset: Point;
+  pivot: Point;
+  grip_near: Point;
+  grip_far: Point;
+  muzzle: Point;
+  scale: number;
+  props: Record<keyof ExplosionConfig | 'range' | 'traceCount' | 'spreadDegrees' | 'shotsPerTurn', WeaponStat>;
+}
+
+function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): WeaponConfig<HitscanConfig> {
+  const { level, props } = config;
+  return {
+    id: 'shotgun', level, label: config.displayName, aimIndicator: { mode: 'muzzle', offset: 0 },
+    held: {
+      art: `shotgun/level${level}/shotgun`, minAimAngle: config.minAimAngle, maxAimAngle: config.maxAimAngle,
+      mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
+      nearGrip: config.grip_near, farGrip: config.grip_far, pivot: config.pivot, muzzle: config.muzzle, scale: config.scale, motion, levelSwapGroup: 'shotgun',
+    },
+    projectile: {
+      mode: 'hitscan', range: props.range.value, traceCount: props.traceCount.value,
+      spreadDegrees: props.spreadDegrees.value, shotsPerTurn: props.shotsPerTurn.value,
+    },
+    minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
+    explosion: {
+      cutRadius: props.cutRadius.value, forceRadius: props.forceRadius.value, impulseSpeed: props.impulseSpeed.value,
+      maxDamage: props.maxDamage.value, damageRadius: props.damageRadius.value,
+    },
+  };
+}
+
 export const weaponConfigs = {
+  shotgun: weaponLevels.shotgun.map(({ config, motion }) => createShotgun(config, motion)),
   bazooka: weaponLevels.bazooka.map(({ config, motion }) => createBazooka(config, motion)),
   teleport_grenade: weaponLevels.teleport_grenade.map(({ config }) => createTeleportGrenade(config)),
   grenade: weaponLevels.grenade.map(({ config }) => createGrenade(config)),
 };
 
 const battleLevels = {
+  shotgun: new Map(weaponConfigs.shotgun.map(config => [config.level, config])),
   bazooka: new Map(weaponConfigs.bazooka.map(config => [config.level, config])),
   grenade: new Map(weaponConfigs.grenade.map(config => [config.level, config])),
   teleport_grenade: new Map(weaponConfigs.teleport_grenade.map(config => [config.level, config])),

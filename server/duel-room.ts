@@ -115,7 +115,7 @@ export class CreatorRoom extends Room {
     this.hash = terrainHash(this.terrain);
     this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
       (cue) => {
-        if (cue.type === 'rocket-shot') {
+        if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot') {
           cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
         }
         this.cues.push(cue);
@@ -336,18 +336,21 @@ export class CreatorRoom extends Room {
         if (isBattleWeapon(command.weapon)) this.physics.equipWeapon(command.weapon);
         break;
       case 'aim':
-      case 'release': {
+      case 'release':
+      case 'fire': {
+        if (command.type === 'fire' && (weapon.selected.projectile.mode !== 'hitscan' || !character.canAim)) return;
         const { angle } = command;
         if (typeof angle !== 'number' || !(Math.abs(angle) <= Math.PI) || !dispatch({ type: 'AIM', angle })) return;
         weapon.aim.setAngle(angle);
         if (command.type === 'release') weapon.release();
+        if (command.type === 'fire') weapon.fire(character);
         break;
       }
       case 'charge':
         if (dispatch({ type: 'CHARGE' })) weapon.hold(character);
         break;
       case 'cancel':
-        if (core.canControl) weapon.cancel();
+        if (core.canControl) weapon.cancelCharge();
         break;
     }
   }
@@ -540,6 +543,9 @@ export class CreatorRoom extends Room {
       phase, remaining, wind, loadouts: this.loadouts, activeWeapon: weapon.selected.id,
       teleportStock: [this.physics.teleportRemainingAt(0), this.physics.teleportRemainingAt(1)],
       weaponLocked: this.physics.weaponLocked,
+      equipLocked: core.turn.equipLocked,
+      shotgunShotsRemaining: weapon.selected.projectile.mode === 'hitscan'
+        ? core.turn.shotsAvailable(weapon.selected.projectile.shotsPerTurn) : undefined,
       selectedWeapons: [this.physics.selectedWeaponAt(0), this.physics.selectedWeaponAt(1)],
       aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,

@@ -3,17 +3,48 @@
   "level": 1,
   "displayName": "Дробовик",
   "props": {
-    "damage": {
-      "name": "Максимальный урон",
-      "value": 48
+    "maxDamage": {
+      "name": "Максимальный урон за выстрел",
+      "value": 16
     },
-    "speed": {
-      "name": "Максимальная скорость",
-      "value": 480
+    "shotsPerTurn": {
+      "name": "Выстрелов за ход",
+      "value": 2
     },
-    "radius": {
+    "range": {
+      "name": "Дальность",
+      "value": 220,
+      "hiddenInShop": true
+    },
+    "traceCount": {
+      "name": "Количество следов",
+      "value": 5,
+      "hiddenInShop": true
+    },
+    "spreadDegrees": {
+      "name": "Угол разброса",
+      "value": 14,
+      "hiddenInShop": true
+    },
+    "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 24
+      "value": 12,
+      "hiddenInShop": true
+    },
+    "damageRadius": {
+      "name": "Радиус урона",
+      "value": 30,
+      "hiddenInShop": true
+    },
+    "forceRadius": {
+      "name": "Радиус отбрасывания",
+      "value": 38,
+      "hiddenInShop": true
+    },
+    "impulseSpeed": {
+      "name": "Скорость отбрасывания",
+      "value": 110,
+      "hiddenInShop": true
     }
   },
   "arsenalUi": {

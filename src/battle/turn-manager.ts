@@ -14,6 +14,21 @@ export class TurnManager {
   private settleElapsed = 0;
   private quietElapsed = 0;
   private shotTaken = false;
+  private burstRemaining?: number;
+
+  get equipLocked() { return this.burstRemaining !== undefined; }
+
+  shotsAvailable(limit: number) {
+    return this.phase === 'PLAYER_CONTROL' ? this.burstRemaining ?? limit : 0;
+  }
+
+  fireBurst(limit: number) {
+    const available = this.shotsAvailable(limit);
+    if (!available) return false;
+    this.burstRemaining = available - 1;
+    if (this.burstRemaining === 0) this.attack();
+    return true;
+  }
 
   constructor(private readonly config: BattleConfig, private readonly random: () => number) {
     this.remaining = config.turnSeconds;
@@ -23,6 +38,7 @@ export class TurnManager {
     this.playerId = playerId;
     this.windLevel = rollWind(this.random);
     this.shotTaken = false;
+    this.burstRemaining = undefined;
     this.remaining = this.config.turnSeconds;
     this.phase = 'TURN_START';
   }

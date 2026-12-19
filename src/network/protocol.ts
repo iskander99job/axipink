@@ -80,6 +80,8 @@ export interface BattleSnapshot {
   loadouts?: readonly [WeaponLevels, WeaponLevels];
   teleportStock?: readonly [number, number];
   weaponLocked?: boolean;
+  equipLocked?: boolean;
+  shotgunShotsRemaining?: number;
   activeWeapon?: WeaponId;
   selectedWeapons?: readonly [WeaponId, WeaponId];
   aimAngles?: readonly [number, number];
@@ -92,7 +94,7 @@ export interface BattleSnapshot {
 
 export type Control =
   { type: 'move'; direction: CharacterCommand['direction']; jump?: CharacterCommand['jump'] } |
-  { type: 'aim' | 'release'; angle: number } |
+  { type: 'aim' | 'release' | 'fire'; angle: number } |
   { type: 'equip'; weapon: WeaponId } |
   { type: 'charge' | 'cancel' | 'surrender' };
 

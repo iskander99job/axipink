@@ -41,6 +41,7 @@ export class AudioManager {
 
   receive(cue: PresentationCue) {
     switch (cue.type) {
+      case 'shotgun-shot':
       case 'rocket-trail':
       case 'footstep':
       case 'teleport':
