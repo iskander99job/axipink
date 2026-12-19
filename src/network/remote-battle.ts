@@ -495,8 +495,9 @@ export class RemoteBattle implements WeaponInputPort {
     }
     const localSlot = this.network.info.slot;
     let equipped = this.finished ? undefined : equippedAt(shown);
-    let angle = shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.angle;
-    if (equipped && shown.activeSlot !== localSlot) {
+    const sharedAim = equipped?.id === 'uzi' && shown.automaticSecondsRemaining !== undefined;
+    let angle = !sharedAim && shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.angle;
+    if (equipped && (shown.activeSlot !== localSlot || sharedAim)) {
       if (!Number.isFinite(angle)) {
         equipped = undefined;
         angle = 0;
@@ -514,7 +515,11 @@ export class RemoteBattle implements WeaponInputPort {
       }
     }
     if (equipped?.id === 'uzi') {
-      angle = Math.min(equipped.held.maxAimAngle * Math.PI / 180, angle + (shown.aimOffset ?? 0));
+      const sameBurst = sharedAim && from.turn === to.turn && from.activeSlot === to.activeSlot &&
+        to.automaticSecondsRemaining !== undefined;
+      const offset = sameBurst ? mix(from.aimOffset ?? 0, to.aimOffset ?? 0, alpha) : shown.aimOffset ?? 0;
+      angle = Math.max(equipped.held.minAimAngle * Math.PI / 180,
+        Math.min(equipped.held.maxAimAngle * Math.PI / 180, angle + offset));
     }
     const released = this.weaponView.mount(actor, equipped, angle);
     const localFocus = this.renderLocalFighter(now, delta, latest, from, to, alpha, exploded);

@@ -83,9 +83,13 @@ function rotatedPoint(point: Point, pivot: Point, pose: PartPose): Point {
   };
 }
 
-export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose, aim: number) {
+export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose, aim: number, mirroredRoll = 0) {
   const hold = held.oneHand!;
   const arm = oneHandArm(hold, baseArm, aim);
+  if (hold.aimWithArm) {
+    // Animate the attachment position while cancelling the rig rotations at the held grip.
+    arm.angle = -nativeDirection * aim / radians - body.angle - mirroredRoll / radians;
+  }
   const position = rotatedPoint(rotatedPoint(oneHandGrip(held), pivots[hold.arm], arm), pivots.body, body);
   const angle = (arm.angle + body.angle) * radians;
   return { ...position, angle, cos: Math.cos(angle), sin: Math.sin(angle), arm };
@@ -98,11 +102,11 @@ export function aimDirection(aim: number, facing: number): Point {
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
   roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number) {
   // Grenades use a neutral throw origin. The Uzi aims from its one-handed mount.
+  const mirror = direction * nativeDirection;
   const frame = held.oneHand
-    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0)
+    ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0, roll * mirror)
     : weaponFrame(held, body, aim, progress, recoil);
   const muzzle = weaponPoint(held, frame, held.muzzle, muzzleScale ?? (animatedArm ? held.scale : held.oneHand?.throwScale));
-  const mirror = direction * nativeDirection;
   const pivot = backflip.rotationPivot;
   const x = centerX + (muzzle.x - centerX) * mirror - pivot.x;
   const y = muzzle.y - pivot.y;
@@ -114,7 +118,7 @@ export function weaponRay(held: HeldWeapon, aim: number, direction: number, body
       x: (pivot.x + x * cos - y * sin - centerX) * bearScale,
       y: capsuleHalfHeight + (pivot.y + x * sin + y * cos - walk.groundY) * bearScale,
     },
-    direction: held.oneHand && !held.oneHand.aimWithArm ? aimDirection(aim, direction) :
+    direction: held.oneHand ? aimDirection(aim, direction) :
       { x: barrelX * cos - barrelY * sin, y: barrelX * sin + barrelY * cos },
   };
 }

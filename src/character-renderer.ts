@@ -233,7 +233,7 @@ export class CharacterRenderer {
     const { node, held, aim, progress } = weapon;
     if (held.oneHand) {
       const { arm } = held.oneHand;
-      const frame = oneHandFrame(held, body, pose[arm], aim);
+      const frame = oneHandFrame(held, body, pose[arm], aim, roll * this.mirror.scale.x);
       this.transform(this.joints.get(arm)!, frame.arm);
       node.position.set(frame.x, frame.y);
       node.rotation = frame.angle;

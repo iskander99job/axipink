@@ -10,7 +10,7 @@ export class WeaponController {
   private config = weaponAt(defaultWeapon);
   private charging?: CharacterController;
   private pending?: { shooter: CharacterController; power: number; config: WeaponConfig; angle?: number };
-  private automatic?: { remaining: number; untilShot: number };
+  private automatic?: { remaining: number; untilShot: number; amplitudes: number[] };
   power = 0;
 
   constructor(readonly projectiles: ProjectileManager,
@@ -32,10 +32,16 @@ export class WeaponController {
   get aimOffset() {
     const { projectile } = this.selected;
     if (!this.automatic || projectile.mode !== 'hitscan' || !projectile.automatic) return 0;
-    const fired = projectile.shotsPerTurn - this.automatic.remaining;
-    const pulse = 0.65 + 0.35 * Math.max(0, this.automatic.untilShot) / projectile.automatic.interval;
-    const recoil = projectile.automatic.recoil * fired / projectile.shotsPerTurn * pulse;
-    return Math.min(recoil, this.selected.held.maxAimAngle * Math.PI / 180 - this.aim.angle);
+    const { duration, oscillationSeconds } = projectile.automatic;
+    const elapsed = duration - (this.automaticSecondsRemaining ?? duration);
+    if (elapsed <= 0 || elapsed >= duration) return 0;
+    const index = Math.floor(elapsed / oscillationSeconds);
+    const start = index * oscillationSeconds;
+    const length = Math.min(oscillationSeconds, duration - start);
+    const progress = (elapsed - start) / length;
+    // Each lobe starts and ends at zero with zero angular velocity.
+    const envelope = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+    return (index % 2 === 0 ? 1 : -1) * this.automatic.amplitudes[index] * envelope;
   }
 
   get attackPending() { return this.pending !== undefined; }
@@ -94,7 +100,10 @@ export class WeaponController {
     const { projectile } = shot.config;
     if (projectile.mode === 'hitscan' && projectile.automatic) {
       if (!this.authorize({ type: 'START_UZI' })) return;
-      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0 };
+      const { duration, oscillationSeconds, recoilMin, recoilMax } = projectile.automatic;
+      const amplitudes = Array.from({ length: Math.ceil(duration / oscillationSeconds) },
+        () => recoilMin + Math.random() * (recoilMax - recoilMin));
+      this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0, amplitudes };
       this.fireAutomatic(active, wind, shot.angle);
       return;
     }

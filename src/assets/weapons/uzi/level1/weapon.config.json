@@ -16,14 +16,24 @@
       "value": 200,
       "hiddenInShop": true
     },
-    "shotInterval": {
-      "name": "Интервал между выстрелами",
-      "value": 0.09,
+    "burstDuration": {
+      "name": "Продолжительность очереди",
+      "value": 2,
       "hiddenInShop": true
     },
-    "recoilDegrees": {
-      "name": "Угол отдачи",
-      "value": 4,
+    "recoilMinDegrees": {
+      "name": "Минимальная амплитуда отдачи",
+      "value": 8,
+      "hiddenInShop": true
+    },
+    "recoilMaxDegrees": {
+      "name": "Максимальная амплитуда отдачи",
+      "value": 16,
+      "hiddenInShop": true
+    },
+    "oscillationSeconds": {
+      "name": "Продолжительность одного отклонения",
+      "value": 0.3333333333333333,
       "hiddenInShop": true
     },
     "cutRadius": {
@@ -61,7 +71,7 @@
     832
   ],
   "renderOrder": "before:arm_near",
-  "scale": 0.45,
+  "scale": 0.675,
   "offset": {
     "x": 0,
     "y": 0
