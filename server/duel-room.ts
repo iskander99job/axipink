@@ -18,7 +18,7 @@ import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
-  movementPredictionVersion, snapshotIntervalMs,
+  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode,
 } from '../src/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
 
@@ -286,6 +286,7 @@ export class CreatorRoom extends Room {
     this.markingStart = true;
     try {
       const status = await inspectDuelStart(this.pool, this.inviteId, bothReady);
+      if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
       if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
       for (const client of this.clients) {
         const slot = this.seatFor(client)?.slot;

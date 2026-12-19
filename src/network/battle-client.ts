@@ -1,8 +1,9 @@
+import { hasWeaponLevel } from '../weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
+  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -14,7 +15,10 @@ import { InputHistory } from './input-history';
 import type { PendingMove } from './input-history';
 import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 
+const unsupportedWeapons = 'Уровни оружия не совпадают с версией игры. Обновите игру или попробуйте позже.';
+
 function connectionError(code?: number) {
+  if (code === unsupportedWeaponLevelCloseCode) return Error(unsupportedWeapons);
   if (code === duelAlreadyOpenCloseCode) return new DuelAlreadyOpenError();
   return code === inviteExpiredCloseCode
     ? Error(invalidDuelInvite)
@@ -96,6 +100,12 @@ export class BattleClient {
         const prior = this.received.at(-1);
         const previous = prior?.state;
         if (!newerSnapshot(state, previous) || !this.inputHistory.acceptsSnapshot(state, slot)) return;
+        if (state.loadouts?.some(loadout => Object.entries(loadout).some(([id, level]) => !hasWeaponLevel(id, level))) ||
+            state.bazookaLevels?.some(level => !hasWeaponLevel('bazooka', level))) {
+          this.disconnect(unsupportedWeaponLevelCloseCode);
+          void this.room.leave();
+          return;
+        }
         const at = performance.now();
         if (prior && at - prior.at > snapshotGapMs) this.prediction?.noteSnapshotGap();
         const acknowledgedMove = this.inputHistory.commandForAck(state.lastProcessedInputSeq?.[slot]);
@@ -139,7 +149,7 @@ export class BattleClient {
   get latest() { return this.received.at(-1)?.state; }
   get disconnected() { return this.closed; }
   get disconnectMessage() {
-    return this.closeError?.message === invalidDuelInvite ? invalidDuelInvite : 'Соединение прервано';
+    return this.closeError?.message ?? 'Соединение прервано';
   }
   get paused() { return this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
@@ -319,6 +329,7 @@ export class BattleClient {
   }
 
   private readonly disconnect = (code?: number) => {
+    if (this.closed) return;
     this.resetPrediction('Connection');
     this.inputHistory.clear();
     this.closeError = connectionError(code);

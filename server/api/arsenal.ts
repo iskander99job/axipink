@@ -1,3 +1,4 @@
+import { hasWeaponLevel } from '../../src/weapon-catalog';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import type { ArsenalPurchase, ArsenalState } from '../../src/network/arsenal-api';
@@ -16,7 +17,9 @@ async function readArsenal(db: Pool | PoolClient, playerId: string) {
      FROM players p WHERE p.id = $1`,
     [playerId],
   );
-  return rows[0];
+  const arsenal = rows[0];
+  if (arsenal) arsenal.weapons = arsenal.weapons.filter(({ weapon_key, level }) => hasWeaponLevel(weapon_key, level));
+  return arsenal;
 }
 
 export function registerArsenal(api: FastifyInstance, pool: Pool) {
@@ -41,6 +44,7 @@ export function registerArsenal(api: FastifyInstance, pool: Pool) {
         (extraUses !== undefined && (!Number.isInteger(extraUses) || extraUses < 1 || extraUses > 2_147_483_647))) {
       return reply.code(400).send({ error: 'invalid_request' });
     }
+    if (!hasWeaponLevel(weaponKey, level)) return reply.code(409).send({ error: 'unsupported_weapon_level' });
     const client = await pool.connect();
     let committed = false;
     try {

@@ -1,3 +1,4 @@
+import { hasWeaponLevel } from '../src/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem, type WeaponLevels } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
 import type { Pool } from 'pg';
@@ -100,6 +101,7 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
         [participants],
       );
       if (!ready()) return { busy };
+      if (levels.some(({ weapon_key, level }) => !hasWeaponLevel(weapon_key, level))) return { unsupportedWeapons: true };
       const creator = levels.filter(row => row.player_id === invite.creator_id);
       const opponent = levels.filter(row => row.player_id === invite.opponent_id);
       loadouts = [ownedWeapons(creator), ownedWeapons(opponent)];

@@ -600,11 +600,19 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
-    const { startMission } = await import('../../main');
+    const [{ startMission }, { ownedWeapons }] = await Promise.all([import('../../main'), import('../../weapon-config')]);
+    const inventory = await loadBattleInventory();
+    try {
+      ownedWeapons(inventory);
+    } catch (error) {
+      dialogs.error('Обновите игру для доступа к приобретённому уровню оружия.');
+      console.error(error);
+      return;
+    }
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, loadBattleInventory());
+    }, mapId, lobbyFighter, Promise.resolve(inventory));
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');

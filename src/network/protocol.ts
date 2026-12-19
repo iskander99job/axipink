@@ -9,6 +9,7 @@ import type { MapId } from '../maps';
 
 export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
+export const unsupportedWeaponLevelCloseCode = 4103;
 export const snapshotIntervalMs = 50;
 export const inputSequenceVersion = 1;
 export const movementPredictionVersion = 1;

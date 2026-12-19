@@ -260,6 +260,15 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: calc(20 * var(--unit));
 }
+#arsenal-level-options {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--weapon-level-columns, 1) - 1) * 20 * var(--unit)) / var(--weapon-level-columns, 1));
+  touch-action: pan-x;
+  overflow-x: auto;
+  padding-bottom: calc(12 * var(--unit));
+  white-space: nowrap;
+}
 #fighter-skin-options {
   grid-template-columns: none;
   grid-auto-flow: column;

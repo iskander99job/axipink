@@ -3,6 +3,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
 import { fillPolygon, intersect, polygonPaths, strokePolygon, transformPaths, triangulate, unionPaths } from './svg-polygons.mjs';
 import { addTriangles, paint, reference } from './svg-paint.mjs';
+import { discoverWeaponLevels, generateWeaponRegistry } from './weapon-levels.mjs';
 import { compileSolidChunks } from './solid-chunks.mjs';
 
 const mapsDir = new URL('../src/assets/maps/', import.meta.url);
@@ -314,37 +315,23 @@ for (const fighter of await readdir(charactersDir, { withFileTypes: true })) {
   }
 }
 
-const weaponsDir = new URL('../src/assets/weapons/', import.meta.url);
-for (const family of await readdir(weaponsDir, { withFileTypes: true })) {
-  if (!family.isDirectory()) continue;
-  const familyDir = new URL(`${family.name}/`, weaponsDir);
-  for (const entry of await readdir(familyDir, { withFileTypes: true })) {
-    const match = /^level([1-9]\d*)$/.exec(entry.name);
-    if (!entry.isDirectory() || !match) continue;
-    const levelDir = new URL(`${entry.name}/`, familyDir);
-    const targetDir = new URL(`weapons/${family.name}/${entry.name}/`, outputDir);
-    const configPath = `${family.name}/${entry.name}/weapon.config.json`;
-    const config = JSON.parse(await readFile(new URL('weapon.config.json', levelDir), 'utf8'));
-    if (config.weaponId !== family.name || config.level !== Number(match[1])) {
-      throw Error(`Invalid weapon ID or level in ${configPath}`);
-    }
-    if (typeof config.displayName !== 'string' || !config.displayName.trim()) {
-      throw Error(`Expected a non-empty displayName in ${configPath}`);
-    }
-    await mkdir(targetDir, { recursive: true });
-    const files = [['weapon.svg', config.weaponId]];
-    if (family.name === 'bazooka') files.push(['rocket.svg', 'rocket']);
-    for (const [file, art] of files) {
-      try {
-        const [layer] = compile(await readFile(new URL(file, levelDir), 'utf8'), false, undefined, 0.055);
-        if (file === 'weapon.svg' && config.visualHold === 'one-handed' &&
-            JSON.stringify(config.assetViewBox) !== JSON.stringify(numbers(layer.viewBox))) {
-          throw Error('assetViewBox does not match the weapon SVG');
-        }
-        await writeFile(new URL(`${art}.bin`, targetDir), encode(layer));
-      } catch (cause) {
-        throw Error(`Failed to compile ${family.name}/${entry.name}/${file}`, { cause });
+const weaponLevels = await discoverWeaponLevels();
+for (const { id, prefix, levelDir, config, svg } of weaponLevels) {
+  const targetDir = new URL(`weapons/${prefix}/`, outputDir);
+  await mkdir(targetDir, { recursive: true });
+  for (const file of svg) {
+    const art = file === 'weapon.svg' ? id : file.slice(0, -4);
+    if (file !== 'weapon.svg' && art === id) throw Error(`${prefix}/${file}: конфликт имени модели`);
+    try {
+      const [layer] = compile(await readFile(new URL(file, levelDir), 'utf8'), false, undefined, 0.055);
+      if (file === 'weapon.svg' && config.visualHold === 'one-handed' &&
+          JSON.stringify(config.assetViewBox) !== JSON.stringify(numbers(layer.viewBox))) {
+        throw Error('assetViewBox does not match the weapon SVG');
       }
+      await writeFile(new URL(`${art}.bin`, targetDir), encode(layer));
+    } catch (error) {
+      throw Error(`${prefix}/${file}: ${error.message}`, { cause: error });
     }
   }
 }
+await generateWeaponRegistry(weaponLevels);

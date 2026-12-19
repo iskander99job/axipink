@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "pretypecheck": "node scripts/prepare-weapons.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "predev": "node scripts/compile-map.mjs",
     "prebuild": "node scripts/compile-map.mjs",
+    "pretypecheck:server": "node scripts/prepare-weapons.mjs",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
     "db:migrate": "tsx server/db/migrate.ts",
     "preserver": "node scripts/compile-map.mjs",

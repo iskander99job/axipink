@@ -1,5 +1,4 @@
 import type { Point, WeaponConfig } from './weapon-config';
-import motion from './assets/weapons/bazooka/level1/weapon-motion.config.json';
 import { characterConfig } from './character-config';
 import rig from './assets/characters/bear/battle/rig.json';
 import walk from './assets/characters/bear/battle/animations/walk.config.json';
@@ -34,20 +33,21 @@ export const neutralBody: PartPose = { x: 0, y: 0, angle: 0, sx: 1, sy: 1 };
 
 export function weaponFrame(held: HeldWeapon, body: PartPose, aim: number, progress: number, recoil: number) {
   const lowered = 1 - ease((progress - grasp) / (1 - grasp));
-  const lowAim = aim - motion.lowerAngleDeg * radians * lowered;
+  const motion = held.motion;
+  const lowAim = aim - (motion?.lowerAngleDeg ?? 0) * radians * lowered;
   const angle = -nativeDirection * (
     Math.min(held.maxAimAngle * radians, Math.max(held.minAimAngle * radians, lowAim)) +
-    motion.recoilAngleDeg * radians * recoil
+    (motion?.recoilAngleDeg ?? 0) * radians * recoil
   );
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const p = pivots.body;
   const animated = held.farGrip !== undefined;
-  const bodyAngle = (body.angle - nativeDirection * motion.bodyRecoilDeg * recoil) * radians;
+  const bodyAngle = (body.angle - nativeDirection * (motion?.bodyRecoilDeg ?? 0) * recoil) * radians;
   const bx = (held.mount.x - p.x) * body.sx;
-  const by = (held.mount.y + motion.lowerDistance * lowered - p.y) * body.sy;
+  const by = (held.mount.y + (motion?.lowerDistance ?? 0) * lowered - p.y) * body.sy;
   const mountX = animated ? p.x + body.x + bx * Math.cos(bodyAngle) - by * Math.sin(bodyAngle) : held.mount.x;
   const mountY = animated ? p.y + body.y + bx * Math.sin(bodyAngle) + by * Math.cos(bodyAngle) : held.mount.y;
-  const recoilOffset = -nativeDirection * motion.recoilDistance * recoil;
+  const recoilOffset = -nativeDirection * (motion?.recoilDistance ?? 0) * recoil;
   return {
     angle, cos, sin,
     x: mountX + recoilOffset * cos, y: mountY + recoilOffset * sin,

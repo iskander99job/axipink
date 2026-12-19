@@ -4,7 +4,6 @@ import type { PartPose, Pose } from './weapon-pose';
 export { bearScale, nativeDirection, pivots } from './weapon-pose';
 export type { PartPose, Pose } from './weapon-pose';
 import type { WeaponArt } from './weapon-art';
-import motion from './assets/weapons/bazooka/level1/weapon-motion.config.json';
 import type { Point, WeaponConfig } from './weapon-config';
 import { decodeVectorLayer } from './map-mesh';
 import rig from './assets/characters/bear/battle/rig.json';
@@ -199,7 +198,7 @@ export class CharacterRenderer {
 
     const weapon = this.updateWeaponMotion(deltaMs);
     const body = this.recoil === 0 ? pose.body
-      : { ...pose.body, angle: pose.body.angle - nativeDirection * motion.bodyRecoilDeg * this.recoil };
+      : { ...pose.body, angle: pose.body.angle - nativeDirection * (weapon?.held.motion?.bodyRecoilDeg ?? 0) * this.recoil };
     for (const [part, joint] of this.joints) this.transform(joint, part === 'body' ? body : pose[part]);
     for (const arm of ['arm_far', 'arm_near'] as const) this.transform(this.layers.get(arm)!, body);
     if (!weapon) return;
@@ -230,7 +229,8 @@ export class CharacterRenderer {
 
   private updateWeaponMotion(deltaMs: number) {
     const weapon = this.equipped;
-    if (!weapon) return;
+    const motion = weapon?.held.motion;
+    if (!weapon || !motion) return weapon;
     if (this.recoilElapsed !== undefined) {
       this.recoilElapsed += deltaMs;
       const t = this.recoilElapsed;

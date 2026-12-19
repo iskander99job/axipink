@@ -2,6 +2,7 @@ import { defaultWeapon, isBattleWeapon, type WeaponId, type WeaponLevels } from 
 import { fighterImage } from './fighter-assets';
 import { rewardText, type DuelReward } from './network/duel-config';
 import type { WeaponLevel } from './network/arsenal-api';
+import { catalogLevels } from './weapon-catalog';
 import { levelIcons, weaponNames } from './weapon-assets';
 import { keepDialogFocus } from './ui/dialogs/focus';
 import { Point, type Container } from 'pixi.js';
@@ -58,6 +59,7 @@ export class BattleHud {
   private readonly displayedLevels: Partial<Record<WeaponId, number>> = {};
   private displayedTeleportStock?: number;
   private displayedSelection?: WeaponId;
+  private displayedSelectedLevel?: number;
   private readonly surrenderButton = document.querySelector<HTMLButtonElement>('#surrender-open')!;
   private readonly surrenderDialog = document.querySelector<HTMLElement>('#surrender-dialog')!;
   private readonly surrenderConfirm = document.querySelector<HTMLButtonElement>('#surrender-confirm')!;
@@ -208,15 +210,16 @@ export class BattleHud {
     this.setWeaponSlot('bazooka', levels.bazooka ?? 1);
     this.setWeaponSlot('grenade', levels.grenade);
     this.setWeaponSlot('teleport_grenade', levels.teleport_grenade, teleportRemaining);
-    if (selected === this.displayedSelection) return;
+    const level = levels[selected] ?? 1;
+    if (selected === this.displayedSelection && level === this.displayedSelectedLevel) return;
     this.displayedSelection = selected;
-    this.pickedWeapon.textContent = weaponNames[selected];
+    this.displayedSelectedLevel = level;
+    this.pickedWeapon.textContent = catalogLevels(selected)?.get(level)?.displayName ?? weaponNames[selected];
     for (const [id, slot] of Object.entries(this.weaponSlots)) slot.setAttribute('aria-pressed', String(selected === id));
   }
 
   private weaponIcon(key: WeaponId, level: number) {
-    return levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`] ??
-      levelIcons[`./assets/weapons/${key}/level1/icon.webp`];
+    return levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`];
   }
 
   private setWeaponSlot(key: WeaponId, level?: number, remaining?: number) {
@@ -237,7 +240,8 @@ export class BattleHud {
       const icon = this.weaponIcon(key, level);
       if (icon && image.getAttribute('src') !== icon) image.src = icon;
       ammo.textContent = remaining === undefined ? '∞' : String(remaining);
-      slot.setAttribute('aria-label', `${weaponNames[key]}, ${remaining === undefined ? 'неограниченный боезапас' : 'осталось ' + remaining}`);
+      const name = catalogLevels(key)?.get(level)?.displayName ?? weaponNames[key];
+      slot.setAttribute('aria-label', `${name}, ${remaining === undefined ? 'неограниченный боезапас' : 'осталось ' + remaining}`);
     }
   }
 
@@ -246,12 +250,13 @@ export class BattleHud {
     let index = 0;
     for (const { weapon_key: key, level } of items) {
       if (isBattleWeapon(key) || !Object.hasOwn(weaponNames, key)) continue;
+      const icon = levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`];
+      if (!icon) continue;
       const slot = slots[index++];
       if (!slot) break;
       const image = document.createElement('img');
-      image.src = levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`] ??
-        levelIcons[`./assets/weapons/${key}/level1/icon.webp`];
-      image.alt = weaponNames[key];
+      image.src = icon;
+      image.alt = catalogLevels(key)?.get(level)?.displayName ?? weaponNames[key];
       image.draggable = false;
       slot.title = image.alt;
       slot.removeAttribute('aria-hidden');

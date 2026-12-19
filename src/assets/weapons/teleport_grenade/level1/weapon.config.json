@@ -53,6 +53,11 @@
       "value": 16.9,
       "hiddenInShop": true
     },
+    "throwReferenceWidth": {
+      "name": "Опорная ширина для точки броска",
+      "value": 13,
+      "hiddenInShop": true
+    },
     "projectileWidth": {
       "name": "Размер в полёте",
       "value": 13,
