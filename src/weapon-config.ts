@@ -55,7 +55,7 @@ type RollingPhysics = { friction: number; spinSpeed: number; angularDamping: num
 type ProjectileBehavior =
   { mode: 'impact'; lifetime: number } |
   (RollingPhysics & { mode: 'timer'; fuseSeconds: number; warningSeconds: number }) |
-  (RollingPhysics & { mode: 'teleport'; stopSpeed: number; stopSeconds: number; contactTimeout: number;
+  (RollingPhysics & { mode: 'teleport'; stopSpeed: number; stopSeconds: number;
     affectedByWind: boolean; hitsFighters: boolean });
 
 interface ProjectileGeometry {
@@ -180,7 +180,7 @@ function createTeleportGrenade(config: typeof teleportGrenade) {
   const { props } = config;
   return createRollingWeapon('teleport_grenade', config, {
     mode: 'teleport', stopSpeed: props.stopSpeed.value, stopSeconds: props.stopSeconds.value,
-    contactTimeout: props.contactTimeout.value, affectedByWind: props.affectedByWind.value,
+    affectedByWind: props.affectedByWind.value,
     hitsFighters: props.hitsFighters.value,
   });
 }

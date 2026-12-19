@@ -19,6 +19,7 @@ interface Projectile {
   fuseAt: number;
   touchingTerrain: boolean;
   restingFor: number;
+  stalledFrom?: Point & { age: number };
   lastBounce: number;
   speedBeforeStep: number;
   nextTrail: number;
@@ -36,6 +37,8 @@ export interface ProjectilePose extends Point {
 }
 
 const capacity = 16;
+const stalledSeconds = 1;
+const stalledDistance = characterConfig.collisionOffset / scale;
 const ownerGrace = 0.16;
 const minSupportNormal = Math.cos(characterConfig.maxSlopeDegrees * Math.PI / 180);
 const grenadeGroup = 2;
@@ -182,17 +185,18 @@ export class ProjectileManager {
       const projectile = entry.config.projectile;
       if (projectile.mode !== 'impact') {
         // Rapier can start a contact pair while the shapes are still separated.
-        // Check each step so a persistent pair can arm the fuse when it reaches the terrain.
+        // Check each step for actual contact, including persistent pairs.
         let slow = false;
         if (projectile.mode === 'teleport') {
           const velocity = entry.body.linvel();
           slow = Math.hypot(velocity.x, velocity.y) * scale < projectile.stopSpeed;
         }
-        const contact = this.terrainContact(entry.collider, projectile.mode === 'teleport' &&
-          (slow || entry.age + 1e-9 >= entry.fuseAt));
+        const contact = this.terrainContact(entry.collider, slow);
         const touchingTerrain = contact !== undefined;
         if (touchingTerrain) {
-          if (entry.fuseAt === Infinity) entry.fuseAt = entry.age + (projectile.mode === 'timer' ? projectile.fuseSeconds : projectile.contactTimeout);
+          if (projectile.mode === 'timer' && entry.fuseAt === Infinity) {
+            entry.fuseAt = entry.age + projectile.fuseSeconds;
+          }
           if (!entry.touchingTerrain && entry.speedBeforeStep > 26 && entry.age - entry.lastBounce >= 0.12) {
             entry.lastBounce = entry.age;
             this.emit({ type: 'grenade-bounce' });
@@ -207,7 +211,6 @@ export class ProjectileManager {
         const outside = y - radius > this.height || (left && vx <= 0) || (right && vx >= 0);
         const waterContactY = projectile.mode === 'teleport' ? y + radius : y;
         const submerged = this.waterY !== undefined && waterContactY >= this.waterY;
-        const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
         if (projectile.mode === 'teleport') {
           if (outside || submerged || !this.ownerAlive(entry.owner)) {
             this.remove(entry);
@@ -215,12 +218,24 @@ export class ProjectileManager {
           }
           const supported = contact === 'support';
           entry.restingFor = supported && slow ? entry.restingFor + dt : 0;
-          if (fuseElapsed || entry.restingFor + 1e-9 >= projectile.stopSeconds) {
+          if (entry.restingFor + 1e-9 >= projectile.stopSeconds) {
             this.remove(entry);
-            if (supported) this.teleport(entry.owner, { x, y }, radius);
+            this.teleport(entry.owner, { x, y }, radius);
+          } else if (supported || !slow) {
+            entry.stalledFrom = undefined;
+          } else {
+            // A wedged grenade can keep jittering without ever going to sleep.
+            // Only discard it after staying within the collision tolerance.
+            const stalled = entry.stalledFrom;
+            if (!stalled || Math.hypot(position.x - stalled.x, position.y - stalled.y) > stalledDistance) {
+              entry.stalledFrom = { ...position, age: entry.age };
+            } else if (entry.age - stalled.age + 1e-9 >= stalledSeconds) {
+              this.remove(entry);
+            }
           }
           continue;
         }
+        const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
         if (outside || submerged || fuseElapsed) {
           this.remove(entry);
           if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.config.explosion);
