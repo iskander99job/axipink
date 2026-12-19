@@ -48,8 +48,13 @@
       "value": 5,
       "hiddenInShop": true
     },
+    "heldWidth": {
+      "name": "Размер в лапе",
+      "value": 16.9,
+      "hiddenInShop": true
+    },
     "projectileWidth": {
-      "name": "Ширина модели снаряда",
+      "name": "Размер в полёте",
       "value": 13,
       "hiddenInShop": true
     },
@@ -100,7 +105,7 @@
     },
     "stopSpeed": {
       "name": "Порог скорости остановки",
-      "value": 15,
+      "value": 25,
       "hiddenInShop": true
     },
     "stopSeconds": {
@@ -122,7 +127,6 @@
   "arsenalUi": {
     "y": -51
   },
-  "heldScaleMultiplier": 1.3,
   "visualHold": "one-handed",
   "arm": "arm_near",
   "nativeFacing": "left",

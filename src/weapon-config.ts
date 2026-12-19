@@ -72,9 +72,9 @@ export interface WeaponConfig<Behavior extends ProjectileBehavior = ProjectileBe
   level: number;
   label: string;
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
-  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; scaleMultiplier?: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
+  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point;
     oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number } };
+      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number } };
   projectile: ProjectileGeometry & Behavior;
   minSpeed: number;
   maxSpeed: number;
@@ -92,7 +92,6 @@ interface WeaponLevelConfig {
   level: number;
   displayName: string;
   nativeFacing: string;
-  heldScaleMultiplier?: number;
   aimIndicator: { mode: string; offset: number };
   offset: Point;
   grip_near: Point;
@@ -116,7 +115,7 @@ interface RollingLevelConfig extends WeaponLevelConfig {
   renderOrder: string;
   armPoseOffset: Point & { angle: number };
   nearArmMotionWeight: number;
-  props: WeaponLevelConfig['props'] & Record<'friction' | 'spinSpeed' | 'angularDamping', WeaponStat>;
+  props: WeaponLevelConfig['props'] & Record<'heldWidth' | 'friction' | 'spinSpeed' | 'angularDamping', WeaponStat>;
 }
 
 function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config: WeaponLevelConfig,
@@ -131,7 +130,7 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
     id, level, label: config.displayName, aimIndicator: { mode, offset },
     held: { art: `${directory}/${id}`, minAimAngle: props.minAimAngle.value, maxAimAngle: props.maxAimAngle.value,
       mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
-      nearGrip: config.grip_near, scaleMultiplier: config.heldScaleMultiplier, ...placement },
+      nearGrip: config.grip_near, ...placement },
     projectile: {
       art: `${directory}/${behavior.mode === 'impact' ? 'rocket' : id}`, width: props.projectileWidth.value,
       pivot: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
@@ -160,10 +159,14 @@ function createRollingWeapon<Behavior extends RollingBehavior>(
   const { arm, props } = config;
   if (config.visualHold !== 'one-handed' || (arm !== 'arm_near' && arm !== 'arm_far') ||
       config.renderOrder !== `before:${arm}`) throw Error('Некорректная конфигурация одноручного оружия.');
+  const artWidthInWorld = config.assetViewBox[2] * bearScale;
+  // Preserve the original launch offset in the rig when either visual width changes.
+  const throwReferenceWidth = 13;
   return createWeapon(id, config, {
-    scale: props.projectileWidth.value / (config.assetViewBox[2] * bearScale),
+    scale: props.heldWidth.value / artWidthInWorld,
     pivot: config.grip_near, muzzle: { x: props.projectilePivotX.value, y: props.projectilePivotY.value },
-    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight },
+    oneHand: { arm, renderBefore: arm, poseOffset: config.armPoseOffset, motionWeight: config.nearArmMotionWeight,
+      throwScale: throwReferenceWidth / artWidthInWorld },
   }, {
     ...behavior, friction: props.friction.value,
     spinSpeed: props.spinSpeed.value, angularDamping: props.angularDamping.value,

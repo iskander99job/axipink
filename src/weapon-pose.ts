@@ -51,13 +51,12 @@ export function weaponFrame(held: HeldWeapon, body: PartPose, aim: number, progr
   return {
     angle, cos, sin,
     x: mountX + recoilOffset * cos, y: mountY + recoilOffset * sin,
-    sx: held.scale * nativeDirection * (held.nativeDirection ?? 1),
   };
 }
 
-export function weaponPoint(held: HeldWeapon, frame: ReturnType<typeof weaponFrame>, point: Point, multiplier = 1): Point {
-  const x = (point.x - held.pivot.x) * frame.sx * multiplier;
-  const y = (point.y - held.pivot.y) * held.scale * multiplier;
+export function weaponPoint(held: HeldWeapon, frame: ReturnType<typeof weaponFrame>, point: Point, scale = held.scale): Point {
+  const x = (point.x - held.pivot.x) * scale * nativeDirection * (held.nativeDirection ?? 1);
+  const y = (point.y - held.pivot.y) * scale;
   return { x: frame.x + x * frame.cos - y * frame.sin, y: frame.y + x * frame.sin + y * frame.cos };
 }
 
@@ -88,8 +87,7 @@ export function oneHandFrame(held: HeldWeapon, body: PartPose, baseArm: PartPose
   const arm = oneHandArm(hold, baseArm, aim);
   const position = rotatedPoint(rotatedPoint(oneHandGrip(held), pivots[hold.arm], arm), pivots.body, body);
   const angle = (arm.angle + body.angle) * radians;
-  return { ...position, angle, cos: Math.cos(angle), sin: Math.sin(angle),
-    sx: held.scale * nativeDirection * (held.nativeDirection ?? 1), arm };
+  return { ...position, angle, cos: Math.cos(angle), sin: Math.sin(angle), arm };
 }
 
 export function aimDirection(aim: number, facing: number): Point {
@@ -102,7 +100,7 @@ export function weaponRay(held: HeldWeapon, aim: number, direction: number, body
   const frame = held.oneHand
     ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm ? aim : 0)
     : weaponFrame(held, body, aim, progress, recoil);
-  const muzzle = weaponPoint(held, frame, held.muzzle, animatedArm ? held.scaleMultiplier : 1);
+  const muzzle = weaponPoint(held, frame, held.muzzle, animatedArm ? held.scale : held.oneHand?.throwScale);
   const mirror = direction * nativeDirection;
   const pivot = backflip.rotationPivot;
   const x = centerX + (muzzle.x - centerX) * mirror - pivot.x;

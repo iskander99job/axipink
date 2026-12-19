@@ -46,8 +46,13 @@
       "value": 5,
       "hiddenInShop": true
     },
+    "heldWidth": {
+      "name": "Размер в лапе",
+      "value": 13,
+      "hiddenInShop": true
+    },
     "projectileWidth": {
-      "name": "Ширина модели ракеты",
+      "name": "Размер в полёте",
       "value": 13,
       "hiddenInShop": true
     },
