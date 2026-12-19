@@ -5,6 +5,7 @@ import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent, BattleCommand } from './battle/battle-manager';
 import type { BattleConfig } from './battle/battle-config';
 import type { Blast, DamagePoint, DamageProfile } from './battle/damage-system';
+import type { EmitCue } from './presentation-cue';
 import type { TurnPhase } from './battle/turn-manager';
 
 interface AttackBlast extends Blast { attackerId?: string }
@@ -14,7 +15,7 @@ export class DuelRules implements BattlePort {
 
   constructor(private readonly physics: BattlePhysics, config: BattleConfig, createId: () => string,
     private readonly onDamage?: (event: BattleEvent, actor: CharacterController, blast?: AttackBlast) => void,
-    private readonly onStep?: (phase: TurnPhase) => void) {
+    private readonly onStep?: (phase: TurnPhase) => void, private readonly emitTimer?: EmitCue) {
     this.core = new BattleManager(config, createId);
   }
 
@@ -73,7 +74,12 @@ export class DuelRules implements BattlePort {
   step(seconds: number, projectiles: number, moving: boolean) {
     const previous = this.core.turn.playerId;
     const phase = this.core.turn.phase;
+    const before = Math.ceil(this.core.turn.remaining - 1e-9);
     this.core.tick(seconds, projectiles, moving);
+    const remaining = Math.ceil(this.core.turn.remaining - 1e-9);
+    if (this.core.turn.phase === 'PLAYER_CONTROL' && remaining >= 1 && remaining <= 5 && remaining !== before) {
+      this.emitTimer?.({ type: 'timer-tick' });
+    }
     if (phase === 'PLAYER_CONTROL' && this.core.turn.phase !== 'PLAYER_CONTROL') this.physics.weapon.cancel();
     this.onStep?.(phase);
     if (previous === this.core.turn.playerId) return;

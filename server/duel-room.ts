@@ -125,7 +125,7 @@ export class CreatorRoom extends Room {
       if (event.dead) this.cues.push({ type: 'death' });
     }, (phase) => {
       if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
-    });
+    }, cue => this.cues.push(cue));
     this.physics.resetScenario(2, this.rules, random);
     this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
       this.revision++;
@@ -552,7 +552,7 @@ export class CreatorRoom extends Room {
       aimAngles: [this.physics.aimAngleAt(0), this.physics.aimAngleAt(1)],
       bazookaLevels: this.loadouts && [this.loadouts[0].bazooka ?? 1, this.loadouts[1].bazooka ?? 1], result: core.result, rewards: this.confirmedResult?.rewards,
       canMove: core.canMove, canAim: this.rules.canAct && (character.canAim || weapon.automaticActive),
-      angle: weapon.aim.angle, power: weapon.power, terrainRevision: this.revision, terrainHash: this.hash,
+      angle: weapon.aim.angle, power: weapon.power, chargeDuration: weapon.chargeDuration, terrainRevision: this.revision, terrainHash: this.hash,
       fighters: core.participants.fighters.map(({ id }, slot) => {
         const actor = this.physics.fighterAt(slot);
         return { ...actor.position, ...actor.animationFrame(1, timestep, actor === character),

@@ -30,7 +30,8 @@
     "fastify": "^5.12.8",
     "howler": "^2.2.4",
     "pg": "^8.23.1",
-    "pixi.js": "^8.23.0"
+    "pixi.js": "^8.23.0",
+    "stb-vorbis": "^0.0.8"
   },
   "devDependencies": {
     "@types/earcut": "^3.0.0",

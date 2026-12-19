@@ -1,0 +1,18 @@
+{
+  "charge": { "volume": 0.33, "loop": false, "maxVoices": 1 },
+  "charge-max": { "volume": 0.42, "loop": false },
+  "rocket-shot": { "volume": 0.63, "loop": false },
+  "rocket-flight": { "volume": 0.29, "loop": true },
+  "explosion": { "volume": 0.76, "loop": false },
+  "grenade-throw": { "volume": 0.42, "loop": false },
+  "grenade-bounce": { "volume": 0.46, "loop": false },
+  "grenade-tick": { "volume": 0.34, "loop": false },
+  "teleport": { "volume": 0.57, "loop": false },
+  "shotgun-shot": { "volume": 0.66, "loop": false },
+  "uzi-shot": { "volume": 0.35, "loop": false, "maxVoices": 2 },
+  "terrain-hit": { "volume": 0.30, "loop": false, "maxVoices": 2 },
+  "character-hit": { "volume": 0.35, "loop": false, "maxVoices": 2 },
+  "weapon-switch": { "volume": 0.29, "loop": false },
+  "water-splash": { "volume": 0.66, "loop": false },
+  "timer-tick": { "volume": 0.36, "loop": false }
+}

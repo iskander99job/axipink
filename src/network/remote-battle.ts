@@ -8,6 +8,7 @@ import type { CharacterArt } from '../character-renderer';
 import type { CharacterCommand, CharacterController } from '../character-controller';
 import type { DestructibleTerrain } from '../destructible-terrain';
 import type { EmitCue } from '../presentation-cue';
+import type { AudioManager } from '../audio-manager';
 import { ProjectileView } from '../projectile-view';
 import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
@@ -153,6 +154,7 @@ export class RemoteBattle implements WeaponInputPort {
   private desiredTurn = -1;
   private aimChanged = false;
   private resultAnnounced = false;
+  private backgroundExplosion = false;
   private disposed = false;
   private appearances: (typeof starterFighter)[];
 
@@ -468,16 +470,22 @@ export class RemoteBattle implements WeaponInputPort {
     return !!prediction || this.followingPhaseExit || this.holdUntil > now || (canPredict && this.localAuthority !== undefined);
   }
 
-  renderScene(now: number, delta: number) {
+  discardBackgroundAudio() {
+    this.backgroundExplosion = this.network.drainCues().some(cue => cue.type === 'explosion') || this.backgroundExplosion;
+  }
+
+  renderScene(now: number, delta: number, audio: Pick<AudioManager, 'syncCharge' | 'syncFlights'>) {
     const latest = this.network.latest;
     const interpolation = this.network.interpolation(now);
     if (!latest || !interpolation) return;
     const { from, to, alpha } = interpolation;
     const shown = alpha < 1 ? from : to;
     const actor = this.fighters[shown.activeSlot];
-    let exploded = false;
+    let exploded = this.backgroundExplosion;
+    this.backgroundExplosion = false;
     for (const cue of this.network.drainCues()) {
       if (cue.type === 'rocket-trail') continue;
+      if (cue.type === 'weapon-switch' && cue.slot !== this.network.info.slot) continue;
       if (cue.type === 'explosion') exploded = true;
       if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
         const slot = cue.slot ?? latest.activeSlot;
@@ -521,7 +529,12 @@ export class RemoteBattle implements WeaponInputPort {
     });
     const power = from.turn === to.turn && from.activeSlot === to.activeSlot && to.power >= from.power
       ? mix(from.power, to.power, alpha) : shown.power;
+    const paused = this.network.paused || this.finished;
     this.weaponView.render(equipped, angle, this.network.paused ? 0 : power);
+    const chargeDuration = shown.chargeDuration ||
+      (power > 0 && equipped?.projectile.mode !== 'hitscan' ? equipped?.chargeSeconds ?? 0 : 0);
+    audio.syncCharge(power, paused ? 0 : chargeDuration);
+    audio.syncFlights(paused ? [] : latest.projectiles.filter(pose => pose.rocketTrail).map(pose => pose.id));
 
     if (!shown.projectiles.length) {
       this.projectileView.clear();

@@ -116,8 +116,10 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
     const level = this.loadouts[this.activeIndex]?.[id] ?? (id === defaultWeapon ? 1 : undefined);
     if (!level || (id === 'teleport_grenade' && !this.teleportRemainingAt(this.activeIndex)) ||
         this.weaponLocked || this.weapon.attackPending || !this.command({ type: 'EQUIP', weapon: id })) return false;
+    const changed = this.weapon.selected.id !== id;
     this.selectedWeapons[this.activeIndex] = id;
     this.weapon.select(id, level);
+    if (changed) this.emit({ type: 'weapon-switch', slot: this.activeIndex });
     return true;
   }
 

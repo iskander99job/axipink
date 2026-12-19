@@ -76,6 +76,7 @@ export interface BattleSnapshot {
   canAim: boolean;
   angle: number;
   power: number;
+  chargeDuration?: number;
   bazookaLevels?: readonly [number, number];
   loadouts?: readonly [WeaponLevels, WeaponLevels];
   teleportStock?: readonly [number, number];

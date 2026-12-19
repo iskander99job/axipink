@@ -211,8 +211,13 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     }
     const actor = physics?.character.view;
     const target = remote
-      ? remote.renderScene(now, Math.min(delta, 0.1))
+      ? remote.renderScene(now, Math.min(delta, 0.1), audio)
       : physics?.cameraTarget(battle?.retreating ?? false) ?? actor;
+    if (physics) {
+      const { weapon } = physics;
+      audio.syncCharge(weapon.power, battle?.finished ? 0 : weapon.chargeDuration);
+      audio.syncFlights(battle?.finished ? [] : weapon.projectiles.rocketIds());
+    }
     const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
     weaponControls.classList.toggle('facing-left', facing === -1);
     if (target?.visible && followCamera) camera.follow(target.position, delta);
@@ -260,6 +265,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       resetGestures();
       online?.network.suspendPrediction();
     } else if (!disposed) {
+      remote?.discardBackgroundAudio();
       online?.network.resumePrediction();
       remote?.resumeLocalPresentation(performance.now());
       frameId = requestAnimationFrame(render);

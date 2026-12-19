@@ -24,6 +24,8 @@ interface Projectile {
   lastBounce: number;
   speedBeforeStep: number;
   nextTrail: number;
+  submerged?: boolean;
+  warningTick?: number;
 }
 
 export interface ProjectilePose extends Point {
@@ -73,6 +75,12 @@ export class ProjectileManager {
   get canLaunch() { return this.count < capacity && !this.teleportInFlight; }
 
   get count() { return this.projectiles.size; }
+
+  *rocketIds() {
+    for (const { id, projectile } of this.projectiles.values()) {
+      if (projectile.mode === 'impact') yield id;
+    }
+  }
 
   ignores(collider: Rapier.Collider) { return this.projectiles.has(collider.handle); }
 
@@ -223,12 +231,13 @@ export class ProjectileManager {
     // Apply the impulse after character movement, as with other projectile hits.
     const impact = this.hitscanImpact;
     this.hitscanImpact = undefined;
+    if (impact) this.emit({ type: impact.target ? 'character-hit' : 'terrain-hit' });
     if (impact?.direct) {
       const { handle, direction, liftSpeed, airLiftLimit } = impact.direct;
       const { maxDamage, impulseSpeed, cutRadius } = impact.explosion;
       this.hitFighter(handle, maxDamage, direction.x * impulseSpeed, liftSpeed, airLiftLimit);
       if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'uzi-impact', ...impact.point });
-    } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target);
+    } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target, true);
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -258,7 +267,7 @@ export class ProjectileManager {
           }
           if (!entry.touchingTerrain && entry.speedBeforeStep > 26 && entry.age - entry.lastBounce >= 0.12) {
             entry.lastBounce = entry.age;
-            this.emit({ type: 'grenade-bounce' });
+            this.emit({ type: 'grenade-bounce', gain: Math.min(1, 0.16 + entry.speedBeforeStep / 380) });
           }
         }
         entry.touchingTerrain = touchingTerrain;
@@ -270,6 +279,7 @@ export class ProjectileManager {
         const outside = y - radius > this.height || (left && vx <= 0) || (right && vx >= 0);
         const waterContactY = projectile.mode === 'teleport' ? y + radius : y;
         const submerged = this.waterY !== undefined && waterContactY >= this.waterY;
+        if (submerged) this.emit({ type: 'water-splash', projectile: true });
         if (projectile.mode === 'teleport') {
           if (outside || submerged || !this.ownerAlive(entry.owner)) {
             this.remove(entry);
@@ -295,6 +305,14 @@ export class ProjectileManager {
           continue;
         }
         const fuseElapsed = entry.age + 1e-9 >= entry.fuseAt;
+        const remaining = entry.fuseAt - entry.age;
+        if (!outside && !submerged && !fuseElapsed && remaining <= 1 + 1e-9) {
+          const tick = Math.floor((1 - remaining + 1e-9) * 4);
+          if (tick !== entry.warningTick) {
+            entry.warningTick = tick;
+            this.emit({ type: 'grenade-tick' });
+          }
+        }
         if (outside || submerged || fuseElapsed) {
           this.remove(entry);
           if (!outside && !submerged) this.explosions.detonate(entry.id, { x, y }, entry.explosion);
@@ -302,6 +320,10 @@ export class ProjectileManager {
         continue;
       }
 
+      if (!entry.submerged && this.waterY !== undefined && y >= this.waterY && x >= 0 && x <= this.width) {
+        entry.submerged = true;
+        this.emit({ type: 'water-splash', projectile: true });
+      }
       const impact = this.impacts.has(entry);
       const outside = x < -220 || x > this.width + 220 || y > this.height + 220 || y < -600;
       if (impact || outside || entry.age >= projectile.lifetime) {

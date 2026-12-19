@@ -21,7 +21,7 @@ export class ExplosionSystem {
     }
   }
 
-  detonate(id: string, position: Point, config: ExplosionConfig, damageOrigin = position) {
+  detonate(id: string, position: Point, config: ExplosionConfig, damageOrigin = position, hitscan = false) {
     this.onDamage(id, damageOrigin, config);
     const terrainHit = this.cut(position, config.cutRadius);
     for (const target of this.targets()) {
@@ -32,6 +32,6 @@ export class ExplosionSystem {
       target.accelerate(distance ? force * x / distance : 0,
         force * (distance ? y / distance - 0.25 : -1));
     }
-    this.emit({ type: 'explosion', x: position.x, y: position.y, radius: config.cutRadius, terrainHit });
+    this.emit({ type: 'explosion', x: position.x, y: position.y, radius: config.cutRadius, terrainHit, hitscan });
   }
 }

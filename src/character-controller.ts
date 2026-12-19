@@ -197,6 +197,7 @@ export class CharacterController {
     const margin = config.respawnMargin;
     const touchesWater = this.waterY !== undefined && y + height >= this.waterY;
     if (this.pendingSpawn || touchesWater || x < -margin || x > this.width + margin || y > this.mapHeight + margin) {
+      if (!this.pendingSpawn && touchesWater) this.emit({ type: 'water-splash', projectile: false });
       if (this.pendingSpawn || !this.onFall(touchesWater)) this.respawn();
       return;
     }

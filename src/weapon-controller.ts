@@ -21,6 +21,8 @@ export class WeaponController {
 
   get selected() { return this.config; }
 
+  get chargeDuration() { return this.charging ? this.config.chargeSeconds : 0; }
+
   get automaticActive() { return this.automatic !== undefined; }
 
   get automaticSecondsRemaining() {

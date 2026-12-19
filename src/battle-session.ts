@@ -30,7 +30,7 @@ export class BattleSession extends DuelRules {
           this.hud.damage(damage, actor.position.x, actor.position.y);
         }
         if (dead) emit({ type: 'death' });
-      }, (phase) => this.onPhase(phase));
+      }, (phase) => this.onPhase(phase), emit);
     const { players, fighters } = this.core.participants;
     if (difficulty) {
       this.botId = players[1].id;
