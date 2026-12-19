@@ -86,7 +86,7 @@ export class BattleHud {
   private surrenderErrorUntil = 0;
 
   constructor(private readonly world: Container, players: readonly HudPlayer[],
-    private readonly fighters: readonly Fighter[], private readonly maxHp: number,
+    private readonly fighters: readonly Fighter[], maxHpFor: (fighter: Fighter) => number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
     onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
     this.overhead.replaceChildren();
@@ -113,7 +113,7 @@ export class BattleHud {
       const health = document.createElement('div');
       health.className = 'health';
       const bar = document.createElement('progress');
-      bar.max = this.maxHp;
+      bar.max = maxHpFor(fighter);
       const value = document.createElement('span');
       value.setAttribute('aria-hidden', 'true');
       health.append(bar, value);
@@ -320,7 +320,7 @@ export class BattleHud {
       if (score.lastHp !== hp) {
         score.lastHp = hp;
         if (score.hp.value !== hp) score.hp.value = hp;
-        score.number.textContent = `${hp} / ${this.maxHp}`;
+        score.number.textContent = `${hp} / ${score.hp.max}`;
       }
       const actor = viewAt(slot);
       const hidden = isActive || !actor?.visible || hp <= 0;

@@ -1,5 +1,5 @@
 export interface BattleConfig {
-  participants: readonly { name: string }[];
+  participants: readonly { name: string; maxHp?: number }[];
   firstPlayerSlot?: number;
   maxHp: number;
   turnSeconds: number;

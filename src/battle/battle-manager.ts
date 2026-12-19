@@ -29,7 +29,10 @@ export class BattleManager {
     this.participants = new PlayerManager(config.participants, createId);
     const { players } = this.participants;
     this.firstPlayerId = players[config.firstPlayerSlot ?? Math.floor(random() * players.length)]?.id;
-    this.health = new HealthSystem(this.participants.fighters.map(({ id }) => id), config.maxHp);
+    this.health = new HealthSystem(this.participants.fighters.map(({ id }, slot) => ({
+      id,
+      maxHp: config.participants[slot].maxHp ?? config.maxHp,
+    })));
     this.turn = new TurnManager(config, random);
   }
 

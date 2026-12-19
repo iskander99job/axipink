@@ -1,7 +1,7 @@
 import { rewardText } from './network/duel-config';
 import type { ClaimMissionReward } from './battle/mission-rewards';
 import type { WeaponLevel } from './network/arsenal-api';
-import { starterFighter } from './network/fighters-api';
+import type { FighterSelection } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
 import type { PhysicsWorld } from './physics-world';
@@ -20,77 +20,83 @@ export interface MissionPlayerProfile {
   avatarUrl: string | null;
 }
 
+export interface MissionParameters {
+  readonly difficulty: BotDifficulty;
+  readonly player: { readonly maxHp: number; readonly appearance: FighterSelection };
+  readonly bot: { readonly maxHp: number; readonly appearance: FighterSelection };
+}
+
 export class BattleSession extends DuelRules {
-  private readonly bot?: BotController;
-  private readonly botId?: string;
+  private readonly bot: BotController;
+  private readonly botId: string;
   private readonly hud: BattleHud;
   private rewardRequested = false;
   private disposed = false;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, difficulty?: BotDifficulty, appearance = starterFighter, inventory?: Promise<readonly WeaponLevel[]>,
+    private readonly emit: EmitCue, mission: MissionParameters, inventory?: Promise<readonly WeaponLevel[]>,
     private readonly claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile) {
     let serial = 0;
-    super(physics, difficulty
-      ? { ...duelConfig, participants: [{ name: 'Игрок' }, { name: 'Бот' }] }
-      : duelConfig, () => String(++serial), ({ id, damage, dead }, actor, blast) => {
-        if (damage) {
-          const { players, fighters } = this.core.participants;
-          if (this.bot && blast?.attackerId === players[0].id && id === fighters[1].id) this.bot.rememberHit(blast);
-          emit({ type: 'damage' });
-          this.hud.damage(damage, actor.position.x, actor.position.y);
-        }
-        if (dead) emit({ type: 'death' });
-      }, (phase) => this.onPhase(phase));
+    super(physics, { ...duelConfig, participants: [
+      { name: 'Игрок', maxHp: mission.player.maxHp },
+      { name: 'Бот', maxHp: mission.bot.maxHp },
+    ] }, () => String(++serial), ({ id, damage, dead }, actor, blast) => {
+      if (damage) {
+        const { players, fighters } = this.core.participants;
+        if (blast?.attackerId === players[0].id && id === fighters[1].id) this.bot.rememberHit(blast);
+        emit({ type: 'damage' });
+        this.hud.damage(damage, actor.position.x, actor.position.y);
+      }
+      if (dead) emit({ type: 'death' });
+    }, (phase) => this.onPhase(phase));
     const { players, fighters } = this.core.participants;
-    if (difficulty) {
-      this.botId = players[1].id;
-      const weapon = weapons.bazooka;
-      const session = this;
-      this.bot = new BotController(botProfiles[difficulty], {
-        get position() { return physics.character.position; },
-        get target() { return physics.fighterAt(0).position; },
-        get facing() { return physics.character.facing; },
-        get terrainRevision() { return physics.botTerrainRevision; },
-        get grounded() { return physics.character.onGround; },
-        get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
-        get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
-        get power() { return physics.weapon.power; },
-        weapon,
-        gravity: physics.gravity * weapon.projectile.gravityScale,
-        get wind() { return windAcceleration(session.wind); },
-        width: physics.arenaWidth,
-        height: physics.arenaHeight,
-        destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
-        projectileHit: (from, to) => physics.projectileTerrainHit(from, to, weapon.projectile.radius),
-        canWalk: (direction) => physics.canWalk(direction),
-        ray: (angle, facing) => {
-          const { muzzle, direction } = physics.character.renderer.weaponRay(weapon.held, angle, facing);
-          const { x, y } = physics.character.position;
-          return { muzzle: { x: x + muzzle.x, y: y + muzzle.y }, direction };
-        },
-        terrainHit: (from, to) => physics.terrainHit(from, to),
-        face: (direction) => {
-          if (!this.command({ type: 'FACE', direction })) return false;
-          physics.character.face(direction);
-          return true;
-        },
-        aim: (degrees) => {
-          if (!this.command({ type: 'AIM', angle: degrees * Math.PI / 180 })) return false;
-          physics.weapon.aim.setDegrees(degrees);
-          return true;
-        },
-        charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
-        fire: () => physics.weapon.release(),
-        cancelCharge: () => physics.weapon.cancel(),
-      });
-    }
+    this.botId = players[1].id;
+    const weapon = weapons.bazooka;
+    const session = this;
+    this.bot = new BotController(botProfiles[mission.difficulty], {
+      get position() { return physics.character.position; },
+      get target() { return physics.fighterAt(0).position; },
+      get facing() { return physics.character.facing; },
+      get terrainRevision() { return physics.botTerrainRevision; },
+      get grounded() { return physics.character.onGround; },
+      get ready() { return physics.character.canAim && physics.fighterAt(0).enabled; },
+      get aimDegrees() { return physics.weapon.aim.angle * 180 / Math.PI; },
+      get power() { return physics.weapon.power; },
+      weapon,
+      gravity: physics.gravity * weapon.projectile.gravityScale,
+      get wind() { return windAcceleration(session.wind); },
+      width: physics.arenaWidth,
+      height: physics.arenaHeight,
+      destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),
+      projectileHit: (from, to) => physics.projectileTerrainHit(from, to, weapon.projectile.radius),
+      canWalk: (direction) => physics.canWalk(direction),
+      ray: (angle, facing) => {
+        const { muzzle, direction } = physics.character.renderer.weaponRay(weapon.held, angle, facing);
+        const { x, y } = physics.character.position;
+        return { muzzle: { x: x + muzzle.x, y: y + muzzle.y }, direction };
+      },
+      terrainHit: (from, to) => physics.terrainHit(from, to),
+      face: (direction) => {
+        if (!this.command({ type: 'FACE', direction })) return false;
+        physics.character.face(direction);
+        return true;
+      },
+      aim: (degrees) => {
+        if (!this.command({ type: 'AIM', angle: degrees * Math.PI / 180 })) return false;
+        physics.weapon.aim.setDegrees(degrees);
+        return true;
+      },
+      charge: () => this.command({ type: 'CHARGE' }) && physics.weapon.hold(physics.character),
+      fire: () => physics.weapon.release(),
+      cancelCharge: () => physics.weapon.cancel(),
+    });
     const hudPlayers = players.map((player, index) => index === 0 ? {
       ...player,
-      appearance,
+      appearance: mission.player.appearance,
       nickname: profile?.nickname.trim() || undefined,
       avatarUrl: profile?.avatarUrl ?? undefined,
-    } : { ...player, appearance: starterFighter });
-    this.hud = new BattleHud(world, hudPlayers, fighters, this.core.health.maxHp, difficulty ? players[0].id : undefined,
+    } : { ...player, appearance: mission.bot.appearance });
+    this.hud = new BattleHud(world, hudPlayers, fighters,
+      ({ id }) => this.core.health.maxHp(id), players[0].id,
       () => this.finished || locked(), () => { if (!this.botTurn) physics.weapon.cancel(); }, () => {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
@@ -100,19 +106,19 @@ export class BattleSession extends DuelRules {
     physics.resetScenario(fighters.length, this);
   }
 
-  get botTurn() { return this.botId !== undefined && this.core.turn.playerId === this.botId; }
+  get botTurn() { return this.core.turn.playerId === this.botId; }
   get canControl() { return this.core.canControl && !this.botTurn && this.hud.inputOpen; }
   get canMove() { return this.core.canMove && !this.botTurn && this.hud.inputOpen; }
   get retreating() { return this.core.turn.phase === 'RETREAT'; }
 
   botInput(seconds: number) {
-    if (!this.botTurn || !this.bot) return;
+    if (!this.botTurn) return;
     if (this.retreating && this.core.canMove) return this.bot.retreat(this.core.turn.remaining, seconds);
     if (this.canAct) return this.bot.step(seconds, this.core.turn.remaining);
   }
   private onPhase(phase: TurnPhase) {
     if (phase === 'TURN_START' && this.core.turn.phase === 'PLAYER_CONTROL' && this.core.canControl) {
-      if (this.botTurn) this.bot?.reset();
+      if (this.botTurn) this.bot.reset();
       this.emit({ type: 'turn-start' });
     }
     const result = this.core.result;
