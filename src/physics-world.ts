@@ -9,7 +9,7 @@ import { loadRapier } from './client-rapier';
 import { BattlePhysics, timestep } from './battle-physics';
 import { CharacterView } from './character-view';
 import { BattleCharacterArt, type CharacterArt } from './character-renderer';
-import { starterFighter, type FighterSelection } from './network/fighters-api';
+import type { FighterSelection } from './network/fighters-api';
 import { loadWeaponArt } from './weapon-art';
 import type { WeaponArt } from './weapon-art';
 import { ProjectileView } from './projectile-view';
@@ -27,12 +27,12 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
 
   cameraTarget(retreating: boolean) { return this.projectileView.cameraTarget(retreating); }
 
-  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue, fighter: FighterSelection) {
+  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue, fighter: FighterSelection, bot: FighterSelection) {
     const api = await loadRapier();
     const art = new BattleCharacterArt();
     let weaponArt: WeaponArt | undefined;
     try {
-      const [localArt, botArt] = await Promise.all([art.load(fighter), art.load(starterFighter)]);
+      const [localArt, botArt] = await Promise.all([art.load(fighter), art.load(bot)]);
       weaponArt = await loadWeaponArt();
       return new PhysicsWorld(api, scene, terrain, map, art, weaponArt, emit, localArt, botArt);
     } catch (error) {

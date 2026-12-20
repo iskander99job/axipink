@@ -139,18 +139,24 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
         const response = await send({ ...target, action });
         if (!response.ok) {
           const { error } = await response.json() as { error: string };
-          message = errors[error] ?? 'Не удалось сохранить выбор.';
+          if (send === request) message = errors[error] ?? 'Не удалось сохранить выбор.';
           return;
         }
-        apply(await response.json() as FightersState);
+        const next = await response.json() as FightersState;
+        if (send === request) apply(next);
       } catch {
+        if (send !== request) return;
         message = 'Не удалось подтвердить действие.';
         try {
           const response = await send();
-          if (response.ok) apply(await response.json() as FightersState);
+          if (response.ok) {
+            const next = await response.json() as FightersState;
+            if (send === request) apply(next);
+          }
         } catch { /* Retry on the next visit. */ }
       }
     })().finally(() => {
+      if (send !== request) return;
       pending = undefined;
       render();
     });
@@ -164,6 +170,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
     showGuest() {
       request = undefined;
       state = undefined;
+      pending = undefined;
       const base = { price_coins: 0, min_rank_id: 1, min_xp: 0 };
       show([{ ...base, fighter_key: 'bear', name: configs['../../assets/characters/bear/config.json'].name,
         selected_skin: 1, skins: ['Бурый', 'Северный', 'Лесной дух', 'Демон'].map((name, i) => ({

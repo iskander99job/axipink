@@ -87,6 +87,7 @@ export class BattleClient {
   private lastRequest = -Infinity;
   private readonly events = new EventTarget();
   private closed = false;
+  private matchHealth: 'waiting' | 'awaiting-snapshot' | 'ready' = 'waiting';
   private surrenderSubmitted = false;
   private surrenderUnconfirmed = false;
   private closeError?: Error;
@@ -120,10 +121,19 @@ export class BattleClient {
         this.inputHistory.observe(state, slot);
         this.received.push({ state, at, acknowledgedMove: move });
         if (this.received.length > 8) this.received.shift();
+        // A rejoining player gets the maxima in info and may first see the initialized loadouts.
+        if (this.matchHealth === 'awaiting-snapshot' || state.loadouts !== undefined || state.tick > 0 ||
+            state.phase !== 'BATTLE_START' || state.pauseMs !== undefined) {
+          this.matchHealth = 'ready';
+        }
         this.checkTerrain();
         this.finishSync();
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
+      room.onMessage('duel-health', (maxima: MatchInfo['fighterMaxHp']) => {
+        this.info.fighterMaxHp = maxima;
+        if (this.matchHealth === 'waiting') this.matchHealth = 'awaiting-snapshot';
+      }),
       room.onMessage('duel-profiles', (players: MatchInfo['players']) => { this.info.players = players; }),
     ];
     this.unsubscribers.push(room.onMessage('duel-busy', (state: { current: string | null; opponent: boolean }) => {
@@ -147,6 +157,7 @@ export class BattleClient {
   private opponentBusy = false;
 
   get latest() { return this.received.at(-1)?.state; }
+  get hasMatchHealth() { return this.matchHealth === 'ready'; }
   get disconnected() { return this.closed; }
   get disconnectMessage() {
     return this.closeError?.message ?? 'Соединение прервано';
@@ -552,7 +563,15 @@ export async function connectCreatorDuel(endpoint: string, seat: Parameters<Clie
         room.onLeave.remove(left);
         signal.removeEventListener('abort', abort);
       };
-      const unsubscribe = room.onMessage('info', (data: MatchInfo) => { clear(); resolve(data); });
+      // During rollout the client can also connect to the previous server.
+      const unsubscribe = room.onMessage('info', (data: MatchInfo | (Omit<MatchInfo, 'fighterMaxHp'> & { maxHp: number })) => {
+        clear();
+        if ('fighterMaxHp' in data) resolve(data);
+        else {
+          const { maxHp, ...match } = data;
+          resolve({ ...match, fighterMaxHp: match.fighters.map(() => maxHp) });
+        }
+      });
       const left = (code: number) => { clear(); reject(connectionError(code)); };
       const abort = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', abort, { once: true });

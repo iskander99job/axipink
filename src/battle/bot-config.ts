@@ -1,4 +1,5 @@
 export interface BotConfig {
+  healthPercent: readonly [number, number];
   delay: readonly [number, number];
   aimDegreesPerSecond: number;
   angleError: number;
@@ -10,6 +11,7 @@ export interface BotConfig {
 }
 
 export const easyBot: BotConfig = {
+  healthPercent: [85, 105],
   delay: [0.55, 1.25],
   aimDegreesPerSecond: 55,
   angleError: 4,
@@ -39,6 +41,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
   easy: easyBot,
   medium: {
     ...easyBot,
+    healthPercent: [95, 115],
     angleError: 2.4,
     powerError: 0.055,
     shotAngles: Array.from({ length: 23 }, (_, i) => 78 - i * 5),
@@ -51,6 +54,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
   },
   hard: {
     ...easyBot,
+    healthPercent: [105, 125],
     delay: [0.4, 0.9],
     aimDegreesPerSecond: 65,
     angleError: 0.9,
@@ -64,3 +68,11 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     },
   },
 };
+
+export function rollBotMaxHp(playerMaxHp: number, difficulty: BotDifficulty) {
+  const [minPercent, maxPercent] = botProfiles[difficulty].healthPercent;
+  const hpStep = 10;
+  const minStep = Math.max(1, Math.round(playerMaxHp * minPercent / (100 * hpStep)));
+  const maxStep = Math.max(1, Math.round(playerMaxHp * maxPercent / (100 * hpStep)));
+  return hpStep * (minStep + Math.floor(Math.random() * (maxStep - minStep + 1)));
+}

@@ -7,6 +7,7 @@ export interface PlayerProgress {
   rank: number | null;
   xp: number;
   coins: number;
+  maxHp: number;
   rankMinXp?: number | null;
   nextRankXp?: number | null;
 }
@@ -17,7 +18,8 @@ export class DuelInviteError extends Error {}
 export class DuelInvites {
   private readonly lastBattleKey: string;
 
-  constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
+  constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
+    private readonly authorizationLost: (status: 401 | 403) => void) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -31,14 +33,19 @@ export class DuelInvites {
   private async request(path: string, options: { signal: AbortSignal; method?: 'POST'; code?: string }) {
     const headers = new Headers(this.headers);
     if (options.code) headers.set('Content-Type', 'application/json');
+    let response: Response;
     try {
-      return await fetch(new URL(path, this.apiUrl), {
+      response = await fetch(new URL(path, this.apiUrl), {
         method: options.method, signal: options.signal, headers, cache: 'no-store',
         body: options.code ? JSON.stringify({ code: options.code }) : undefined,
       });
     } catch {
       throw new DuelInviteError('Не удалось связаться с сервером поединков. Проверьте соединение.');
     }
+    const accountChecked = path === '/api/player' ||
+      (options.method === 'POST' && (path === '/api/duel-invites' || path === '/api/duel-invites/open'));
+    if (response.status === 401 || (response.status === 403 && accountChecked)) this.authorizationLost(response.status);
+    return response;
   }
 
   private checkResponse(response: Response, fallback: string) {
@@ -71,6 +78,7 @@ export class DuelInvites {
       }
     }
     if (response.status === 400 || response.status === 410) throw new DuelInviteError(invalidDuelInvite);
+    if (response.status === 403 && 'id' in entry) throw new DuelInviteError('Нет доступа к этому поединку.');
     this.checkResponse(response, 'Не удалось открыть дуэль.');
 
     const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string; kind?: string };

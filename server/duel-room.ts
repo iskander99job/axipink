@@ -256,7 +256,7 @@ export class CreatorRoom extends Room {
   private matchInfo(slot: number): MatchInfo {
     const { players, fighters } = this.rules.core.participants;
     return { mapId: this.mapId, slot, players: players.map((player, index) => ({ ...player, ...this.profiles[index] })),
-      fighters, maxHp: duelConfig.maxHp };
+      fighters, fighterMaxHp: fighters.map(({ id }) => this.rules.core.health.maxHp(id)) };
   }
 
   private sendTerrain(client: Client) {
@@ -295,9 +295,13 @@ export class CreatorRoom extends Room {
           current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
         });
       }
-      if (!status.loadouts || !status.teleportStock) return;
-      this.loadouts = status.loadouts;
-      this.physics.setLoadouts(this.loadouts, status.teleportStock);
+      const { loadouts, teleportStock, fighterMaxHp } = status;
+      if (!loadouts || !teleportStock || !fighterMaxHp) return;
+      const { players } = this.rules.core.participants;
+      this.rules.core.initializeHealth(players.map(({ name }, slot) => ({ name, maxHp: fighterMaxHp[slot] })));
+      this.loadouts = loadouts;
+      this.physics.setLoadouts(loadouts, teleportStock);
+      this.broadcast('duel-health', fighterMaxHp);
       this.inviteTimeout?.clear();
     } catch {
       void this.disconnect();

@@ -271,7 +271,13 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     arsenal = undefined;
     inventory.forEach((_, index) => catalog.setRank(index));
     balanceAvailable = false;
+    purchasePending = undefined;
+    busy = false;
+    stockCount.value = stockCount.defaultValue;
+    stockPrice.textContent = '';
+    stockButton.removeAttribute('aria-label');
     message = 'Для покупок войдите через MAX.';
+    catalog.select(0);
     showContent();
   }
 
@@ -331,7 +337,10 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
 
   function startPurchase(target: ArsenalPurchase) {
     if (purchasePending) return;
-    purchasePending = purchase(target).finally(() => { purchasePending = undefined; });
+    const job = purchase(target).finally(() => {
+      if (purchasePending === job) purchasePending = undefined;
+    });
+    purchasePending = job;
   }
 
   upgradeButton.addEventListener('click', () => {

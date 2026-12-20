@@ -127,9 +127,9 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly notice = new OnlineNotice();
   private noticeStatus?: string;
   private noticeMessage?: string;
-  private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.maxHp;
+  private readonly hpAt = (slot: number) => this.network.hasMatchHealth ? this.network.latest?.fighters[slot].hp : undefined;
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
-  private lastHp: number[];
+  private lastHp: (number | undefined)[];
   private interval?: number;
   private inputHeartbeat?: number;
   private direction: CharacterCommand['direction'] = 0;
@@ -156,21 +156,23 @@ export class RemoteBattle implements WeaponInputPort {
   private resultAnnounced = false;
   private backgroundExplosion = false;
   private disposed = false;
+  private fighterMaxHp: readonly number[];
   private appearances: (typeof starterFighter)[];
 
   private constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt,
     initialArt: CharacterArt[], appearances: (typeof starterFighter)[], inventory?: Promise<readonly WeaponLevel[]>) {
-    const { players, fighters, slot, maxHp } = network.info;
+    const { players, fighters, slot, fighterMaxHp } = network.info;
     world.addChild(this.layer);
     this.appearances = appearances;
+    this.fighterMaxHp = fighterMaxHp;
     this.fighters = fighters.map((_, index) => new RemoteFighter(initialArt[index], index, this.layer));
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
-    this.hud = new BattleHud(world, players, fighters, maxHp, players[slot].id,
+    this.hud = new BattleHud(world, players, fighters, (_, index) => fighterMaxHp[index], players[slot].id,
       () => !this.network.canSurrender, () => this.openInventory(), (weapon) =>
         this.localTurn && this.network.latest?.phase === 'PLAYER_CONTROL' &&
-        this.network.send({ type: 'equip', weapon }), () => this.network.surrender(), inventory);
+        this.network.send({ type: 'equip', weapon }), () => this.network.surrender(), inventory, 'online-duel');
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
 
@@ -564,7 +566,12 @@ export class RemoteBattle implements WeaponInputPort {
   renderHud(now: number, shake: { x: number; y: number }) {
     const state = this.network.latest;
     if (!state) return;
-    const { players } = this.network.info;
+    const { players, fighterMaxHp } = this.network.info;
+    if (this.network.hasMatchHealth && this.fighterMaxHp !== fighterMaxHp) {
+      this.fighterMaxHp = fighterMaxHp;
+      this.hud.setMaximums(fighterMaxHp);
+      this.lastHp = this.fighters.map((_, slot) => this.hpAt(slot));
+    }
     this.hud.setPlayers(players);
     const slot = this.network.info.slot;
     this.hud.setWeapons(state.loadouts?.[slot] ?? { bazooka: state.bazookaLevels?.[slot] ?? 1 },
@@ -581,7 +588,8 @@ export class RemoteBattle implements WeaponInputPort {
     });
     this.fighters.forEach(({ view }, slot) => {
       const hp = this.hpAt(slot);
-      if (hp < this.lastHp[slot]) this.hud.damage(this.lastHp[slot] - hp, view.x, view.y);
+      const previous = this.lastHp[slot];
+      if (hp !== undefined && previous !== undefined && hp < previous) this.hud.damage(previous - hp, view.x, view.y);
       this.lastHp[slot] = hp;
     });
     const pauseStatus = this.network.pauseStatus;
@@ -599,7 +607,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.wind = state.wind;
     hud.result = state.result;
     hud.rewards = state.rewards;
-    hud.pauseStatus = noticeStatus;
+    hud.pauseStatus = pauseStatus;
     hud.surrenderRecovery = this.network.surrenderNeedsRecovery;
     hud.disconnected = hud.surrenderRecovery ? 'Не удалось получить результат. Проверьте поединок.'
       : !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;

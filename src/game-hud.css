@@ -53,21 +53,17 @@
   aspect-ratio: 1;
   box-sizing: border-box;
   border: 1px solid #ecf8ff40;
-  background: #182f406b;
+  background: #182f406b center / 100% no-repeat;
   font-size: clamp(19px, 3.1cqw, 34px);
-}
-
-.avatar-player {
-  background: #182f406b url('./assets/characters/bear/level1/bear.svg') center / 100% no-repeat;
-}
-
-.avatar-opponent {
-  background: #182f406b url('./assets/characters/bear/level1/showcase/portrait.svg') center / 100% no-repeat;
 }
 
 .fighter-stats { flex: 1; min-width: 0; }
 
-#game-shell[data-mobile="true"] .fighter .health { width: calc(100% / 1.5); }
+#game-shell[data-mobile="true"] .fighter .health {
+  width: min(100%, max(calc(100% / 1.5), 11ch));
+  font-size: clamp(8px, 1.6cqw, 18px);
+  padding-inline: 2px;
+}
 .fighter-right .health { margin-inline-start: auto; }
 
 .fighter .health {
@@ -104,6 +100,11 @@
   position: relative;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px #172c39b3;
+}
+
+.duel-health-value {
+  display: block;
+  min-height: 1lh;
 }
 
 .nickname {

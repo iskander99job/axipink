@@ -1,10 +1,12 @@
+import type { ClaimMissionReward } from './battle/mission-rewards';
 import type { BattleInventoryItem } from './weapon-config';
-import { starterFighter, type FighterSelection } from './network/fighters-api';
+import { starterFighter } from './network/fighters-api';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
-import type { BotDifficulty } from './battle/bot-config';
-import { BattleSession } from './battle-session';
+import { rollBotMaxHp, type BotDifficulty } from './battle/bot-config';
+import { duelConfig } from './battle/battle-config';
+import { BattleSession, type MissionParameters, type MissionPlayerProfile } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
@@ -23,16 +25,28 @@ import './game-hud.css';
 
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
-  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>) {
-  return startBattle(orientation, returnToMenu, mapId, difficulty, undefined, restartMission, fighter, inventory);
+  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>,
+  claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile, playerMaxHp = duelConfig.maxHp, signal?: AbortSignal) {
+  const mission: MissionParameters = {
+    difficulty,
+    player: { maxHp: playerMaxHp, appearance: fighter },
+    bot: {
+      maxHp: rollBotMaxHp(playerMaxHp, difficulty),
+      appearance: { ...starterFighter, skin: 1 + Math.floor(Math.random() * 4) },
+    },
+  };
+  return startBattle(orientation, returnToMenu, mapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
 }
 
 export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly BattleInventoryItem[]>) {
-  return startBattle(orientation, returnToMenu, network.info.mapId, undefined, { network, signal }, undefined, starterFighter, inventory);
+  return startBattle(orientation, returnToMenu, network.info.mapId, { network, signal }, undefined, inventory);
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: (reopenDuel?: boolean) => void, mapId: MapId,
-  difficulty?: BotDifficulty, online?: { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, fighter: FighterSelection = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>) {
+  mode: MissionParameters | { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, inventory?: Promise<readonly BattleInventoryItem[]>,
+  claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile, missionSignal?: AbortSignal) {
+  const online = 'network' in mode ? mode : undefined;
+  const mission = 'difficulty' in mode ? mode : undefined;
   const viewport = document.querySelector<HTMLElement>('#viewport')!;
   const orientationRoot = new OrientationRoot();
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
@@ -41,6 +55,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   let followCamera = true;
   if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
   const mapConfig = maps[mapId];
+  missionSignal?.throwIfAborted();
   const map = await createMap(mapId);
   const { world, backgroundLayer, resizeBackground, terrainLayer, mapWidth, mapHeight } = map;
   orientationRoot.mount(backgroundLayer, world);
@@ -48,6 +63,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     orientationRoot.destroy({ children: true });
     map.dispose();
   };
+  if (missionSignal?.aborted) {
+    disposeMap();
+    missionSignal.throwIfAborted();
+  }
   const renderer = await createRenderer(true, mapConfig).catch((error: unknown) => {
     disposeMap();
     throw error;
@@ -55,6 +74,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   let terrain: DestructibleTerrain | undefined;
   let physics: PhysicsWorld | undefined;
   let remote: RemoteBattle | undefined;
+  let missionInventory: readonly BattleInventoryItem[] = [];
   const effects = new EffectsManager(world);
   const audio = new AudioManager();
   const emit: EmitCue = (cue) => {
@@ -63,15 +83,21 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   };
   try {
     online?.signal.throwIfAborted();
+    missionSignal?.throwIfAborted();
     terrain = await DestructibleTerrain.load(mapId, world, terrainLayer, mapWidth, mapHeight);
-    if (online) {
+    if ('network' in mode) {
       const { RemoteBattle } = await import('./network/remote-battle');
-      remote = await RemoteBattle.load(online.network, world, terrain, emit, online.signal, inventory);
+      remote = await RemoteBattle.load(mode.network, world, terrain, emit, mode.signal, inventory);
     } else {
-      physics = await PhysicsWorld.load(world, terrain, mapConfig, emit, fighter);
+      missionSignal?.throwIfAborted();
+      physics = await PhysicsWorld.load(world, terrain, mapConfig, emit, mode.player.appearance, mode.bot.appearance);
+      missionSignal?.throwIfAborted();
+      missionInventory = await inventory ?? [];
+      missionSignal?.throwIfAborted();
     }
     map.bringWaterToFront();
   } catch (error) {
+    physics?.dispose();
     terrain?.dispose();
     effects.dispose();
     audio.dispose();
@@ -275,7 +301,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
-    document.querySelector<HTMLButtonElement>('#leave-duel')!.hidden = true;
+    leaveDuel.hidden = true;
+    unsubscribeLeaveDuel?.();
     cancelAnimationFrame(frameId);
     resetGestures();
     characterInput.dispose();
@@ -304,9 +331,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   }
 
   const leaveDuel = document.querySelector<HTMLButtonElement>('#leave-duel')!;
-  leaveDuel.hidden = !online;
-  if (!leaveDuel.hidden) {
+  const canLeaveDuel = () => !disposed && !!online?.network.latest &&
+    !online.network.hasMatchHealth && !remote?.finished;
+  const syncLeaveDuel = () => { leaveDuel.hidden = !canLeaveDuel(); };
+  const unsubscribeLeaveDuel = online?.network.onChange(syncLeaveDuel);
+  syncLeaveDuel();
+  if (online) {
     leaveDuel.addEventListener('click', () => {
+      if (!canLeaveDuel()) return;
       dispose();
       returnToMenu();
     }, { signal: presentationInput.signal });
@@ -336,10 +368,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   document.addEventListener('visibilitychange', syncVisibility, { signal: presentationInput.signal });
   try {
     document.body.dataset.mode = 'battle';
-    if (physics) {
+    if (physics && mission) {
       characterInput.clear();
       weaponInput.cancel();
-      battle = new BattleSession(physics, world, inputLocked, emit, difficulty, fighter, await inventory, weaponInput.cancel);
+      missionSignal?.throwIfAborted();
+      battle = new BattleSession(physics, world, inputLocked, emit, mission, missionInventory, weaponInput.cancel, claimMissionReward, profile);
     }
     orientation.bridge.setBattleActive(remote ? !remote.finished : true);
     // Draw the scene before returning to the lobby, which then dismisses the loading dialog.

@@ -50,9 +50,9 @@
             <section class="showcase" aria-label="Здоровье бойца">
               <div class="preview-shadow bear-preview-shadow" aria-hidden="true"></div>
               <img draggable="false" class="bear" data-lobby-fighter src="/src/generated/characters/bear/level1.svg" alt="Медведь">
-              <div class="power" aria-label="100 единиц здоровья">
+              <div class="power" id="menu-player-health-label" aria-label="100 единиц здоровья">
                 <img draggable="false" src="/src/assets/ui/IconGroup_StatsIcon_Fist.png" alt="">
-                <span>100 HP</span>
+                <span id="menu-player-health">100 HP</span>
               </div>
             </section>
 
@@ -220,20 +220,20 @@
               <section id="mode-missions" class="game-mode-panel" role="tabpanel" aria-labelledby="mode-tab-missions" inert>
                 <button class="game-mode-mission" type="button" data-difficulty="easy">
                   <span>Легко</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+30</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+10</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false"><span data-mission-reward="coins"></span></span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="" draggable="false"><span data-mission-reward="xp"></span></span>
                   <span class="game-mode-arrow" aria-hidden="true"></span>
                 </button>
                 <button class="game-mode-mission" type="button" data-difficulty="medium">
                   <span>Средне</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+60</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+20</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false"><span data-mission-reward="coins"></span></span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="" draggable="false"><span data-mission-reward="xp"></span></span>
                   <span class="game-mode-arrow" aria-hidden="true"></span>
                 </button>
                 <button class="game-mode-mission" type="button" data-difficulty="hard">
                   <span>Сложно</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false">+120</span>
-                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="Короны" draggable="false">+40</span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/Icon_ColorIcon_Coin_l.png" alt="Монеты" draggable="false"><span data-mission-reward="coins"></span></span>
+                  <span class="game-mode-reward"><img src="/src/assets/ui/game-modes/reward-crown.svg" alt="" draggable="false"><span data-mission-reward="xp"></span></span>
                   <span class="game-mode-arrow" aria-hidden="true"></span>
                 </button>
               </section>
@@ -424,6 +424,7 @@
               <div id="result-art-win" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#fff0cc"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#f5ad43" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#ffca60"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#ffb849"/><path d="M80 75 V91 M59 94 H101" stroke="#f0a638" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#ffe7a0"/></svg></div>
               <div id="result-art-lose" aria-hidden="true" hidden><svg class="result-art" viewBox="0 0 160 110" aria-hidden="true"><circle cx="80" cy="55" r="52" fill="#ededf7"/><path d="M47 22 H26 V40 Q26 62 52 62 M113 22 H134 V40 Q134 62 108 62" fill="none" stroke="#aeb7cf" stroke-width="9" stroke-linejoin="round"/><path d="M45 13 H115 V42 Q115 75 80 75 Q45 75 45 42Z" fill="#b8c2d9"/><path d="M80 13 H115 V42 Q115 75 80 75Z" fill="#a4afcb"/><path d="M80 75 V91 M59 94 H101" stroke="#9eaac6" stroke-width="12" stroke-linecap="round"/><path d="M80 25 L87 39 L103 41 L91 52 L94 67 L80 60 L66 67 L69 52 L57 41 L73 39Z" fill="#e1e5f0"/></svg></div>
               <strong id="battle-result-text" role="status"></strong>
+              <p id="mission-reward-status" role="status" hidden></p>
               <div class="game-popup-actions">
                 <button id="battle-restart" type="button">Новый бой</button>
                 <button id="battle-recover" type="button" hidden>Проверить поединок</button>
