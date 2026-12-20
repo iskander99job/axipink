@@ -19,7 +19,7 @@ export class DuelInvites {
   private readonly lastBattleKey: string;
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
-    private readonly authorizationLost: () => void) {
+    private readonly authorizationLost: (status: 401 | 403) => void) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -42,7 +42,9 @@ export class DuelInvites {
     } catch {
       throw new DuelInviteError('Не удалось связаться с сервером поединков. Проверьте соединение.');
     }
-    if (response.status === 401 || (path === '/api/player' && response.status === 403)) this.authorizationLost();
+    const accountChecked = path === '/api/player' ||
+      (options.method === 'POST' && (path === '/api/duel-invites' || path === '/api/duel-invites/open'));
+    if (response.status === 401 || (response.status === 403 && accountChecked)) this.authorizationLost(response.status);
     return response;
   }
 
@@ -76,6 +78,7 @@ export class DuelInvites {
       }
     }
     if (response.status === 400 || response.status === 410) throw new DuelInviteError(invalidDuelInvite);
+    if (response.status === 403 && 'id' in entry) throw new DuelInviteError('Нет доступа к этому поединку.');
     this.checkResponse(response, 'Не удалось открыть дуэль.');
 
     const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string; kind?: string };

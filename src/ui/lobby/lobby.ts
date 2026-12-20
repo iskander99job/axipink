@@ -77,7 +77,7 @@ function showFighter(fighter: FighterSelection) {
 interface PlayerRequests {
   arsenal: RequestArsenal;
   fighters: RequestFighters;
-  claimMissionReward: (difficulty: BotDifficulty) => Promise<DuelReward>;
+  claimMissionReward: (difficulty: BotDifficulty) => Promise<DuelReward | undefined>;
 }
 
 let missionPlayerProfile: MissionPlayerProfile | undefined;
@@ -278,6 +278,7 @@ const menuPlayerHealth = menu.querySelector<HTMLElement>('#menu-player-health')!
 const menuPlayerHealthLabel = menu.querySelector<HTMLElement>('#menu-player-health-label')!;
 let playerMaxHp = battleConfig.maxHp;
 let profileSessionRevision = 0;
+let missionLoad: AbortController | undefined;
 let progressRevision = 0;
 let progressUpdate: Promise<unknown> | undefined;
 let progressStale = false;
@@ -312,6 +313,7 @@ const experienceLabel = profileExperience.querySelector('span')!;
 
 function resetProfile() {
   profileSessionRevision++;
+  missionLoad?.abort();
   requestedInitData = undefined;
   missionPlayerProfile = undefined;
   duelInvites = undefined;
@@ -625,10 +627,10 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
       id: string; fighter?: FighterSelection;
     };
     if (profileSessionRevision !== sessionRevision) return;
-    function authorizationLost() {
+    function authorizationLost(status: 401 | 403) {
       if (profileSessionRevision !== sessionRevision) return;
       resetProfile();
-      showProfileStatus('Сессия MAX недействительна. Войдите снова через MAX.');
+      showProfileStatus(status === 403 ? 'Аккаунт недоступен.' : 'Сессия MAX недействительна. Войдите снова через MAX.');
     }
     duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost);
     const invites = duelInvites;
@@ -662,7 +664,7 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
         credentials: 'omit',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      if (result.status === 401 || result.status === 403) authorizationLost();
+      if (result.status === 401 || result.status === 403) authorizationLost(result.status);
       return result;
     }
     return {
@@ -670,6 +672,7 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
       fighters: (action, signal) => send('/api/player/fighters', action, signal),
       claimMissionReward(difficulty) {
         return trackProgress(invites, async revision => {
+          if (profileSessionRevision !== sessionRevision) return;
           const response = await send('/api/player/missions/reward', { difficulty });
           if (!response.ok) throw Error('Не удалось подтвердить начисление награды');
           const reward = await response.json() as DuelReward;
@@ -697,19 +700,22 @@ const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 
 async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   if (pending || close.disabled) return;
+  const sessionRevision = profileSessionRevision;
+  const attempt = missionLoad = new AbortController();
+  const { signal } = attempt;
   close.disabled = true;
   for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    const sessionRevision = profileSessionRevision;
+    signal.throwIfAborted();
     const session = await playerSession;
     let retried = false;
     for (;;) {
-      if (profileSessionRevision !== sessionRevision) throw Error('Игровой профиль изменился.');
+      signal.throwIfAborted();
       const update = progressUpdate;
       await update;
-      if (profileSessionRevision !== sessionRevision) throw Error('Игровой профиль изменился.');
+      signal.throwIfAborted();
       if (update !== progressUpdate) continue;
       const invites = duelInvites;
       if (!progressStale || !invites) break;
@@ -720,12 +726,19 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, loadBattleInventory(), async () => session?.claimMissionReward(difficulty), missionPlayerProfile, playerMaxHp);
+    }, mapId, lobbyFighter, loadBattleInventory(signal),
+    async () => profileSessionRevision === sessionRevision ? session?.claimMissionReward(difficulty) : undefined,
+    missionPlayerProfile, playerMaxHp, signal);
     hideLobby();
   } catch (error) {
+    if (signal.aborted) {
+      showLobby();
+      return;
+    }
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');
     console.error(error);
   } finally {
+    missionLoad = undefined;
     close.disabled = false;
     for (const button of missions) button.disabled = false;
   }
