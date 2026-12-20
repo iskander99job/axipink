@@ -111,6 +111,7 @@ export class BattleClient {
         this.finishSync();
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
+      room.onMessage('duel-health', (maxima: MatchInfo['fighterMaxHp']) => { this.info.fighterMaxHp = maxima; }),
       room.onMessage('duel-profiles', (players: MatchInfo['players']) => { this.info.players = players; }),
     ];
     this.unsubscribers.push(room.onMessage('duel-busy', (state: { current: string | null; opponent: boolean }) => {
@@ -538,7 +539,15 @@ export async function connectCreatorDuel(endpoint: string, seat: Parameters<Clie
         room.onLeave.remove(left);
         signal.removeEventListener('abort', abort);
       };
-      const unsubscribe = room.onMessage('info', (data: MatchInfo) => { clear(); resolve(data); });
+      // During rollout the client can also connect to the previous server.
+      const unsubscribe = room.onMessage('info', (data: MatchInfo | (Omit<MatchInfo, 'fighterMaxHp'> & { maxHp: number })) => {
+        clear();
+        if ('fighterMaxHp' in data) resolve(data);
+        else {
+          const { maxHp, ...match } = data;
+          resolve({ ...match, fighterMaxHp: match.fighters.map(() => maxHp) });
+        }
+      });
       const left = (code: number) => { clear(); reject(connectionError(code)); };
       const abort = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', abort, { once: true });

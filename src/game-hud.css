@@ -59,7 +59,11 @@
 
 .fighter-stats { flex: 1; min-width: 0; }
 
-#game-shell[data-mobile="true"] .fighter .health { width: calc(100% / 1.5); }
+#game-shell[data-mobile="true"] .fighter .health {
+  width: min(100%, max(calc(100% / 1.5), 11ch));
+  font-size: clamp(8px, 1.6cqw, 18px);
+  padding-inline: 2px;
+}
 .fighter-right .health { margin-inline-start: auto; }
 
 .fighter .health {

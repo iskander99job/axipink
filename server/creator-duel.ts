@@ -88,14 +88,30 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
       AND (creator_id=ANY($2::uuid[]) OR opponent_id=ANY($2::uuid[]))`, [id, participants]);
     const busy = participants.map(player => player && rows.find(row =>
       row.creator_id === player || row.opponent_id === player)?.battle_id);
-    const start = invite.opponent_id && !busy.some(Boolean) && ready();
-    if (start) {
+    let fighterMaxHp: number[] | undefined;
+    if (invite.opponent_id && !busy.some(Boolean) && ready()) {
+      const { rows: health } = await db.query<{ id: string; max_hp: number }>(`
+        SELECT p.id, rank.max_hp
+        FROM players p
+        JOIN LATERAL (
+          SELECT max_hp FROM ranks WHERE min_xp <= p.xp ORDER BY min_xp DESC LIMIT 1
+        ) rank ON true
+        WHERE p.id=ANY($1::uuid[])`, [participants]);
+      if (ready()) {
+        fighterMaxHp = participants.map(id => {
+          const fighter = health.find(player => player.id === id);
+          if (!fighter) throw Error('Ранг участника дуэли недоступен.');
+          return fighter.max_hp;
+        });
+      }
+    }
+    if (fighterMaxHp) {
       const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
       if (!updated.rowCount) return { expired: true };
     }
     await db.query('COMMIT');
     committed = true;
-    return { busy, start };
+    return { busy, fighterMaxHp };
   } finally {
     try { if (!committed) await db.query('ROLLBACK'); }
     finally { db.release(); }

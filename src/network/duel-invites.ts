@@ -7,6 +7,7 @@ export interface PlayerProgress {
   rank: number | null;
   xp: number;
   coins: number;
+  maxHp: number;
   rankMinXp?: number | null;
   nextRankXp?: number | null;
 }

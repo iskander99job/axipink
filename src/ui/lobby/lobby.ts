@@ -1,6 +1,7 @@
 import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
+import { duelConfig as battleConfig } from '../../battle/battle-config';
 import type { MissionPlayerProfile } from '../../battle-session';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { DuelReward } from '../../network/duel-config';
@@ -260,6 +261,29 @@ function showProfile(profile: UserProfile) {
 
 let duelInvites: DuelInvites | undefined;
 let requestedInitData: string | undefined;
+const menuPlayerHealth = menu.querySelector<HTMLElement>('#menu-player-health')!;
+let playerMaxHp = battleConfig.maxHp;
+let progressUpdate: Promise<unknown> | undefined;
+let progressStale = false;
+
+function showMaxHp(maxHp = battleConfig.maxHp) {
+  playerMaxHp = maxHp;
+  menuPlayerHealth.textContent = `${maxHp} HP`;
+}
+
+async function refreshProgress(invites: DuelInvites) {
+  const player = await invites.progress();
+  if (invites !== duelInvites) return;
+  showProgress(player);
+  progressStale = false;
+}
+
+function trackProgress<T>(invites: DuelInvites, update: () => Promise<T>) {
+  if (invites === duelInvites) progressStale = true;
+  const job = update();
+  if (invites === duelInvites) progressUpdate = job.catch(() => {});
+  return job;
+}
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
@@ -273,6 +297,14 @@ const orientation = new OrientationManager(
 
     const initData = bridge.initData;
     if (initData && requestedInitData === initData) return;
+    requestedInitData = initData || undefined;
+    missionPlayerProfile = undefined;
+    duelInvites = undefined;
+    playerSession = undefined;
+    progressUpdate = undefined;
+    progressStale = false;
+    showMaxHp();
+    inviteScreenRevision++;
     const profile = bridge.profile;
     showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
     const apiUrl = import.meta.env.VITE_API_URL?.trim();
@@ -282,10 +314,6 @@ const orientation = new OrientationManager(
       return;
     }
 
-    requestedInitData = initData;
-    missionPlayerProfile = undefined;
-    duelInvites = undefined;
-    inviteScreenRevision++;
     showProfileStatus();
     const session = playerSession = loadPlayer(initData, apiUrl);
     void session.then(() => {
@@ -300,6 +328,7 @@ const orientation = new OrientationManager(
 orientation.bridge.ready();
 
 function showProgress(player: PlayerProgress) {
+  showMaxHp(player.maxHp);
   const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
   rank.hidden = typeof player.rank !== 'number';
   if (typeof player.rank === 'number') {
@@ -347,6 +376,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     }
     if ('outcome' in opened) {
       invites.rememberBattle();
+      void trackProgress(invites, () => refreshProgress(invites)).catch(console.error);
       dialogs.error(opened.outcome, 'Результат дуэли');
       return;
     }
@@ -361,9 +391,9 @@ async function openCreatorDuel(entry: DuelEntry) {
     await startOnlineBattle(orientation, battle, signal, reopenDuel => {
       if (battle.latest?.result) {
         invites.rememberBattle();
-        void invites.progress().then(player => {
-          if (invites === duelInvites) showProgress(player);
-        }).catch(() => dialogs.error('Не удалось обновить профиль. Откройте игру ещё раз.'));
+        void trackProgress(invites, () => refreshProgress(invites)).catch(() => {
+          if (invites === duelInvites) dialogs.error('Не удалось обновить профиль.');
+        });
       }
       showLobby();
       if (reopenDuel) {
@@ -578,16 +608,14 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
     return {
       arsenal: (purchase, signal) => send(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', purchase, signal),
       fighters: (action, signal) => send('/api/player/fighters', action, signal),
-      async claimMissionReward(difficulty) {
-        const response = await send('/api/player/missions/reward', { difficulty });
-        if (!response.ok) throw Error('Не удалось подтвердить начисление награды');
-        const reward = await response.json() as DuelReward;
-        void send('/api/player').then(async profileResponse => {
-          if (!profileResponse.ok) return;
-          const progress = await profileResponse.json() as PlayerProgress;
-          if (requestedInitData === initData && invites === duelInvites) showProgress(progress);
-        }).catch(() => {});
-        return reward;
+      claimMissionReward(difficulty) {
+        return trackProgress(invites, async () => {
+          const response = await send('/api/player/missions/reward', { difficulty });
+          if (!response.ok) throw Error('Не удалось подтвердить начисление награды');
+          const reward = await response.json() as DuelReward;
+          if (invites === duelInvites) await refreshProgress(invites).catch(console.error);
+          return reward;
+        });
       },
     };
   } catch {
@@ -614,11 +642,16 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    const session = playerSession;
+    const sessionPromise = playerSession;
+    const session = await sessionPromise;
+    await progressUpdate;
+    const invites = duelInvites;
+    if (progressStale && invites) await refreshProgress(invites);
+    if (playerSession !== sessionPromise) throw Error('Игровой профиль изменился.');
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, loadBattleInventory(), async () => (await session)?.claimMissionReward(difficulty), missionPlayerProfile);
+    }, mapId, lobbyFighter, loadBattleInventory(), async () => session?.claimMissionReward(difficulty), missionPlayerProfile, playerMaxHp);
     hideLobby();
   } catch (error) {
     dialogs.error('Не удалось запустить бой. Попробуйте ещё раз.');

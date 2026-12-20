@@ -34,7 +34,7 @@ export interface MatchInfo {
   slot: number;
   players: readonly Player[];
   fighters: readonly Fighter[];
-  maxHp: number;
+  fighterMaxHp: readonly number[];
 }
 
 export type FighterPose = ReturnType<CharacterController['animationFrame']> & {

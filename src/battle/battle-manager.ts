@@ -20,7 +20,8 @@ export type BattleResult = { winnerId: string } | { draw: true };
 export class BattleManager {
   readonly participants: PlayerManager;
   readonly turn: TurnManager;
-  readonly health: HealthSystem;
+  private healthSystem: HealthSystem;
+  private initialHealthLocked = false;
   private readonly firstPlayerId?: string;
   private readonly damage = new DamageSystem();
   result?: BattleResult;
@@ -29,11 +30,23 @@ export class BattleManager {
     this.participants = new PlayerManager(config.participants, createId);
     const { players } = this.participants;
     this.firstPlayerId = players[config.firstPlayerSlot ?? Math.floor(random() * players.length)]?.id;
-    this.health = new HealthSystem(this.participants.fighters.map(({ id }, slot) => ({
-      id,
-      maxHp: config.participants[slot].maxHp ?? config.maxHp,
-    })));
+    this.healthSystem = this.createHealth(config.participants);
     this.turn = new TurnManager(config, random);
+  }
+
+  get health() { return this.healthSystem; }
+
+  initializeHealth(participants: BattleConfig['participants']) {
+    if (this.initialHealthLocked || this.turn.phase !== 'BATTLE_START') throw Error('Battle health is already locked.');
+    this.healthSystem = this.createHealth(participants);
+    this.initialHealthLocked = true;
+  }
+
+  private createHealth(participants: BattleConfig['participants']) {
+    return new HealthSystem(this.participants.fighters.map(({ id }, slot) => ({
+      id,
+      maxHp: participants[slot].maxHp ?? this.config.maxHp,
+    })));
   }
 
   get activeFighter() {

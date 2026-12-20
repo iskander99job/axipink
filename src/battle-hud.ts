@@ -86,12 +86,12 @@ export class BattleHud {
   private surrenderErrorUntil = 0;
 
   constructor(private readonly world: Container, players: readonly HudPlayer[],
-    private readonly fighters: readonly Fighter[], maxHpFor: (fighter: Fighter) => number,
+    private readonly fighters: readonly Fighter[], maxHpFor: (fighter: Fighter, slot: number) => number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
     onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
-    for (const fighter of fighters) {
+    for (const [slot, fighter] of fighters.entries()) {
       const player = players.find(({ id }) => id === fighter.ownerId)!;
       const tag = document.createElement('div');
       tag.className = 'fighter-label';
@@ -113,7 +113,7 @@ export class BattleHud {
       const health = document.createElement('div');
       health.className = 'health';
       const bar = document.createElement('progress');
-      bar.max = maxHpFor(fighter);
+      bar.max = maxHpFor(fighter, slot);
       const value = document.createElement('span');
       value.setAttribute('aria-hidden', 'true');
       health.append(bar, value);
@@ -236,6 +236,13 @@ export class BattleHud {
       slot.removeAttribute('title');
       slot.setAttribute('aria-hidden', 'true');
     }
+  }
+
+  setMaximums(maxima: readonly number[]) {
+    this.scores.forEach((score, slot) => {
+      score.hp.max = maxima[slot];
+      score.lastHp = undefined;
+    });
   }
 
   setPlayers(players: readonly HudPlayer[]) {

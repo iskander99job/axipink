@@ -116,7 +116,7 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly notice = new OnlineNotice();
   private noticeStatus?: string;
   private noticeMessage?: string;
-  private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.maxHp;
+  private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.fighterMaxHp[slot];
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
   private lastHp: number[];
   private interval?: number;
@@ -142,18 +142,20 @@ export class RemoteBattle implements WeaponInputPort {
   private aimChanged = false;
   private resultAnnounced = false;
   private disposed = false;
+  private fighterMaxHp: readonly number[];
   private appearances: (typeof starterFighter)[];
 
   private constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt,
     initialArt: CharacterArt[], appearances: (typeof starterFighter)[], inventory?: Promise<readonly WeaponLevel[]>) {
-    const { players, fighters, slot, maxHp } = network.info;
+    const { players, fighters, slot, fighterMaxHp } = network.info;
     world.addChild(this.layer);
     this.appearances = appearances;
+    this.fighterMaxHp = fighterMaxHp;
     this.fighters = fighters.map((_, index) => new RemoteFighter(initialArt[index], index, this.layer));
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
-    this.hud = new BattleHud(world, players, fighters, () => maxHp, players[slot].id,
+    this.hud = new BattleHud(world, players, fighters, (_, index) => fighterMaxHp[index], players[slot].id,
       () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender(), inventory);
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
@@ -493,7 +495,12 @@ export class RemoteBattle implements WeaponInputPort {
   renderHud(now: number, shake: { x: number; y: number }) {
     const state = this.network.latest;
     if (!state) return;
-    const { players } = this.network.info;
+    const { players, fighterMaxHp } = this.network.info;
+    if (this.fighterMaxHp !== fighterMaxHp) {
+      this.fighterMaxHp = fighterMaxHp;
+      this.hud.setMaximums(fighterMaxHp);
+      this.lastHp = this.fighters.map((_, slot) => this.hpAt(slot));
+    }
     this.hud.setPlayers(players);
     players.forEach(({ appearance }, slot) => {
       if (!appearance || this.appearances[slot] === appearance) return;
