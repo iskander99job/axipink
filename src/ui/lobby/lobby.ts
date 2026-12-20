@@ -262,42 +262,45 @@ function showProfile(profile: UserProfile) {
 let duelInvites: DuelInvites | undefined;
 let requestedInitData: string | undefined;
 const menuPlayerHealth = menu.querySelector<HTMLElement>('#menu-player-health')!;
+const menuPlayerHealthLabel = menu.querySelector<HTMLElement>('#menu-player-health-label')!;
 let playerMaxHp = battleConfig.maxHp;
+let profileSessionRevision = 0;
+let progressRevision = 0;
 let progressUpdate: Promise<unknown> | undefined;
 let progressStale = false;
 
 function showMaxHp(maxHp = battleConfig.maxHp) {
   playerMaxHp = maxHp;
   menuPlayerHealth.textContent = `${maxHp} HP`;
+  menuPlayerHealthLabel.setAttribute('aria-label', `${maxHp} единиц здоровья`);
 }
 
-async function refreshProgress(invites: DuelInvites) {
+async function refreshProgress(invites: DuelInvites, revision: number) {
+  if (invites !== duelInvites || revision !== progressRevision) return;
   const player = await invites.progress();
-  if (invites !== duelInvites) return;
+  if (invites !== duelInvites || revision !== progressRevision) return;
   showProgress(player);
   progressStale = false;
 }
 
-function trackProgress<T>(invites: DuelInvites, update: () => Promise<T>) {
-  if (invites === duelInvites) progressStale = true;
-  const job = update();
-  if (invites === duelInvites) progressUpdate = job.catch(() => {});
+function trackProgress<T>(invites: DuelInvites, update: (revision: number) => Promise<T>) {
+  if (invites !== duelInvites) return update(progressRevision);
+  const revision = ++progressRevision;
+  progressStale = true;
+  // A refresh queued after a reward must read only after the reward has settled.
+  const job = Promise.resolve(progressUpdate).then(() => update(revision));
+  progressUpdate = job.catch(() => {});
   return job;
 }
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
     if (bridge.status === 'loading') return;
-    if (bridge.status !== 'connected') {
-      if (startup.hidden || playerSession) return;
-      if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
-      finishStartup();
-      return;
-    }
-
-    const initData = bridge.initData;
+    const initData = bridge.status === 'connected' ? bridge.initData || undefined : undefined;
     if (initData && requestedInitData === initData) return;
-    requestedInitData = initData || undefined;
+    const hadSession = requestedInitData !== undefined;
+    requestedInitData = initData;
+    const sessionRevision = ++profileSessionRevision;
     missionPlayerProfile = undefined;
     duelInvites = undefined;
     playerSession = undefined;
@@ -305,6 +308,14 @@ const orientation = new OrientationManager(
     progressStale = false;
     showMaxHp();
     inviteScreenRevision++;
+    if (bridge.status !== 'connected') {
+      if (hadSession) showProfile({ source: 'guest' });
+      if (startup.hidden) return;
+      if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
+      finishStartup();
+      return;
+    }
+
     const profile = bridge.profile;
     showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
     const apiUrl = import.meta.env.VITE_API_URL?.trim();
@@ -315,7 +326,7 @@ const orientation = new OrientationManager(
     }
 
     showProfileStatus();
-    const session = playerSession = loadPlayer(initData, apiUrl);
+    const session = playerSession = loadPlayer(initData, apiUrl, sessionRevision);
     void session.then(() => {
       if (playerSession === session) {
         finishStartup();
@@ -376,7 +387,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     }
     if ('outcome' in opened) {
       invites.rememberBattle();
-      void trackProgress(invites, () => refreshProgress(invites)).catch(console.error);
+      void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(console.error);
       dialogs.error(opened.outcome, 'Результат дуэли');
       return;
     }
@@ -391,7 +402,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     await startOnlineBattle(orientation, battle, signal, reopenDuel => {
       if (battle.latest?.result) {
         invites.rememberBattle();
-        void trackProgress(invites, () => refreshProgress(invites)).catch(() => {
+        void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(() => {
           if (invites === duelInvites) dialogs.error('Не удалось обновить профиль.');
         });
       }
@@ -513,7 +524,7 @@ inviteFriend.addEventListener('click', async () => {
   }
 });
 
-async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerRequests | undefined> {
+async function loadPlayer(initData: string, apiUrl: string, sessionRevision: number): Promise<PlayerRequests | undefined> {
   showCoinBalance();
   let failure = 'Не удалось войти через MAX';
   function unavailable(message: string) {
@@ -523,7 +534,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
     }
     showProfileStatus(message);
     void lobbyReady.then(() => {
-      if (requestedInitData === initData && !menu.hidden) dialogs.error(message);
+      if (profileSessionRevision === sessionRevision && !menu.hidden) dialogs.error(message);
     });
   }
   try {
@@ -534,7 +545,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
     }
     const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
       signal: AbortSignal.timeout(8000) });
-    if (requestedInitData !== initData) return;
+    if (profileSessionRevision !== sessionRevision) return;
     if (login.status === 403) {
       showProfileStatus('Аккаунт заблокирован');
       return;
@@ -548,14 +559,14 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
       return;
     }
     const session = await login.json() as { accessToken?: string };
-    if (requestedInitData !== initData) return;
+    if (profileSessionRevision !== sessionRevision) return;
     if (!session.accessToken) throw Error();
     failure = 'Не удалось загрузить игровой профиль';
     headers.delete('Content-Type');
     headers.set('Authorization', `Bearer ${session.accessToken}`);
     const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
       signal: AbortSignal.timeout(8000) });
-    if (requestedInitData !== initData) return;
+    if (profileSessionRevision !== sessionRevision) return;
     if (response.status === 403) {
       showProfileStatus('Аккаунт заблокирован');
       return;
@@ -571,7 +582,7 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
     const player = await response.json() as PlayerProgress & MissionPlayerProfile & {
       id: string; fighter?: FighterSelection;
     };
-    if (requestedInitData !== initData) return;
+    if (profileSessionRevision !== sessionRevision) return;
     duelInvites = new DuelInvites(apiUrl, headers, player.id);
     const invites = duelInvites;
     observedStart = [];
@@ -609,17 +620,17 @@ async function loadPlayer(initData: string, apiUrl: string): Promise<PlayerReque
       arsenal: (purchase, signal) => send(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', purchase, signal),
       fighters: (action, signal) => send('/api/player/fighters', action, signal),
       claimMissionReward(difficulty) {
-        return trackProgress(invites, async () => {
+        return trackProgress(invites, async revision => {
           const response = await send('/api/player/missions/reward', { difficulty });
           if (!response.ok) throw Error('Не удалось подтвердить начисление награды');
           const reward = await response.json() as DuelReward;
-          if (invites === duelInvites) await refreshProgress(invites).catch(console.error);
+          await refreshProgress(invites, revision).catch(console.error);
           return reward;
         });
       },
     };
   } catch {
-    if (requestedInitData === initData) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
+    if (profileSessionRevision === sessionRevision) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
   }
 }
 
@@ -642,12 +653,21 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
   dialogs.loading('Загрузка миссии…');
   try {
     const { startMission } = await import('../../main');
-    const sessionPromise = playerSession;
-    const session = await sessionPromise;
-    await progressUpdate;
-    const invites = duelInvites;
-    if (progressStale && invites) await refreshProgress(invites);
-    if (playerSession !== sessionPromise) throw Error('Игровой профиль изменился.');
+    const sessionRevision = profileSessionRevision;
+    const session = await playerSession;
+    let retried = false;
+    for (;;) {
+      if (profileSessionRevision !== sessionRevision) throw Error('Игровой профиль изменился.');
+      const update = progressUpdate;
+      await update;
+      if (profileSessionRevision !== sessionRevision) throw Error('Игровой профиль изменился.');
+      if (update !== progressUpdate) continue;
+      const invites = duelInvites;
+      if (!progressStale || !invites) break;
+      if (retried) throw Error('Не удалось обновить профиль.');
+      retried = true;
+      void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(console.error);
+    }
     await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
       showLobby();
       void playMission(difficulty, nextMapId);
