@@ -6,8 +6,6 @@ import pg from 'pg';
 const migrationsDir = new URL('./migrations/', import.meta.url);
 // The published rewrite of 002 already created ranks and omitted players.level.
 const rewrittenPlayersChecksum = '3d0ed75da2a6ddcadaa1035e01170a778b9d50265a638ae9835f7847b6c86d9b';
-// The bot branch added max_hp in 004. Migration 007 also upgrades the original 004.
-const ranksWithHealthChecksum = 'f27ad74e7e4edc4d9de5c9b76935a35d51cd5d36232f5d655c02792eb6d61f2e';
 
 class SchemaError extends Error {}
 
@@ -63,7 +61,6 @@ function verifyPrefix(files: Awaited<ReturnType<typeof migrations>>, rows: Await
     const file = files[i];
     if (file?.name !== name) return true;
     if (name === '002_players.sql' && checksum === rewrittenPlayersChecksum) return false;
-    if (name === '004_player_ranks.sql' && checksum === ranksWithHealthChecksum) return false;
     return file.checksum !== checksum;
   })) {
     throw new SchemaError('Список или контрольные суммы применённых миграций не совпадают с репозиторием.');
