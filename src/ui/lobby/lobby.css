@@ -313,7 +313,6 @@
   position: absolute;
   right: calc(-7 * var(--menu-unit));
   top: calc(-10 * var(--menu-unit));
-  display: grid;
   place-items: center;
   width: calc(48 * var(--menu-unit));
   aspect-ratio: 1;
@@ -322,6 +321,8 @@
   font-size: calc(27 * var(--menu-unit));
   font-weight: 700;
 }
+
+.badge:not([hidden]) { display: grid; }
 
 .play {
   border-radius: calc(40 * var(--play-unit));
