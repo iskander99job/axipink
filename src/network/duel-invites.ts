@@ -18,7 +18,8 @@ export class DuelInviteError extends Error {}
 export class DuelInvites {
   private readonly lastBattleKey: string;
 
-  constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string) {
+  constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
+    private readonly authorizationLost: () => void) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -32,14 +33,17 @@ export class DuelInvites {
   private async request(path: string, options: { signal: AbortSignal; method?: 'POST'; code?: string }) {
     const headers = new Headers(this.headers);
     if (options.code) headers.set('Content-Type', 'application/json');
+    let response: Response;
     try {
-      return await fetch(new URL(path, this.apiUrl), {
+      response = await fetch(new URL(path, this.apiUrl), {
         method: options.method, signal: options.signal, headers, cache: 'no-store',
         body: options.code ? JSON.stringify({ code: options.code }) : undefined,
       });
     } catch {
       throw new DuelInviteError('Не удалось связаться с сервером поединков. Проверьте соединение.');
     }
+    if (response.status === 401 || (path === '/api/player' && response.status === 403)) this.authorizationLost();
+    return response;
   }
 
   private checkResponse(response: Response, fallback: string) {

@@ -58,6 +58,7 @@ export function mountCatalog<T extends Card>(
   next.addEventListener('click', () => select(selected + 1, true), { signal });
   select(initial, true);
   return {
+    select,
     setImage(index: number, url: string) {
       const { image } = cards[index];
       if (image.getAttribute('src') !== url) image.src = url;

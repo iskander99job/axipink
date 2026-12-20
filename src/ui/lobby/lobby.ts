@@ -31,7 +31,7 @@ let resolveLobbyReady!: () => void;
 const lobbyReady = new Promise<void>((resolve) => { resolveLobbyReady = resolve; });
 
 function finishStartup() {
-  if (!startupError.hidden) return;
+  if (!startupError.hidden || document.body.dataset.mode === 'battle') return;
   startup.hidden = true;
   menu.hidden = false;
   menu.inert = false;
@@ -92,13 +92,17 @@ function catalogScreen<Request>(
   let view: ReturnType<typeof mount> | undefined;
   let load: AbortController | undefined;
 
-  function closeScreen() {
+  function cancelLoad() {
     if (load) {
       load.abort();
       load = undefined;
       screen.inert = false;
       dialogs.hide(false);
     }
+  }
+
+  function closeScreen() {
+    cancelLoad();
     screen.hidden = true;
     home.hidden = false;
     trigger.focus({ preventScroll: true });
@@ -106,7 +110,7 @@ function catalogScreen<Request>(
 
   async function open() {
     const current = view ??= mount();
-    load?.abort();
+    cancelLoad();
     current.prepare();
     home.hidden = true;
     screen.hidden = false;
@@ -121,8 +125,8 @@ function catalogScreen<Request>(
     try {
       const session = await playerSession;
       attempt.signal.throwIfAborted();
-      if (!session) throw Error();
-      await current.load(requestFor(session), attempt.signal);
+      if (session) await current.load(requestFor(session), attempt.signal);
+      else current.showGuest();
     } catch {
       if (load === attempt) current.showError();
     } finally {
@@ -137,12 +141,21 @@ function catalogScreen<Request>(
 
   trigger.addEventListener('click', () => void open());
   back.addEventListener('click', closeScreen);
-  return open;
+  return {
+    open,
+    reset() {
+      cancelLoad();
+      if (view) {
+        view.prepare();
+        view.showGuest();
+      }
+    },
+  };
 }
 
-const openArsenal = catalogScreen(arsenalTrigger, arsenalScreen, arsenalBack, 'Загрузка арсенала…',
+const arsenalCatalog = catalogScreen(arsenalTrigger, arsenalScreen, arsenalBack, 'Загрузка арсенала…',
   () => mountArsenal(arsenalScreen, showCoinBalance), (session) => session.arsenal);
-const openFighters = catalogScreen(fightersTrigger, fightersScreen, fightersBack, 'Загрузка бойцов…',
+const fightersCatalog = catalogScreen(fightersTrigger, fightersScreen, fightersBack, 'Загрузка бойцов…',
   () => mountPlayers(fightersScreen, (fighter, coins) => {
     showFighter(fighter);
     showCoinBalance(coins);
@@ -293,31 +306,55 @@ function trackProgress<T>(invites: DuelInvites, update: (revision: number) => Pr
   return job;
 }
 
+const profileRank = menu.querySelector<HTMLElement>('.profile .rank')!;
+const profileExperience = menu.querySelector<HTMLElement>('.profile .experience')!;
+const experienceLabel = profileExperience.querySelector('span')!;
+
+function resetProfile() {
+  profileSessionRevision++;
+  requestedInitData = undefined;
+  missionPlayerProfile = undefined;
+  duelInvites = undefined;
+  playerSession = undefined;
+  progressUpdate = undefined;
+  progressStale = false;
+  inviteScreenRevision++;
+  pending?.abort();
+  queuedStart = undefined;
+  alreadyOpenDialog = false;
+  dialogs.hide(false);
+
+  showProfile({ source: 'guest' });
+  profileRank.hidden = true;
+  profileRank.textContent = '';
+  profileRank.removeAttribute('aria-label');
+  profileExperience.removeAttribute('aria-valuenow');
+  profileExperience.removeAttribute('aria-valuemax');
+  profileExperience.removeAttribute('aria-valuetext');
+  profileExperience.style.setProperty('--experience-ratio', '0');
+  experienceLabel.textContent = '—';
+  showCoinBalance();
+  showFighter(starterFighter);
+  showMaxHp();
+  arsenalCatalog.reset();
+  fightersCatalog.reset();
+}
+
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
     if (bridge.status === 'loading') return;
     const initData = bridge.status === 'connected' ? bridge.initData || undefined : undefined;
     if (initData && requestedInitData === initData) return;
-    const hadSession = requestedInitData !== undefined;
-    requestedInitData = initData;
-    const sessionRevision = ++profileSessionRevision;
-    missionPlayerProfile = undefined;
-    duelInvites = undefined;
-    playerSession = undefined;
-    progressUpdate = undefined;
-    progressStale = false;
-    showMaxHp();
-    inviteScreenRevision++;
+    resetProfile();
+    startupError.hidden = true;
+    showProfileStatus();
     if (bridge.status !== 'connected') {
-      if (hadSession) showProfile({ source: 'guest' });
-      if (startup.hidden) return;
       if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
       finishStartup();
       return;
     }
 
     const profile = bridge.profile;
-    showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
     const apiUrl = import.meta.env.VITE_API_URL?.trim();
     if (!initData || !apiUrl) {
       showProfileStatus(!initData ? 'MAX не передал данные для входа' : 'Сервис входа через MAX недоступен');
@@ -325,30 +362,32 @@ const orientation = new OrientationManager(
       return;
     }
 
-    showProfileStatus();
-    const session = playerSession = loadPlayer(initData, apiUrl, sessionRevision);
-    void session.then(() => {
-      if (playerSession === session) {
-        finishStartup();
-      }
+    requestedInitData = initData;
+    showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
+    const session = playerSession = loadPlayer(initData, apiUrl, profileSessionRevision);
+    void session.then((requests) => {
+      if (playerSession !== session) return;
+      if (!requests) resetProfile();
+      finishStartup();
+      if (!requests) return;
+      if (!arsenalScreen.hidden) void arsenalCatalog.open();
+      if (!fightersScreen.hidden) void fightersCatalog.open();
     });
-    if (!arsenalScreen.hidden) void openArsenal();
-    if (!fightersScreen.hidden) void openFighters();
   },
 );
 orientation.bridge.ready();
 
 function showProgress(player: PlayerProgress) {
   showMaxHp(player.maxHp);
-  const rank = menu.querySelector<HTMLElement>('.profile .rank')!;
+  const rank = profileRank;
   rank.hidden = typeof player.rank !== 'number';
   if (typeof player.rank === 'number') {
     rank.textContent = String(player.rank);
     rank.setAttribute('aria-label', `Ранг ${player.rank}`);
   }
-  const experience = menu.querySelector<HTMLElement>('.profile .experience')!;
+  const experience = profileExperience;
   const { xp, rankMinXp, nextRankXp } = player;
-  const label = experience.querySelector('span')!;
+  const label = experienceLabel;
   if (typeof nextRankXp === 'number') {
     experience.setAttribute('aria-valuemax', String(nextRankXp));
     experience.setAttribute('aria-valuenow', String(xp));
@@ -370,6 +409,7 @@ function showProgress(player: PlayerProgress) {
 async function openCreatorDuel(entry: DuelEntry) {
   if (pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
+  const sessionRevision = profileSessionRevision;
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
   inviteScreenRevision++;
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
@@ -377,6 +417,8 @@ async function openCreatorDuel(entry: DuelEntry) {
   try {
     const invites = duelInvites;
     const opened = await invites.open(entry, signal);
+    if ('network' in opened) network = opened.network;
+    signal.throwIfAborted();
     if ('kind' in opened) {
       invites.rememberBattle();
       dialogs.duelInterrupted(() => {
@@ -395,8 +437,7 @@ async function openCreatorDuel(entry: DuelEntry) {
       dialogs.busyDuel(() => void openCreatorDuel({ id: opened.current }));
       return;
     }
-    network = opened.network;
-    const battle = network;
+    const battle = opened.network;
     invites.rememberBattle(opened.battleId);
     const { startOnlineBattle } = await import('../../main');
     await startOnlineBattle(orientation, battle, signal, reopenDuel => {
@@ -407,6 +448,7 @@ async function openCreatorDuel(entry: DuelEntry) {
         });
       }
       showLobby();
+      if (invites !== duelInvites) return;
       if (reopenDuel) {
         void openCreatorDuel({ id: opened.battleId });
         return;
@@ -417,6 +459,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     hideLobby();
   } catch (error) {
     network?.dispose();
+    if (sessionRevision !== profileSessionRevision) return;
     if (attempt.signal.aborted) dialogs.hide();
     else if (error instanceof DuelAlreadyOpenError) {
       alreadyOpenDialog = true;
@@ -525,10 +568,9 @@ inviteFriend.addEventListener('click', async () => {
 });
 
 async function loadPlayer(initData: string, apiUrl: string, sessionRevision: number): Promise<PlayerRequests | undefined> {
-  showCoinBalance();
   let failure = 'Не удалось войти через MAX';
   function unavailable(message: string) {
-    if (!duelLaunchParams().some(Boolean)) {
+    if (!startup.hidden && !duelLaunchParams().some(Boolean)) {
       showStartupError();
       return;
     }
@@ -583,7 +625,12 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
       id: string; fighter?: FighterSelection;
     };
     if (profileSessionRevision !== sessionRevision) return;
-    duelInvites = new DuelInvites(apiUrl, headers, player.id);
+    function authorizationLost() {
+      if (profileSessionRevision !== sessionRevision) return;
+      resetProfile();
+      showProfileStatus('Сессия MAX недействительна. Войдите снова через MAX.');
+    }
+    duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost);
     const invites = duelInvites;
     observedStart = [];
     void lobbyReady.then(async () => {
@@ -604,17 +651,19 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
     showFighter(player.fighter ?? starterFighter);
-    function send(path: string, body?: object, signal?: AbortSignal) {
+    async function send(path: string, body?: object, signal?: AbortSignal) {
       const requestHeaders = new Headers(headers);
       if (body) requestHeaders.set('Content-Type', 'application/json');
       const timeout = AbortSignal.timeout(8000);
-      return fetch(new URL(path, apiUrl), {
+      const result = await fetch(new URL(path, apiUrl), {
         method: body ? 'POST' : 'GET',
         headers: requestHeaders,
         body: body ? JSON.stringify(body) : undefined,
         credentials: 'omit',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
+      if (result.status === 401 || result.status === 403) authorizationLost();
+      return result;
     }
     return {
       arsenal: (purchase, signal) => send(purchase ? '/api/player/arsenal/purchase' : '/api/player/arsenal', purchase, signal),
