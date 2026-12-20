@@ -8,7 +8,7 @@ const error = layer.querySelector<HTMLElement>('#lobby-error')!;
 const loadingStatus = loading.querySelector<HTMLElement>('#loading-status')!;
 const errorMessage = error.querySelector<HTMLElement>('#error-message')!;
 const loadingCancel = loading.querySelector<HTMLButtonElement>('button')!;
-const acknowledge = error.querySelector<HTMLButtonElement>('button')!;
+const acknowledge = error.querySelector<HTMLButtonElement>('#popup-acknowledge')!;
 
 export function createLobbyDialogs(modes: HTMLDialogElement) {
   const openDuel = error.querySelector<HTMLButtonElement>('#popup-open-duel')!;
@@ -67,8 +67,10 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       openDuel.onclick = () => { hide(false); open(); };
     },
     inviteSent(open: () => void, close: () => void) {
-      this.error('Откройте дуэль и дождитесь соперника. Он войдёт по ссылке из вашей переписки.', 'Приглашение отправлено');
-      openDuel.textContent = 'Открыть дуэль';
+      this.error('Нажмите «Играть», чтобы открыть дуэль сейчас и дождаться друга. Или вернитесь к дуэли позже по ссылке из мессенджера.', 'Приглашение отправлено');
+      openDuel.textContent = 'Играть';
+      acknowledge.classList.add('popup-cancel');
+      openDuel.after(acknowledge);
       acknowledge.textContent = 'Закрыть';
       openDuel.hidden = false;
       openDuel.onclick = () => { hide(false); open(); };
@@ -83,6 +85,8 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       error.querySelector<HTMLElement>('#error-title')!.textContent = title;
       error.querySelector<SVGElement>('.error-art')!.style.display = title === 'Ошибка' ? '' : 'none';
       acknowledge.textContent = 'Понятно';
+      acknowledge.classList.remove('popup-cancel');
+      openDuel.before(acknowledge);
       openDuel.hidden = true;
       openDuel.onclick = null;
       errorMessage.textContent = message;

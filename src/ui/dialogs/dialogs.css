@@ -54,6 +54,9 @@
   gap: 10px;
 }
 
+.lobby-error-actions { flex-direction: column; }
+.lobby-error-actions:has(.popup-cancel) { flex-flow: row nowrap; }
+
 .game-popup button,
 #main-menu .game-popup button {
   min-height: 38px;
