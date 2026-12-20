@@ -116,7 +116,27 @@
   font-size: clamp(13px, 4.2cqh, 17px);
   font-weight: 800;
 }
-.game-mode-rewards { min-height: clamp(40px, 12cqh, 56px); }
+.game-mode-rewards {
+  display: grid;
+  justify-content: stretch;
+  justify-items: center;
+  gap: 6px;
+  min-height: clamp(40px, 12cqh, 56px);
+  padding-block: 8px;
+  text-align: center;
+}
+.game-mode-rewards > span:first-child {
+  font-size: clamp(12px, 3.6cqh, 15px);
+}
+.game-mode-rewards .game-mode-reward-values {
+  justify-content: center;
+  gap: 4px 16px;
+  margin-inline-start: 0;
+}
+.game-mode-rewards .game-mode-reward {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
 .game-mode-reward-values {
   display: flex;
   flex-wrap: wrap;
@@ -169,5 +189,5 @@
     --panel-padding: 7px;
     --panel-gap: 5px;
   }
-  .game-mode-rewards { min-height: 30px; }
+  .game-mode-rewards { gap: 4px; min-height: 30px; padding-block: 5px; }
 }
