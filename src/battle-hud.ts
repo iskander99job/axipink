@@ -88,7 +88,8 @@ export class BattleHud {
   constructor(private readonly world: Container, players: readonly HudPlayer[],
     private readonly fighters: readonly Fighter[], maxHpFor: (fighter: Fighter, slot: number) => number,
     private readonly localPlayerId: string | undefined, locked: () => boolean,
-    onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>) {
+    onOpen: () => void, surrender: () => boolean | Promise<boolean>, inventory?: Promise<readonly WeaponLevel[]>,
+    private readonly mode?: 'online-duel') {
     this.overhead.replaceChildren();
     this.scoreboard.replaceChildren();
     for (const [slot, fighter] of fighters.entries()) {
@@ -116,6 +117,11 @@ export class BattleHud {
       bar.max = maxHpFor(fighter, slot);
       const value = document.createElement('span');
       value.setAttribute('aria-hidden', 'true');
+      if (mode === 'online-duel') {
+        bar.value = bar.max;
+        bar.setAttribute('aria-hidden', 'true');
+        number.className = value.className = 'duel-health-value';
+      }
       health.append(bar, value);
       const nickname = document.createElement('div');
       nickname.className = 'nickname';
@@ -255,7 +261,8 @@ export class BattleHud {
       const { avatar, hp, nickname } = score;
       this.labels[slot].name.textContent = player.name;
       hp.setAttribute('aria-label', `Здоровье: ${player.name}`);
-      nickname.textContent = player.xp === undefined ? player.nickname ?? player.name : `${player.name} · ${player.xp} XP`;
+      nickname.textContent = this.mode === 'online-duel' ? player.name :
+        player.xp === undefined ? player.nickname ?? player.name : `${player.name} · ${player.xp} XP`;
       avatar.style.backgroundImage = `url("${fighterImage(player.appearance ?? starterFighter, 'battle')}")`;
       const url = battleAvatarUrl(player.avatarUrl);
       if (score.avatarUrl === url) return;
@@ -284,7 +291,7 @@ export class BattleHud {
   }
 
   render(now: number, shake: { x: number; y: number }, state: HudState,
-    hpAt: (slot: number) => number, viewAt: (slot: number) => Container | undefined) {
+    hpAt: (slot: number) => number | undefined, viewAt: (slot: number) => Container | undefined) {
     const hideSurrender = state.phase === 'BATTLE_START' || !!state.result || !!state.disconnected || !this.surrenderLoading.hidden;
     if (this.surrenderButton.hidden !== hideSurrender) this.surrenderButton.hidden = hideSurrender;
     const { players, fighters } = this;
@@ -324,16 +331,17 @@ export class BattleHud {
       const elements = this.labels[slot];
       const score = this.scores[slot];
       const isActive = fighter.ownerId === state.playerId && !state.result && !state.disconnected;
-      if (score.lastHp !== hp) {
+      if (hp !== undefined && score.lastHp !== hp) {
         score.lastHp = hp;
         if (score.hp.value !== hp) score.hp.value = hp;
         score.number.textContent = `${hp} / ${score.hp.max}`;
+        score.hp.removeAttribute('aria-hidden');
       }
       const actor = viewAt(slot);
-      const hidden = isActive || !actor?.visible || hp <= 0;
+      const hidden = isActive || !actor?.visible || (hp !== undefined && hp <= 0);
       if (elements.root.hidden !== hidden) elements.root.hidden = hidden;
       if (hidden || !actor) return;
-      if (elements.lastHp !== hp) {
+      if (hp !== undefined && elements.lastHp !== hp) {
         elements.lastHp = hp;
         elements.number.textContent = String(hp);
       }

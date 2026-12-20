@@ -116,9 +116,9 @@ export class RemoteBattle implements WeaponInputPort {
   private readonly notice = new OnlineNotice();
   private noticeStatus?: string;
   private noticeMessage?: string;
-  private readonly hpAt = (slot: number) => this.network.latest?.fighters[slot].hp ?? this.network.info.fighterMaxHp[slot];
+  private readonly hpAt = (slot: number) => this.network.hasMatchHealth ? this.network.latest?.fighters[slot].hp : undefined;
   private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
-  private lastHp: number[];
+  private lastHp: (number | undefined)[];
   private interval?: number;
   private inputHeartbeat?: number;
   private direction: CharacterCommand['direction'] = 0;
@@ -156,7 +156,7 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.weaponView = new WeaponView(this.layer, weaponArt);
     this.hud = new BattleHud(world, players, fighters, (_, index) => fighterMaxHp[index], players[slot].id,
-      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender(), inventory);
+      () => !this.network.canSurrender, () => this.stopInput(), () => this.network.surrender(), inventory, 'online-duel');
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
   }
 
@@ -496,7 +496,7 @@ export class RemoteBattle implements WeaponInputPort {
     const state = this.network.latest;
     if (!state) return;
     const { players, fighterMaxHp } = this.network.info;
-    if (this.fighterMaxHp !== fighterMaxHp) {
+    if (this.network.hasMatchHealth && this.fighterMaxHp !== fighterMaxHp) {
       this.fighterMaxHp = fighterMaxHp;
       this.hud.setMaximums(fighterMaxHp);
       this.lastHp = this.fighters.map((_, slot) => this.hpAt(slot));
@@ -514,7 +514,8 @@ export class RemoteBattle implements WeaponInputPort {
     });
     this.fighters.forEach(({ view }, slot) => {
       const hp = this.hpAt(slot);
-      if (hp < this.lastHp[slot]) this.hud.damage(this.lastHp[slot] - hp, view.x, view.y);
+      const previous = this.lastHp[slot];
+      if (hp !== undefined && previous !== undefined && hp < previous) this.hud.damage(previous - hp, view.x, view.y);
       this.lastHp[slot] = hp;
     });
     const pauseStatus = this.network.pauseStatus;

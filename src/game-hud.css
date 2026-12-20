@@ -102,6 +102,11 @@
   text-shadow: 0 1px 2px #172c39b3;
 }
 
+.duel-health-value {
+  display: block;
+  min-height: 1lh;
+}
+
 .nickname {
   margin-top: 4px;
   overflow: hidden;
