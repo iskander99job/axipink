@@ -292,7 +292,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   function dispose(preserve = false) {
     if (disposed) return;
     disposed = true;
-    document.querySelector<HTMLButtonElement>('#leave-duel')!.hidden = true;
+    leaveDuel.hidden = true;
+    unsubscribeLeaveDuel?.();
     cancelAnimationFrame(frameId);
     resetGestures();
     characterInput.dispose();
@@ -321,9 +322,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   }
 
   const leaveDuel = document.querySelector<HTMLButtonElement>('#leave-duel')!;
-  leaveDuel.hidden = !online;
-  if (!leaveDuel.hidden) {
+  const canLeaveDuel = () => !disposed && !!online?.network.latest &&
+    !online.network.hasMatchHealth && !remote?.finished;
+  const syncLeaveDuel = () => { leaveDuel.hidden = !canLeaveDuel(); };
+  const unsubscribeLeaveDuel = online?.network.onChange(syncLeaveDuel);
+  syncLeaveDuel();
+  if (online) {
     leaveDuel.addEventListener('click', () => {
+      if (!canLeaveDuel()) return;
       dispose();
       returnToMenu();
     }, { signal: presentationInput.signal });

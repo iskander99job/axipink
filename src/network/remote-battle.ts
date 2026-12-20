@@ -533,6 +533,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.result = state.result;
     hud.rewards = state.rewards;
     hud.pauseStatus = pauseStatus;
+    hud.showSurrenderAtStart = this.network.hasMatchHealth && !this.network.paused;
     hud.surrenderRecovery = this.network.surrenderNeedsRecovery;
     hud.disconnected = hud.surrenderRecovery ? 'Не удалось получить результат. Проверьте поединок.'
       : !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;

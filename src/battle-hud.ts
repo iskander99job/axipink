@@ -17,6 +17,7 @@ export interface HudState {
   wind: number;
   result?: BattleResult;
   disconnected?: string;
+  showSurrenderAtStart?: boolean;
   surrenderRecovery?: boolean;
   pauseStatus?: string;
 }
@@ -292,7 +293,8 @@ export class BattleHud {
 
   render(now: number, shake: { x: number; y: number }, state: HudState,
     hpAt: (slot: number) => number | undefined, viewAt: (slot: number) => Container | undefined) {
-    const hideSurrender = state.phase === 'BATTLE_START' || !!state.result || !!state.disconnected || !this.surrenderLoading.hidden;
+    const hideSurrender = (state.phase === 'BATTLE_START' && !state.showSurrenderAtStart) ||
+      !!state.result || !!state.disconnected || !this.surrenderLoading.hidden;
     if (this.surrenderButton.hidden !== hideSurrender) this.surrenderButton.hidden = hideSurrender;
     const { players, fighters } = this;
     const localId = this.localPlayerId ?? players[0]?.id;
