@@ -2,7 +2,6 @@
   --dialog-gutter: clamp(6px, 2cqh, 16px);
   --panel-padding: clamp(8px, 3cqh, 16px);
   --panel-gap: clamp(6px, 2cqh, 12px);
-  --reward-width: clamp(56px, 13cqw, 94px);
   --reward-icon: clamp(16px, 4.5cqh, 24px);
   position: absolute;
   z-index: 2;
@@ -104,9 +103,11 @@
 }
 
 .game-mode-rewards, .game-modes .game-mode-mission {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, var(--reward-width));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
+  gap: 4px 8px;
   padding: 5px clamp(8px, 2cqw, 14px);
   border-radius: 12px;
   background: #fff;
@@ -116,12 +117,22 @@
   font-weight: 800;
 }
 .game-mode-rewards { min-height: clamp(40px, 12cqh, 56px); }
+.game-mode-reward-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
 .game-mode-reward {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border-left: 1px solid #dfe3ef;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid #dfe3ef;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -131,11 +142,11 @@
   height: var(--reward-icon);
 }
 .game-modes .game-mode-mission {
-  grid-template-columns: minmax(0, 1fr) repeat(2, var(--reward-width)) 18px;
   min-height: clamp(44px, 13cqh, 56px);
 }
 .game-mode-arrow {
-  justify-self: center;
+  flex: none;
+  margin-inline: 2px;
   width: 8px;
   height: 8px;
   border: solid #787f96;
