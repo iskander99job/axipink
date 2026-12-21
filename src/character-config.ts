@@ -1,13 +1,13 @@
 // Distances use map units, speeds use map units per second.
 export const characterConfig = {
-  radius: 7,
-  halfSegment: 7,
+  radius: 10.5,
+  halfSegment: 10.5,
   collisionOffset: 0.45,
   walkSpeed: 66.15,
   walkGroundBias: 8,
   walkMinProgressRatio: 0.25,
   walkAnimationMinSpeed: 1,
-  walkStepAmplitude: 7,
+  walkStepAmplitude: 10.5,
   airSpeed: 100,
   airAcceleration: 125,
   gravity: 620,

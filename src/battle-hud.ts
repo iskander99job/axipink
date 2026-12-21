@@ -1,5 +1,6 @@
 import { defaultWeapon, isBattleWeapon, type WeaponId, type WeaponLevels } from './weapon-config';
 import { fighterImage } from './fighter-assets';
+import { capsuleHalfHeight } from './weapon-pose';
 import { starterFighter } from './network/fighters-api';
 import { rewardText, type DuelReward } from './network/duel-config';
 import type { WeaponLevel } from './network/arsenal-api';
@@ -405,7 +406,7 @@ export class BattleHud {
       }
       const anchor = this.world.localTransform.apply(actor.position, this.anchor);
       const x = anchor.x + shake.x;
-      const y = anchor.y + shake.y - 17 * this.world.scale.y - 8;
+      const y = anchor.y + shake.y - (capsuleHalfHeight + 3) * this.world.scale.y - 8;
       if (elements.x !== x || elements.y !== y) {
         elements.x = x;
         elements.y = y;
