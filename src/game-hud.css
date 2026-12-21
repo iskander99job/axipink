@@ -148,6 +148,48 @@
   .hud-button:is(:active, .held):enabled { transform: none; }
 }
 
+#game-shell[data-mobile="false"] :is(.direction-pad, .hud-actions),
+#game-shell:not([data-mobile="false"]) .hud-keyboard-help {
+  display: none;
+}
+
+.hud-keyboard-help {
+  max-width: 100%;
+  border-radius: 12px;
+  background: #172c39ed;
+  color: #fff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.hud-keyboard-help summary {
+  padding: 10px 12px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hud-keyboard-help summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.hud-keyboard-help dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0 12px 12px;
+}
+
+.hud-keyboard-help dd { margin: 0; font-weight: 500; }
+.hud-keyboard-help kbd {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #ffffff24;
+}
+
 .direction-pad,
 .hud-actions {
   display: grid;
