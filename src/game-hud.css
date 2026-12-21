@@ -40,7 +40,7 @@
   margin-inline-start: var(--bottom-control-inset);
 }
 #game-shell[data-mobile="true"] .hud-bottom .hud-button {
-  width: min(calc(var(--control-size) * 1.5), calc(var(--bottom-control-space) / 5));
+  width: min(calc(var(--control-size) * 1.15), calc(var(--bottom-control-space) / 5));
 }
 
 @container (max-height: 320px) {
@@ -384,10 +384,22 @@
   gap: var(--control-gap);
 }
 
+#game-shell[data-mobile="true"] #battle-hud {
+  padding-top: max(10px, var(--safe-top));
+  padding-inline: max(10px, var(--safe-left)) max(10px, var(--safe-right));
+}
+
+#game-shell[data-mobile="true"] #battle-hud .hud-top {
+  position: relative;
+  inset: auto;
+}
+
 #game-shell[data-mobile="true"] .hud-side-actions {
-  top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2 - clamp(8px, 4cqh, 20px));
-  left: max(10px, var(--safe-left));
-  right: auto;
+  position: relative;
+  inset: auto;
+  width: max-content;
+  margin-top: 25px;
+  transform: none;
 }
 
 .hud-side-actions img {
