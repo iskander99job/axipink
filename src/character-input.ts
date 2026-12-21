@@ -16,7 +16,7 @@ function keyAction(code: string, desktop: boolean): Action | undefined {
 export function bindCharacterInput(locked: () => boolean, desktopKeyboard: () => boolean, onChange?: (input: CharacterCommand) => void) {
   const keys = new Set<string>();
   const pointers = new Map<number, Action>();
-  const buttons = document.querySelectorAll<HTMLButtonElement>('.hud-button[data-action]');
+  const buttons = document.querySelectorAll<HTMLElement>('.hud-button[data-action]');
   const buttonKeys = new Map<string, Action>();
   let jump: Jump | undefined;
   let direction: CharacterCommand['direction'] = 0;
@@ -82,7 +82,7 @@ export function bindCharacterInput(locked: () => boolean, desktopKeyboard: () =>
   for (const button of buttons) {
     const action = button.dataset.action as Action;
     button.addEventListener('pointerdown', (event) => {
-      if (locked() || event.button !== 0 || (onChange && pointers.has(event.pointerId))) return;
+      if (locked() || button.matches(':disabled, [aria-disabled="true"]') || event.button !== 0 || (onChange && pointers.has(event.pointerId))) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, action);
@@ -147,7 +147,16 @@ export function bindCharacterInput(locked: () => boolean, desktopKeyboard: () =>
   window.addEventListener('blur', clear, options);
 
   return {
-    setEnabled(enabled: boolean) { for (const button of buttons) if (button.disabled === enabled) button.disabled = !enabled; },
+    setEnabled(enabled: boolean) {
+      for (const button of buttons) {
+        if (button instanceof HTMLButtonElement) {
+          if (button.disabled === enabled) button.disabled = !enabled;
+        } else if (button.getAttribute('aria-disabled') !== String(!enabled)) {
+          button.setAttribute('aria-disabled', String(!enabled));
+          button.tabIndex = enabled ? 0 : -1;
+        }
+      }
+    },
     clear,
     read(): CharacterCommand {
       if (locked()) {

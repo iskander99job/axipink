@@ -456,10 +456,10 @@
               </dl>
             </details>
             <div class="direction-pad" id="character-controls" role="group" aria-label="Движение и прицел">
-              <button class="hud-button up" type="button" data-aim="up" aria-label="Прицел выше" disabled>↑</button>
-              <button class="hud-button left" type="button" data-action="left" aria-label="Влево" disabled>←</button>
-              <button class="hud-button down" type="button" data-aim="down" aria-label="Прицел ниже" disabled>↓</button>
-              <button class="hud-button right" type="button" data-action="right" aria-label="Вправо" disabled>→</button>
+              <button class="hud-button up" type="button" data-aim="up" aria-label="Прицел выше" disabled><span class="direction-arrow" aria-hidden="true"></span></button>
+              <div class="hud-button left" role="button" tabindex="-1" data-action="left" aria-label="Влево" aria-disabled="true"><span class="direction-arrow" aria-hidden="true"></span></div>
+              <button class="hud-button down" type="button" data-aim="down" aria-label="Прицел ниже" disabled><span class="direction-arrow" aria-hidden="true"></span></button>
+              <button class="hud-button right" type="button" data-action="right" aria-label="Вправо" disabled><span class="direction-arrow" aria-hidden="true"></span></button>
             </div>
             <div class="hud-actions" id="weapon-controls" role="group" aria-label="Выстрел и прыжки">
               <button class="hud-button shoot" id="weapon-fire" type="button" aria-label="Выстрел" disabled><span class="target-icon" aria-hidden="true"></span></button>
