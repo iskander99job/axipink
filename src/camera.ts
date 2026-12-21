@@ -9,7 +9,7 @@ const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
 const openingMargin = 0.15;
-const openingZoomLimit = 3;
+const openingZoomLimit = 1.5;
 
 export class Camera {
   private x = 0;
