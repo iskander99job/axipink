@@ -12,7 +12,7 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
-import { mapIds, maps, randomMapId } from './maps';
+import { mapIds, mapNames, maps, nextMapId } from './maps';
 import type { MapId } from './maps';
 import { PhysicsWorld } from './physics-world';
 import { bindWeaponInput } from './weapon-input';
@@ -26,8 +26,10 @@ import './game-hud.css';
 const automaticCameraMotion = false;
 const stillCameraOffset = { x: 0, y: 0 };
 
-export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
-  returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>,
+let nextMissionMap = mapIds[0];
+
+export async function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
+  returnToMenu: () => void, restartMission: () => void, fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>,
   claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile, playerMaxHp = duelConfig.maxHp, signal?: AbortSignal) {
   const mission: MissionParameters = {
     difficulty,
@@ -37,7 +39,9 @@ export function startMission(orientation: OrientationManager, difficulty: BotDif
       appearance: { ...starterFighter, skin: 1 + Math.floor(Math.random() * 4) },
     },
   };
-  return startBattle(orientation, returnToMenu, mapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
+  const mapId = nextMissionMap;
+  await startBattle(orientation, returnToMenu, mapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
+  nextMissionMap = nextMapId(mapId);
 }
 
 export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly BattleInventoryItem[]>) {
@@ -45,7 +49,7 @@ export function startOnlineBattle(orientation: OrientationManager, network: Batt
 }
 
 async function startBattle(orientation: OrientationManager, returnToMenu: (reopenDuel?: boolean) => void, mapId: MapId,
-  mode: MissionParameters | { network: BattleClient; signal: AbortSignal }, restartMission?: (mapId: MapId) => void, inventory?: Promise<readonly BattleInventoryItem[]>,
+  mode: MissionParameters | { network: BattleClient; signal: AbortSignal }, restartMission?: () => void, inventory?: Promise<readonly BattleInventoryItem[]>,
   claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile, missionSignal?: AbortSignal) {
   const online = 'network' in mode ? mode : undefined;
   const mission = 'difficulty' in mode ? mode : undefined;
@@ -157,6 +161,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   const shell = viewport.closest<HTMLElement>('#game-shell')!;
   const desktopKeyboard = () => shell.dataset.mobile === 'false';
   shell.querySelector<HTMLDetailsElement>('.hud-keyboard-help')!.open = false;
+  shell.querySelector('#battle-map-label')!.textContent = `${mapNames[mapId]} · ${mapWidth} × ${mapHeight}`;
   const characterInput = bindCharacterInput(
     () => movementLocked() || (!!onlineBattle && document.hidden),
     desktopKeyboard,
@@ -180,8 +185,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   restartBattle.onclick = () => {
     if (!battle?.finished || disposed || !restartMission) return;
     dispose();
-    const nextMapIndex = (mapIds.indexOf(mapId) + 1) % mapIds.length;
-    restartMission(mapIds[nextMapIndex]);
+    restartMission();
   };
 
   cameraInput = bindCameraInput(renderer.canvas, camera, orientation, inputLocked, () => { followCamera = false; });

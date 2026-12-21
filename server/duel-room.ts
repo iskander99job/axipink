@@ -4,7 +4,7 @@ import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
-import { maps, randomMapId } from '../src/maps';
+import { mapIds, maps, nextMapId } from '../src/maps';
 import type { MapId } from '../src/maps';
 import { BattlePhysics, timestep } from '../src/battle-physics';
 import { duelConfig } from '../src/battle/battle-config';
@@ -25,6 +25,9 @@ import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUp
 import type { Pool } from 'pg';
 import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
+
+let nextDuelMap = mapIds[0];
+const inviteMaps = new Map<string, MapId>();
 
 interface RoomOptions {
   pool: Pool;
@@ -102,13 +105,20 @@ export class CreatorRoom extends Room {
     }, Math.max(0, duel.expiresAt - Date.now()));
     this.profiles = duel.profiles;
 
-    // The invite UUID fixes the map and spawn draw when an unstarted room is reopened.
+    // Keep the spawn draw stable when an unstarted room is reopened.
     let seed = parseInt(inviteId.slice(0, 8), 16);
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 0x100000000;
     };
-    this.mapId = randomMapId(random);
+    random(); // The first draw was reserved for map selection.
+    const assignedMap = inviteMaps.get(inviteId);
+    this.mapId = assignedMap ?? nextDuelMap;
+    if (!assignedMap) {
+      inviteMaps.set(inviteId, this.mapId);
+      nextDuelMap = nextMapId(this.mapId);
+      setTimeout(() => inviteMaps.delete(inviteId), Math.max(0, duel.expiresAt - Date.now())).unref();
+    }
     const source = arenas.get(this.mapId);
     if (!source) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
     this.terrain = new TerrainState(polygons, source);

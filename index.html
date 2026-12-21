@@ -442,16 +442,19 @@
         </div>
         <div class="hud" aria-label="Управление">
           <div class="hud-bottom">
-            <details class="hud-keyboard-help">
-              <summary>Управление</summary>
-              <dl>
-                <dt><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></dt><dd>Движение</dd>
-                <dt><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></dt><dd>Прицеливание</dd>
-                <dt><kbd>Enter</kbd></dt><dd>Прыжок</dd>
-                <dt><kbd>Backspace</kbd></dt><dd>Сальто</dd>
-                <dt><kbd>Space</kbd></dt><dd>Заряд и выстрел</dd>
-              </dl>
-            </details>
+            <div class="hud-map-help">
+              <span id="battle-map-label" class="hud-map-label"></span>
+              <details class="hud-keyboard-help">
+                <summary>Управление</summary>
+                <dl>
+                  <dt><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></dt><dd>Движение</dd>
+                  <dt><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></dt><dd>Прицеливание</dd>
+                  <dt><kbd>Enter</kbd></dt><dd>Прыжок</dd>
+                  <dt><kbd>Backspace</kbd></dt><dd>Сальто</dd>
+                  <dt><kbd>Space</kbd></dt><dd>Заряд и выстрел</dd>
+                </dl>
+              </details>
+            </div>
             <div class="direction-pad" id="character-controls" role="group" aria-label="Движение и прицел">
               <button class="hud-button up" type="button" data-aim="up" aria-label="Прицел выше" disabled></button>
               <button class="hud-button left" type="button" data-action="left" aria-label="Влево" disabled></button>

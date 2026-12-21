@@ -6,7 +6,6 @@ import type { MissionPlayerProfile } from '../../battle-session';
 import type { BotDifficulty } from '../../battle/bot-config';
 import type { DuelReward } from '../../network/duel-config';
 import { missionRewards } from '../../battle/mission-rewards';
-import type { MapId } from '../../maps';
 import { OrientationManager } from '../../platform/orientation-manager';
 import type { UserProfile } from '../../platform/user-profile';
 import '../../style.css';
@@ -703,7 +702,7 @@ async function loadBattleInventory(signal?: AbortSignal) {
 
 const missions = modes.querySelectorAll<HTMLButtonElement>('[data-difficulty]');
 
-async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
+async function playMission(difficulty: BotDifficulty) {
   if (pending || close.disabled) return;
   const sessionRevision = profileSessionRevision;
   const attempt = missionLoad = new AbortController();
@@ -737,10 +736,10 @@ async function playMission(difficulty: BotDifficulty, mapId?: MapId) {
       retried = true;
       void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(console.error);
     }
-    await startMission(orientation, difficulty, () => showLobby(), (nextMapId) => {
+    await startMission(orientation, difficulty, () => showLobby(), () => {
       showLobby();
-      void playMission(difficulty, nextMapId);
-    }, mapId, lobbyFighter, Promise.resolve(inventory),
+      void playMission(difficulty);
+    }, lobbyFighter, Promise.resolve(inventory),
     async () => profileSessionRevision === sessionRevision ? session?.claimMissionReward(difficulty) : undefined,
     missionPlayerProfile, playerMaxHp, signal);
     hideLobby();
