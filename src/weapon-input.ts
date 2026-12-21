@@ -14,7 +14,7 @@ const aimSpeed = 70; // Degrees per second, as in the reference controls.
 type AimDirection = -1 | 1;
 type FireSource = number | string;
 
-export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) {
+export function bindWeaponInput(locked: () => boolean, desktopKeyboard: () => boolean, ownsWeapon = () => true) {
   const up = document.querySelector<HTMLButtonElement>('[data-aim="up"]')!;
   const down = document.querySelector<HTMLButtonElement>('[data-aim="down"]')!;
   const fire = document.querySelector<HTMLButtonElement>('#weapon-fire')!;
@@ -98,17 +98,20 @@ export function bindWeaponInput(locked: () => boolean, ownsWeapon = () => true) 
   }
 
   window.addEventListener('keydown', (event) => {
-    if (!physics || locked() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || !physics || locked() || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, select, textarea'))) return;
     const activation = event.code === 'Space' || event.code === 'Enter';
-    if (event.code === 'KeyF' || (target === fire && activation)) {
+    const desktop = desktopKeyboard();
+    const desktopFire = desktop && event.code === 'Space' &&
+      !(target instanceof HTMLElement && target.closest('button, summary, a[href]'));
+    if (desktopFire || (!desktop && event.code === 'KeyF') || (target === fire && activation)) {
       event.preventDefault();
       if (!event.repeat) press(event.code);
       return;
     }
-    const direction = event.code === 'ArrowUp' || (activation && target === up) ? 1
-      : event.code === 'ArrowDown' || (activation && target === down) ? -1 : undefined;
+    const direction = event.code === 'ArrowUp' || (desktop && event.code === 'KeyW') || (activation && target === up) ? 1
+      : event.code === 'ArrowDown' || (desktop && event.code === 'KeyS') || (activation && target === down) ? -1 : undefined;
     if (direction === undefined) return;
     event.preventDefault();
     if (!event.repeat) {

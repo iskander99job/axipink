@@ -152,11 +152,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   const movementLocked = () => controlsLocked() || !(session()?.canMove ?? !physics?.weapon.projectiles.count);
   const weaponLocked = () => controlsLocked() || !(session()?.canControl ?? !physics?.weapon.projectiles.count);
   const onlineBattle = remote;
+  const shell = viewport.closest<HTMLElement>('#game-shell')!;
+  const desktopKeyboard = () => shell.dataset.mobile === 'false';
   const characterInput = bindCharacterInput(
     () => movementLocked() || (!!onlineBattle && document.hidden),
+    desktopKeyboard,
     onlineBattle && ((input) => onlineBattle.updateMovement(input)),
   );
-  const weaponInput = bindWeaponInput(weaponLocked, () => !battle?.botTurn);
+  const weaponInput = bindWeaponInput(weaponLocked, desktopKeyboard, () => !battle?.botTurn);
   let cameraInput: ReturnType<typeof bindCameraInput> | undefined;
   function resetGestures() {
     cameraInput?.reset();

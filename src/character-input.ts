@@ -2,16 +2,18 @@ import type { CharacterCommand, Jump } from './character-controller';
 
 type Action = 'left' | 'right' | Jump;
 
-function keyAction(code: string): Action | undefined {
+function keyAction(code: string, desktop: boolean): Action | undefined {
   switch (code) {
     case 'KeyA': case 'ArrowLeft': return 'left';
     case 'KeyD': case 'ArrowRight': return 'right';
-    case 'Space': return 'jump';
-    case 'KeyB': return 'backflip';
+    case 'Enter': return desktop ? 'jump' : undefined;
+    case 'Backspace': return desktop ? 'backflip' : undefined;
+    case 'Space': return desktop ? undefined : 'jump';
+    case 'KeyB': return desktop ? undefined : 'backflip';
   }
 }
 
-export function bindCharacterInput(locked: () => boolean, onChange?: (input: CharacterCommand) => void) {
+export function bindCharacterInput(locked: () => boolean, desktopKeyboard: () => boolean, onChange?: (input: CharacterCommand) => void) {
   const keys = new Set<string>();
   const pointers = new Map<number, Action>();
   const buttons = document.querySelectorAll<HTMLButtonElement>('.hud-button[data-action]');
@@ -29,8 +31,9 @@ export function bindCharacterInput(locked: () => boolean, onChange?: (input: Cha
 
   function readDirection(): CharacterCommand['direction'] {
     let left = false, right = false;
+    const desktop = desktopKeyboard();
     for (const key of keys) {
-      const action = keyAction(key);
+      const action = keyAction(key, desktop);
       left ||= action === 'left';
       right ||= action === 'right';
     }
@@ -121,13 +124,13 @@ export function bindCharacterInput(locked: () => boolean, onChange?: (input: Cha
   }
 
   window.addEventListener('keydown', (event) => {
-    if (locked() || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || locked() || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target;
     if (target instanceof HTMLElement) {
       if (target.isContentEditable || target.closest('textarea, select, input:not([type=checkbox])')) return;
-      if (event.code === 'Space' && target.closest('button, summary, input')) return;
+      if ((event.code === 'Space' || event.code === 'Enter') && target.closest('button, summary, input, a[href]')) return;
     }
-    const action = keyAction(event.code);
+    const action = keyAction(event.code, desktopKeyboard());
     if (!action || (event.repeat && !keys.has(event.code))) return;
     event.preventDefault();
     const alreadyHeld = keys.has(event.code);
