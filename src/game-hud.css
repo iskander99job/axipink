@@ -155,6 +155,7 @@
 }
 
 .hud-button,
+.hud-control-face,
 .hud-keyboard-help {
   border: 1px solid #fff;
   background: var(--hud-glass);
@@ -178,15 +179,40 @@
   transition: background-color 120ms, box-shadow 120ms, transform 120ms;
 }
 
-.hud-button:is(:active, .held):enabled {
+.hud-button:not([data-action], [data-aim]):is(:active, .held):enabled {
   transform: scale(.92);
   background: #172c39a8;
   box-shadow: inset 0 2px 6px #172c39a8;
 }
 
+.hud-button:is([data-action], [data-aim]) {
+  position: relative;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hud-control-face {
+  position: absolute;
+  inset: -1px;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  transform: scale(.8);
+  transition: background-color 120ms, box-shadow 120ms, transform 120ms;
+  pointer-events: none;
+}
+
+.hud-button:is(:active, .held):enabled > .hud-control-face {
+  transform: scale(calc(.8 * .92));
+  background: #172c39a8;
+  box-shadow: inset 0 2px 6px #172c39a8;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hud-button { transition: none; }
-  .hud-button:is(:active, .held):enabled { transform: none; }
+  :is(.hud-button, .hud-control-face) { transition: none; }
+  .hud-button:not([data-action], [data-aim]):is(:active, .held):enabled { transform: none; }
+  .hud-button:is(:active, .held):enabled > .hud-control-face { transform: scale(.8); }
 }
 
 #game-shell[data-mobile="false"] :is(.direction-pad, .hud-actions),
@@ -271,14 +297,14 @@
   grid-template-areas: ". up ." "left down right";
   margin-inline-start: clamp(8px, 2cqw, 36px);
 }
-:is(.direction-pad .hud-button, #leave-duel)::before {
+:is(.direction-pad .hud-control-face, #leave-duel)::before {
   width: 68%;
   aspect-ratio: 1;
   background: url('./assets/hud/chevron.svg') center / contain no-repeat;
   content: '';
   pointer-events: none;
 }
-.direction-pad .hud-button::before {
+.direction-pad .hud-control-face::before {
   transform: rotate(var(--direction-angle, 0deg)) translateX(var(--direction-offset, 8%));
 }
 .direction-pad .up { --direction-angle: -90deg; }
