@@ -234,10 +234,17 @@
   grid-template-areas: ". up ." "left down right";
   margin-inline-start: clamp(8px, 2cqw, 36px);
 }
-.direction-pad .hud-button {
-  font-size: calc(var(--control-size) * .68);
-  line-height: 1;
+:is(.direction-pad .hud-button, #leave-duel)::before {
+  width: 68%;
+  aspect-ratio: 1;
+  background: url('./assets/hud/chevron.svg') center / contain no-repeat;
+  content: '';
+  pointer-events: none;
 }
+.direction-pad .up::before { transform: rotate(-90deg); }
+.direction-pad .down::before { transform: rotate(90deg); }
+.direction-pad .left::before,
+#leave-duel::before { transform: rotate(180deg); }
 .up { grid-area: up; }
 .left { grid-area: left; }
 .down { grid-area: down; }
