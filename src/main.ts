@@ -23,6 +23,8 @@ import type { RemoteBattle } from './network/remote-battle';
 import './style.css';
 import './game-hud.css';
 
+const automaticCameraMotion = false;
+const stillCameraOffset = { x: 0, y: 0 };
 
 export function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: (mapId: MapId) => void, mapId = randomMapId(), fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>,
@@ -52,7 +54,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
   const recoverButton = document.querySelector<HTMLButtonElement>('#battle-recover')!;
   const restartBattle = document.querySelector<HTMLButtonElement>('#battle-restart')!;
-  let followCamera = true;
+  let followCamera: boolean = automaticCameraMotion;
   if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
   const mapConfig = maps[mapId];
   missionSignal?.throwIfAborted();
@@ -258,7 +260,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     if (framedNow) openingFramed = true;
     else if (target?.visible && followCamera) camera.follow(target.position, delta);
     effects.frame(delta);
-    const shake = effects.offset;
+    const shake = automaticCameraMotion ? effects.offset : stillCameraOffset;
     battle?.render(now, shake);
     remote?.renderHud(now, shake);
     const current = session();
