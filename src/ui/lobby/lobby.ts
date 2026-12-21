@@ -22,18 +22,6 @@ import { readArsenal, type RequestArsenal } from '../../network/arsenal-api';
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const overlay = document.querySelector<HTMLElement>('#ui-overlay')!;
-const keyboardHelp = overlay.querySelector<HTMLDetailsElement>('.hud-keyboard-help')!;
-const keyboardHelpStorageKey = 'axipink:keyboard-help-collapsed';
-try {
-  keyboardHelp.open = localStorage.getItem(keyboardHelpStorageKey) !== 'true';
-} catch { /* Storage unavailable. */ }
-keyboardHelp.addEventListener('toggle', () => {
-  try {
-    if (keyboardHelp.open) localStorage.removeItem(keyboardHelpStorageKey);
-    else localStorage.setItem(keyboardHelpStorageKey, 'true');
-  } catch { /* Storage unavailable. */ }
-});
-
 const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const startup = document.querySelector<HTMLElement>('#startup')!;
 const startupError = document.querySelector<HTMLElement>('#startup-error')!;

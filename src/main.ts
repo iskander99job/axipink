@@ -154,6 +154,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   const onlineBattle = remote;
   const shell = viewport.closest<HTMLElement>('#game-shell')!;
   const desktopKeyboard = () => shell.dataset.mobile === 'false';
+  shell.querySelector<HTMLDetailsElement>('.hud-keyboard-help')!.open = false;
   const characterInput = bindCharacterInput(
     () => movementLocked() || (!!onlineBattle && document.hidden),
     desktopKeyboard,

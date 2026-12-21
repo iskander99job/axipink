@@ -176,7 +176,12 @@ export class BattleHud {
       if (!(target instanceof Element)) return;
       const button = target.closest<HTMLButtonElement>('button[data-weapon]:enabled');
       if (isBattleWeapon(button?.dataset.weapon) && !this.inventoryButton.disabled && equip(button.dataset.weapon)) {
-        closeInventory();
+        if (this.hud.closest('#game-shell[data-mobile="false"]')) {
+          this.hideInventory();
+          this.hud.focus({ preventScroll: true });
+        } else {
+          closeInventory();
+        }
       }
     };
     this.inventoryOverlay.onkeydown = (event) => {

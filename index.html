@@ -270,7 +270,7 @@
           </div>
         </section>
         <output id="fps" hidden>FPS: 60</output>
-        <section class="hud" id="battle-hud" aria-label="Дуэль" hidden>
+        <section class="hud" id="battle-hud" tabindex="-1" aria-label="Дуэль" hidden>
           <div class="hud-top" id="battle-players"></div>
           <div class="turn-controls">
             <div id="turn-wind" role="img" aria-label="Ветер: штиль">
@@ -445,7 +445,7 @@
         </div>
         <div class="hud" aria-label="Управление">
           <div class="hud-bottom">
-            <details class="hud-keyboard-help" open>
+            <details class="hud-keyboard-help">
               <summary>Управление</summary>
               <dl>
                 <dt><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></dt><dd>Движение</dd>
