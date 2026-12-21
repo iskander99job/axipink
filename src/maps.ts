@@ -1,5 +1,4 @@
 import geometryMap from './assets/maps/geometry-map/map_config.json';
-import amusementPark from './assets/maps/amusement-park/map_config.json';
 
 export interface MapConfig {
   worldWidth: number;
@@ -13,7 +12,6 @@ export interface MapConfig {
 
 export const maps = {
   'geometry-map': geometryMap,
-  'amusement-park': amusementPark,
 } satisfies Record<string, MapConfig>;
 
 export type MapId = keyof typeof maps;

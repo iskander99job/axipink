@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [ui]
+    branches: [ui, map]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/ui'
+    if: github.ref == 'refs/heads/ui' || github.ref == 'refs/heads/map'
     needs: build
     runs-on: ubuntu-latest
     permissions:
