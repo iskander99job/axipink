@@ -274,6 +274,11 @@
   gap: var(--control-gap);
 }
 
+#game-shell[data-mobile="true"] .hud-side-actions {
+  left: max(10px, var(--safe-left));
+  right: auto;
+}
+
 .hud-side-actions img {
   width: 76%;
   height: 76%;
