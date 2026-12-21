@@ -10,6 +10,7 @@ const clamp = (value: number, min: number, max: number) =>
 
 const openingMargin = 0.15;
 const openingZoomLimit = 1.5;
+const manualSideOverscroll = 0.1;
 const manualTopOverscroll = 0.2;
 const manualBottomOverscroll = 0.1;
 
@@ -101,12 +102,15 @@ export class Camera {
   private apply(manual = false) {
     const freeX = this.width - this.mapWidth * this.scale;
     const freeY = this.height - this.mapHeight * this.scale;
-    this.x = freeX >= 0 ? freeX / 2 : clamp(this.x, freeX, 0);
-    // Keep the centered position as the reference when the map is shorter than the viewport.
+    // On either axis, use the centered position when the map fits inside the viewport.
+    const left = Math.max(0, freeX / 2);
+    const right = Math.min(freeX, left);
     const top = Math.max(0, freeY / 2);
     const bottom = Math.min(freeY, top);
+    const extraSide = manual ? this.width * manualSideOverscroll : 0;
     const extraTop = manual ? this.height * manualTopOverscroll : 0;
     const extraBottom = manual ? this.height * manualBottomOverscroll : 0;
+    this.x = clamp(this.x, right - extraSide, left + extraSide);
     this.y = clamp(this.y, bottom - extraBottom, top + extraTop);
     this.world.position.set(this.x, this.y);
     this.world.scale.set(this.scale);
