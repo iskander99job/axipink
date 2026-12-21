@@ -128,7 +128,7 @@ export class RemoteBattle implements WeaponInputPort {
   private noticeStatus?: string;
   private noticeMessage?: string;
   private readonly hpAt = (slot: number) => this.network.hasMatchHealth ? this.network.latest?.fighters[slot].hp : undefined;
-  private readonly viewAt = (slot: number) => this.fighters[slot]?.view;
+  readonly fighterViewAt = (slot: number) => this.fighters[slot]?.view;
   private lastHp: (number | undefined)[];
   private interval?: number;
   private inputHeartbeat?: number;
@@ -611,7 +611,7 @@ export class RemoteBattle implements WeaponInputPort {
     hud.surrenderRecovery = this.network.surrenderNeedsRecovery;
     hud.disconnected = hud.surrenderRecovery ? 'Не удалось получить результат. Проверьте поединок.'
       : !state.result && this.network.disconnected ? this.network.disconnectMessage : undefined;
-    this.hud.render(now, shake, hud, this.hpAt, this.viewAt);
+    this.hud.render(now, shake, hud, this.hpAt, this.fighterViewAt);
   }
 
   dispose(preserve = false) {

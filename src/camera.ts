@@ -8,6 +8,9 @@ export interface Point {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
+const openingMargin = 0.15;
+const openingZoomLimit = 3;
+
 export class Camera {
   private x = 0;
   private y = 0;
@@ -49,6 +52,25 @@ export class Camera {
     this.x = this.width / 2 - center.x * this.scale;
     this.y = this.height / 2 - center.y * this.scale;
     this.apply();
+  }
+
+  frameFighters(first?: Container, second?: Container) {
+    if (!first?.visible || !second?.visible) return false;
+    // Both fighter views are translated within untransformed layers of the map.
+    const a = first.getLocalBounds();
+    const b = second.getLocalBounds();
+    if (!a.isValid || !b.isValid) return false;
+    const left = Math.min(first.x + a.minX, second.x + b.minX);
+    const right = Math.max(first.x + a.maxX, second.x + b.maxX);
+    const top = Math.min(first.y + a.minY, second.y + b.minY);
+    const bottom = Math.max(first.y + a.maxY, second.y + b.maxY);
+    const available = 1 - 2 * openingMargin;
+    this.focus({ x: (left + right) / 2, y: (top + bottom) / 2 }, Math.min(
+      this.minZoom * openingZoomLimit,
+      this.width * available / (right - left),
+      this.height * available / (bottom - top),
+    ));
+    return true;
   }
 
   follow(target: Point, deltaSeconds: number) {

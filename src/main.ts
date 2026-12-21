@@ -227,6 +227,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   let frameId = 0;
   let lastFrame: number | undefined;
   let wasMovementLocked = true;
+  let openingFramed = false;
   function render(now: number, scheduleNext = true) {
     const delta = lastFrame === undefined ? 0 : (now - lastFrame) / 1000;
     lastFrame = now;
@@ -250,7 +251,12 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     }
     const facing = remote?.localFacing ?? (battle ? physics?.fighterAt(0).facing : physics?.character.facing);
     weaponControls.classList.toggle('facing-left', facing === -1);
-    if (target?.visible && followCamera) camera.follow(target.position, delta);
+    const framedNow = !openingFramed && width > 0 && height > 0 && camera.frameFighters(
+      remote ? remote.fighterViewAt(0) : physics?.fighterAt(0)?.view,
+      remote ? remote.fighterViewAt(1) : physics?.fighterAt(1)?.view,
+    );
+    if (framedNow) openingFramed = true;
+    else if (target?.visible && followCamera) camera.follow(target.position, delta);
     effects.frame(delta);
     const shake = effects.offset;
     battle?.render(now, shake);
