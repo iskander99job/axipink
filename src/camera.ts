@@ -10,6 +10,8 @@ const clamp = (value: number, min: number, max: number) =>
 
 const openingMargin = 0.15;
 const openingZoomLimit = 1.5;
+const manualTopOverscroll = 0.2;
+const manualBottomOverscroll = 0.1;
 
 export class Camera {
   private x = 0;
@@ -44,7 +46,7 @@ export class Camera {
     this.scale = clamp(this.scale * factor, this.minZoom, this.maxZoom);
     this.x = to.x - anchor.x * this.scale;
     this.y = to.y - anchor.y * this.scale;
-    this.apply();
+    this.apply(true);
   }
 
   focus(center: Point, zoom: number) {
@@ -96,11 +98,16 @@ export class Camera {
     return { x: (point.x - this.x) / this.scale, y: (point.y - this.y) / this.scale };
   }
 
-  private apply() {
+  private apply(manual = false) {
     const freeX = this.width - this.mapWidth * this.scale;
     const freeY = this.height - this.mapHeight * this.scale;
     this.x = freeX >= 0 ? freeX / 2 : clamp(this.x, freeX, 0);
-    this.y = freeY >= 0 ? freeY / 2 : clamp(this.y, freeY, 0);
+    // Keep the centered position as the reference when the map is shorter than the viewport.
+    const top = Math.max(0, freeY / 2);
+    const bottom = Math.min(freeY, top);
+    const extraTop = manual ? this.height * manualTopOverscroll : 0;
+    const extraBottom = manual ? this.height * manualBottomOverscroll : 0;
+    this.y = clamp(this.y, bottom - extraBottom, top + extraTop);
     this.world.position.set(this.x, this.y);
     this.world.scale.set(this.scale);
   }
