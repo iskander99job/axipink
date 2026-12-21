@@ -43,7 +43,7 @@ export function paint(value, alpha, definitions, matrix, contours, viewport) {
   for (const stop of gradient.childNodes) {
     if (stop.nodeType !== 1) continue;
     if (stop.localName !== 'stop') throw Error(`Unsupported gradient child: ${stop.localName}`);
-    const offset = Math.min(1, Math.max(stops.at(-1)?.offset ?? 0, fraction(stop.getAttribute('offset'))));
+    const offset = Math.min(1, Math.max(stops.at(-1)?.offset ?? 0, fraction(stop.getAttribute('offset') ?? '0')));
     if (radial && offset === stops.at(-1)?.offset) throw Error('Repeated radial gradient stop offset unsupported');
     stops.push({ offset, color: rgba(stop.getAttribute('stop-color'), alpha * Number(stop.getAttribute('stop-opacity') || 1)) });
   }
