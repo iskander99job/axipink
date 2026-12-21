@@ -30,6 +30,25 @@
   align-items: end;
 }
 
+#game-shell[data-mobile="true"] .hud-bottom {
+  --bottom-control-inset: clamp(8px, 2cqw, 36px);
+  --bottom-control-gap: clamp(6px, 2cqw, 24px);
+  --bottom-control-space: calc(100cqw - max(10px, var(--safe-left)) - max(10px, var(--safe-right))
+    - var(--bottom-control-inset) - var(--bottom-control-gap) - 3 * var(--control-gap));
+}
+#game-shell[data-mobile="true"] .hud-bottom .direction-pad {
+  margin-inline-start: var(--bottom-control-inset);
+}
+#game-shell[data-mobile="true"] .hud-bottom .hud-button {
+  width: min(calc(var(--control-size) * 1.5), calc(var(--bottom-control-space) / 5));
+}
+
+@container (max-height: 320px) {
+  #game-shell[data-mobile="true"] .hud-bottom {
+    --bottom-control-inset: calc(var(--control-size) + var(--control-gap));
+  }
+}
+
 .fighter {
   --fighter-accent: #72d15a;
   display: flex;
@@ -242,10 +261,11 @@
   pointer-events: none;
 }
 .direction-pad .hud-button::before {
-  transform: rotate(var(--direction-angle, 0deg)) translateX(8%);
+  transform: rotate(var(--direction-angle, 0deg)) translateX(var(--direction-offset, 8%));
 }
 .direction-pad .up { --direction-angle: -90deg; }
 .direction-pad .down { --direction-angle: 90deg; }
+#game-shell[data-mobile="true"] .direction-pad .down { --direction-offset: 14%; }
 .direction-pad .left { --direction-angle: 180deg; }
 #leave-duel::before { transform: rotate(180deg); }
 .up { grid-area: up; }
@@ -365,6 +385,7 @@
 }
 
 #game-shell[data-mobile="true"] .hud-side-actions {
+  top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2 - clamp(8px, 4cqh, 20px));
   left: max(10px, var(--safe-left));
   right: auto;
 }
