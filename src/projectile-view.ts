@@ -4,6 +4,7 @@ import type { ProjectilePose } from './projectile-manager';
 import type { WeaponArt } from './weapon-art';
 
 const trailInterval = 0.038;
+const rocketNozzleX = 9; // Shared by the three rocket SVGs, at the pivot height.
 const releaseDuration = 0.08;
 type ReleasePose = Pick<ProjectilePose, 'art' | 'x' | 'y' | 'angle' | 'flipX'>;
 
@@ -65,11 +66,10 @@ export class ProjectileView {
         entry.trailIn -= Math.min(delta, trailInterval);
         if (entry.trailIn <= 0) {
           entry.trailIn += trailInterval;
-          // The rocket art faces +X and its pivot is centered.
-          const tailOffset = pose.width * 0.6;
+          const tailOffset = (rocketNozzleX - pose.pivot.x) * node.scale.x;
           this.emit({ type: 'rocket-trail',
-            x: node.x - Math.cos(node.rotation) * tailOffset,
-            y: node.y - Math.sin(node.rotation) * tailOffset });
+            x: node.x + Math.cos(node.rotation) * tailOffset,
+            y: node.y + Math.sin(node.rotation) * tailOffset });
         }
       }
     }

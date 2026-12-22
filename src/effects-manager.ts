@@ -103,8 +103,8 @@ export class EffectsManager {
         this.spawn('muzzle', cue.x, cue.y, 0xfff6cc, 8, 0.08, { rotation: cue.angle });
         break;
       case 'rocket-trail':
-        this.spawn('smoke', cue.x, cue.y, 0xccb3a3, random(2, 3.8), random(0.31, 0.5),
-          { vx: random(-6, 6), vy: -13, expansion: 4.8, opacity: 0.56 });
+        this.spawn('smoke', cue.x, cue.y, 0xccb3a3, random(4, 7.6), random(0.31, 0.5),
+          { vx: random(-6, 6), vy: -13, expansion: 9.6, opacity: 0.56 });
         break;
     }
   }

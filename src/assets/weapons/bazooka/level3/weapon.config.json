@@ -48,7 +48,7 @@
     },
     "projectileWidth": {
       "name": "Ширина модели ракеты",
-      "value": 11,
+      "value": 22,
       "hiddenInShop": true
     },
     "projectilePivotX": {
