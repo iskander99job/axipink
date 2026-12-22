@@ -1,3 +1,4 @@
+import { characterConfig } from './character-config';
 import { bearScale } from './weapon-pose';
 import { weaponLevels } from './generated/weapon-levels';
 
@@ -12,6 +13,10 @@ export interface ExplosionConfig {
   maxDamage: number;
   damageRadius: number;
 }
+
+// Geometry Map used a 28-unit fighter and gravity 620.
+const knockbackDistanceScale = 2 * (characterConfig.radius + characterConfig.halfSegment) / 28;
+const knockbackSpeedScale = Math.sqrt(knockbackDistanceScale * characterConfig.gravity / 620);
 
 type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius'>;
 
@@ -148,7 +153,9 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
     },
     minSpeed: props.minSpeed.value, maxSpeed: props.maxSpeed.value, chargeSeconds: props.chargeSeconds.value,
     explosion: {
-      cutRadius: props.cutRadius.value, forceRadius: props.forceRadius.value, impulseSpeed: props.impulseSpeed.value,
+      cutRadius: props.cutRadius.value,
+      forceRadius: props.forceRadius.value * knockbackDistanceScale,
+      impulseSpeed: props.impulseSpeed.value * knockbackSpeedScale,
       maxDamage: props.maxDamage.value, damageRadius: props.damageRadius.value,
     },
   };
@@ -231,7 +238,9 @@ function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): Weapon
     },
     minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
     explosion: {
-      cutRadius: props.cutRadius.value, forceRadius: props.forceRadius.value, impulseSpeed: props.impulseSpeed.value,
+      cutRadius: props.cutRadius.value,
+      forceRadius: props.forceRadius.value * knockbackDistanceScale,
+      impulseSpeed: props.impulseSpeed.value * knockbackSpeedScale,
       maxDamage: props.maxDamage.value, damageRadius: props.damageRadius.value,
     },
   };
@@ -256,13 +265,14 @@ function createUzi(config: UziLevelConfig): WeaponConfig<HitscanConfig> {
       automatic: {
         duration: props.burstDuration.value,
         interval: props.burstDuration.value / (props.shotsPerTurn.value - 1),
-        liftSpeed: props.liftSpeed.value, airLiftLimit: props.airLiftLimit.value,
+        liftSpeed: props.liftSpeed.value * knockbackSpeedScale,
+        airLiftLimit: props.airLiftLimit.value * knockbackSpeedScale,
         minAimRecoil: props.minAimRecoilDegrees.value * Math.PI / 180,
         maxAimRecoil: props.maxAimRecoilDegrees.value * Math.PI / 180,
       },
     },
     minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
-    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.horizontalKnockback.value,
+    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.horizontalKnockback.value * knockbackSpeedScale,
       maxDamage: props.maxDamage.value, damageRadius: 0, forceRadius: 0 },
   };
 }

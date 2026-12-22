@@ -16,6 +16,7 @@ export interface CharacterCommand {
 const up = { x: 0, y: -1 };
 const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
+const blastSlideSeconds = 0.18;
 const slopeAngle = config.maxSlopeDegrees * Math.PI / 180;
 const minGroundNormal = Math.cos(slopeAngle);
 const minJumpSupportNormal = Math.cos(config.maxJumpSupportDegrees * Math.PI / 180);
@@ -93,8 +94,8 @@ export class CharacterController {
     if (this.dead || this.pendingSpawn || this.terrainDirty) return;
     const input = readInput();
     if (input.direction) this.direction = input.direction;
-    this.blastTime = Math.max(0, this.blastTime - dt);
-    if (input.jump && (this.grounded || (this.supportNormal && !this.blastTime))) {
+    const blasted = this.blastTime > 0;
+    if (!blasted && input.jump && (this.grounded || this.supportNormal)) {
       const flip = input.jump === 'backflip';
       this.vx = this.direction * (flip ? -config.backflipBackwardSpeed : config.jumpForwardSpeed);
       this.vy = -(flip ? config.backflipSpeed : config.jumpSpeed);
@@ -105,16 +106,15 @@ export class CharacterController {
       this.grounded = false;
       this.supportNormal = undefined;
     } else if (this.grounded) {
-      if (!this.blastTime) {
+      if (!blasted) {
         this.walkDirection = input.direction;
         this.vx = input.direction * config.walkSpeed;
       }
       this.vy = config.groundStickSpeed;
     } else {
-      if (input.direction) {
-        // Let the player reverse immediately down a steep face. Keep gravity
-        // and the existing air acceleration during jumps and explosion flight.
-        if (!this.blastTime && this.supportNormal && input.direction * this.supportNormal.x > 0) {
+      if (!blasted && input.direction) {
+        // Let the player reverse immediately down a steep face.
+        if (this.supportNormal && input.direction * this.supportNormal.x > 0) {
           this.vx = input.direction * config.walkSpeed;
         } else {
           this.vx = approach(this.vx, input.direction * config.airSpeed, config.airAcceleration * dt);
@@ -126,7 +126,8 @@ export class CharacterController {
     const normal = this.supportNormal;
     let vx = this.vx;
     let vy = this.vy;
-    if (this.walkDirection && normal) {
+    const groundDirection = this.walkDirection || (blasted && normal ? Math.sign(vx) : 0);
+    if (groundDirection && normal) {
       // Follow the downhill tangent. For uphill motion, let Rapier project
       // horizontal intent onto the face it actually hits at this position.
       const downhill = normal.x * vx;
@@ -135,12 +136,12 @@ export class CharacterController {
     }
 
     let movement = this.computeMovement(vx, vy, dt, this.movement);
-    if (this.walkDirection &&
-      movement.x * this.walkDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
+    if (groundDirection &&
+      movement.x * groundDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
       // Remove the downward bias when it pins the capsule in a corner.
       // Both candidates are swept from the same position with all obstacles enabled.
       const retry = this.computeMovement(this.vx, 0, dt, this.retryMovement);
-      if ((retry.x - movement.x) * this.walkDirection > 0) movement = retry;
+      if ((retry.x - movement.x) * groundDirection > 0) movement = retry;
     }
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
@@ -211,6 +212,12 @@ export class CharacterController {
     const wasGrounded = this.grounded;
     this.supportNormal = this.vy >= 0 ? this.probeGround(pos) : undefined;
     this.grounded = !!this.supportNormal && -this.supportNormal.y >= minGroundNormal;
+    if (this.blastTime > 0 && this.supportNormal) {
+      // Preserve the impulse in the air; fade the remaining slide on contact.
+      const remaining = Math.max(0, this.blastTime - dt);
+      this.vx *= remaining / this.blastTime;
+      this.blastTime = remaining;
+    }
     this.previousWalkDistance = this.walkDistance;
     if (this.grounded && this.walkDirection) {
       this.walkDistance += Math.max(0, (x - this.previous.x) * this.walkDirection);
@@ -414,7 +421,8 @@ export class CharacterController {
     this.vx += x;
     this.vy += y;
     this.grounded = false;
-    this.blastTime = 0.18;
+    this.supportNormal = undefined;
+    this.blastTime = blastSlideSeconds;
   }
 
   resetInterpolation() {
