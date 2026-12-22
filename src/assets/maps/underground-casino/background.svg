@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1750" height="700" viewBox="0 0 1750 700" preserveAspectRatio="xMidYMid meet">
+  <title>Подпольное казино — фон</title>
+  <g transform="scale(0.88247655)">
+    <defs>
+      <linearGradient id="plum" x2="0" y2="1">
+        <stop stop-color="#3a2640"/><stop offset="0.5" stop-color="#3c2843"/><stop offset="1" stop-color="#3e2a45"/>
+      </linearGradient>
+      <linearGradient id="stone" gradientUnits="userSpaceOnUse" x1="0" y1="126" x2="0" y2="470">
+        <stop stop-color="#432e4a"/><stop offset=".44" stop-color="#432f4b"/><stop offset="1" stop-color="#3c2944"/>
+      </linearGradient>
+    </defs>
+    <rect width="1984" height="794" fill="url(#plum)"/>
+    <path fill="#422d49" d="M254 178 C323 22 514 22 600 159 H566 C496 58 350 66 293 178 Z"/>
+    <path fill="#422d49" d="M726 132 C782 33 912 33 972 132 H949 C899 59 800 59 751 132 Z"/>
+    <path fill="#422d49" d="M1510 140 C1580 -6 1780 -6 1856 143 H1819 C1756 34 1609 34 1548 140 Z"/>
+    <path fill="url(#stone)" d="M100.0 470 V188 l-7 -10 h70 l-7 10 V470 Z M72 148 h112 q0 12.0 -10 20 h-92 q-10 -8.0 -10 -20 Z"/>
+    <path fill="url(#stone)" d="M237.5 470 V215 l-7 -10 h67 l-7 10 V470 Z M211 177 h106 q0 11.4 -10 19 h-86 q-10 -7.6000000000000005 -10 -19 Z"/>
+    <path fill="url(#stone)" d="M569.5 470 V195 l-7 -10 h65 l-7 10 V470 Z M544 159 h102 q0 10.799999999999999 -10 18 h-82 q-10 -7.2 -10 -18 Z"/>
+    <path fill="url(#stone)" d="M709.0 470 V157 l-7 -10 h50 l-7 10 V470 Z M691 131 h72 q0 7.8 -10 13 h-52 q-10 -5.2 -10 -13 Z"/>
+    <path fill="url(#stone)" d="M954.5 470 V155 l-7 -10 h49 l-7 10 V470 Z M937 131 h70 q0 7.199999999999999 -10 12 h-50 q-10 -4.800000000000001 -10 -12 Z"/>
+    <path fill="url(#stone)" d="M1492.5 470 V170 l-7 -10 h61 l-7 10 V470 Z M1469 138 h94 q0 9.6 -10 16 h-74 q-10 -6.4 -10 -16 Z"/>
+    <path fill="url(#stone)" d="M1825.5 470 V180 l-7 -10 h67 l-7 10 V470 Z M1799 142 h106 q0 11.4 -10 19 h-86 q-10 -7.6000000000000005 -10 -19 Z"/>
+  </g>
+</svg>

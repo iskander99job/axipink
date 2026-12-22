@@ -4,8 +4,7 @@ import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
-import { mapIds, maps, nextMapId } from '../src/maps';
-import type { MapId } from '../src/maps';
+import { activeMapId, maps } from '../src/maps';
 import { BattlePhysics, timestep } from '../src/battle-physics';
 import { duelConfig } from '../src/battle/battle-config';
 import { CharacterController } from '../src/character-controller';
@@ -26,13 +25,10 @@ import type { Pool } from 'pg';
 import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
-let nextDuelMap = mapIds[0];
-const inviteMaps = new Map<string, MapId>();
-
 interface RoomOptions {
   pool: Pool;
   inviteId?: string;
-  arenas: ReadonlyMap<MapId, SolidSource>;
+  source: SolidSource;
   polygons: TerrainPolygons;
 }
 interface InputSession {
@@ -91,10 +87,9 @@ export class CreatorRoom extends Room {
   private pendingInput?: InputSession;
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
-  private mapId!: MapId;
   private loadouts?: readonly [WeaponLevels, WeaponLevels];
 
-  async onCreate({ arenas, polygons, inviteId, pool }: RoomOptions) {
+  async onCreate({ source, polygons, inviteId, pool }: RoomOptions) {
     if (!inviteId || !pool) throw Error('Нет приглашения.');
     this.inviteId = inviteId;
     this.pool = pool;
@@ -111,19 +106,10 @@ export class CreatorRoom extends Room {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 0x100000000;
     };
-    random(); // The first draw was reserved for map selection.
-    const assignedMap = inviteMaps.get(inviteId);
-    this.mapId = assignedMap ?? nextDuelMap;
-    if (!assignedMap) {
-      inviteMaps.set(inviteId, this.mapId);
-      nextDuelMap = nextMapId(this.mapId);
-      setTimeout(() => inviteMaps.delete(inviteId), Math.max(0, duel.expiresAt - Date.now())).unref();
-    }
-    const source = arenas.get(this.mapId);
-    if (!source) throw Error(`Геометрия карты ${this.mapId} недоступна.`);
+    random(); // Preserve the deterministic spawn draw for existing invitations.
     this.terrain = new TerrainState(polygons, source);
     this.hash = terrainHash(this.terrain);
-    this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
+    this.physics = new BattlePhysics(rapier, this.terrain, maps[activeMapId],
       (cue) => {
         if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
           cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
@@ -265,7 +251,7 @@ export class CreatorRoom extends Room {
 
   private matchInfo(slot: number): MatchInfo {
     const { players, fighters } = this.rules.core.participants;
-    return { mapId: this.mapId, slot, players: players.map((player, index) => ({ ...player, ...this.profiles[index] })),
+    return { mapId: activeMapId, slot, players: players.map((player, index) => ({ ...player, ...this.profiles[index] })),
       fighters, fighterMaxHp: fighters.map(({ id }) => this.rules.core.health.maxHp(id)) };
   }
 

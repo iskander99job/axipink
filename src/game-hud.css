@@ -36,15 +36,6 @@
   gap: 4px;
 }
 
-.hud-map-label {
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: var(--hud-glass);
-  color: #fff;
-  font: 600 11px/1.2 system-ui, sans-serif;
-  white-space: nowrap;
-}
-
 #game-shell[data-mobile="true"] .hud {
   --bottom-control-inset: max(10px, var(--safe-left), var(--safe-right));
   --bottom-control-gap: clamp(6px, 2cqw, 24px);

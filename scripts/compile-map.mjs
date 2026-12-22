@@ -1,4 +1,4 @@
-import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, readFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { identity, multiply, numbers, readTransform, shapeContours } from './svg-paths.mjs';
 import { fillPolygon, intersect, polygonPaths, strokePolygon, transformPaths, triangulate, unionPaths } from './svg-polygons.mjs';
@@ -225,8 +225,9 @@ function encode({ width, height, batches }, { scale = 1, offsetX = 0, offsetY = 
   return Buffer.concat(chunks);
 }
 
-for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((entry) => entry.isDirectory())) {
-  const id = entry.name;
+const mapIds = new Set((await readdir(mapsDir, { withFileTypes: true }))
+  .filter((entry) => entry.isDirectory()).map((entry) => entry.name));
+for (const id of mapIds) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw Error(`Invalid map ID: ${id}`);
   const assetDir = new URL(`${id}/`, mapsDir);
   const targetDir = new URL(`maps/${id}/`, outputDir);
@@ -272,6 +273,14 @@ for (const entry of (await readdir(mapsDir, { withFileTypes: true })).filter((en
     } catch (cause) {
       throw Error(`Failed to compile ${id}/${name}.svg`, { cause });
     }
+  }
+}
+
+const generatedMapsDir = new URL('maps/', outputDir);
+await mkdir(generatedMapsDir, { recursive: true });
+for (const entry of await readdir(generatedMapsDir, { withFileTypes: true })) {
+  if (entry.isDirectory() && !mapIds.has(entry.name)) {
+    await rm(new URL(`${encodeURIComponent(entry.name)}/`, generatedMapsDir), { recursive: true, force: true });
   }
 }
 

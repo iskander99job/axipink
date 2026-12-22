@@ -12,7 +12,7 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
-import { mapIds, mapNames, maps, nextMapId } from './maps';
+import { activeMapId, maps } from './maps';
 import type { MapId } from './maps';
 import { PhysicsWorld } from './physics-world';
 import { bindWeaponInput } from './weapon-input';
@@ -26,8 +26,6 @@ import './game-hud.css';
 const automaticCameraMotion = false;
 const stillCameraOffset = { x: 0, y: 0 };
 
-let nextMissionMap = mapIds[0];
-
 export async function startMission(orientation: OrientationManager, difficulty: BotDifficulty,
   returnToMenu: () => void, restartMission: () => void, fighter = starterFighter, inventory?: Promise<readonly BattleInventoryItem[]>,
   claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile, playerMaxHp = duelConfig.maxHp, signal?: AbortSignal) {
@@ -39,9 +37,7 @@ export async function startMission(orientation: OrientationManager, difficulty: 
       appearance: { ...starterFighter, skin: 1 + Math.floor(Math.random() * 4) },
     },
   };
-  const mapId = nextMissionMap;
-  await startBattle(orientation, returnToMenu, mapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
-  nextMissionMap = nextMapId(mapId);
+  await startBattle(orientation, returnToMenu, activeMapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
 }
 
 export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly BattleInventoryItem[]>) {
@@ -161,7 +157,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   const shell = viewport.closest<HTMLElement>('#game-shell')!;
   const desktopKeyboard = () => shell.dataset.mobile === 'false';
   shell.querySelector<HTMLDetailsElement>('.hud-keyboard-help')!.open = false;
-  shell.querySelector('#battle-map-label')!.textContent = `${mapNames[mapId]} · ${mapWidth} × ${mapHeight}`;
   const characterInput = bindCharacterInput(
     () => movementLocked() || (!!onlineBattle && document.hidden),
     desktopKeyboard,
