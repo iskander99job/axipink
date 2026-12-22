@@ -12,7 +12,7 @@ export const duelAlreadyOpenCloseCode = 4102;
 export const unsupportedWeaponLevelCloseCode = 4103;
 export const snapshotIntervalMs = 50;
 export const inputSequenceVersion = 1;
-export const movementPredictionVersion = 1;
+export const movementPredictionVersion = 2;
 export const movementInputLifetimeTicks = 15;
 
 export type TerrainRevision = number;
