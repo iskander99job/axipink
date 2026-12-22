@@ -12,8 +12,8 @@ export function windAcceleration(level: number) {
 }
 
 export function rocketWindAcceleration(level: number) {
-  // Match the trajectory scale from the 2160-unit arena to the 2880-unit arena.
-  return windAcceleration(level) * 4 / 3;
+  // Scale rocket travel by arena width from Geometry Map to Underground Casino.
+  return windAcceleration(level) * (2880 / 1400);
 }
 
 export function rollWind(random: () => number) {

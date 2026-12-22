@@ -13,12 +13,12 @@
     },
     "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 720,
+      "value": 1110.8571428571427,
       "hiddenInShop": true
     },
     "minSpeed": {
       "name": "Минимальная скорость",
-      "value": 226.66666666666666,
+      "value": 349.71428571428567,
       "hiddenInShop": true
     },
     "chargeSeconds": {
@@ -63,7 +63,7 @@
     },
     "gravityScale": {
       "name": "Множитель гравитации",
-      "value": 0.9333333333333333,
+      "value": 1.4399999999999997,
       "hiddenInShop": true
     },
     "restitution": {
