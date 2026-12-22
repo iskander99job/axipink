@@ -11,6 +11,11 @@ export function windAcceleration(level: number) {
   return level * windConfig.accelerationPerLevel;
 }
 
+export function rocketWindAcceleration(level: number) {
+  // Match the trajectory scale from the 2160-unit arena to the 2880-unit arena.
+  return windAcceleration(level) * 4 / 3;
+}
+
 export function rollWind(random: () => number) {
   return windConfig.min + Math.floor(random() * (windConfig.max - windConfig.min + 1));
 }

@@ -11,7 +11,7 @@ import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
 import { bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
-import { windAcceleration } from './battle/wind-config';
+import { rocketWindAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
 export interface MissionPlayerProfile {
@@ -64,7 +64,7 @@ export class BattleSession extends DuelRules {
       get power() { return physics.weapon.power; },
       weapon,
       gravity: physics.gravity * weapon.projectile.gravityScale,
-      get wind() { return windAcceleration(session.wind); },
+      get wind() { return rocketWindAcceleration(session.wind); },
       width: physics.arenaWidth,
       height: physics.arenaHeight,
       destination: (direction, kind, walkSteps) => physics.botDestination(direction, kind, walkSteps),

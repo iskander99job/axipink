@@ -6,11 +6,14 @@ export interface Point { x: number; y: number }
 
 export interface ExplosionConfig {
   cutRadius: number;
+  effectRadius?: number;
   forceRadius: number;
   impulseSpeed: number;
   maxDamage: number;
   damageRadius: number;
 }
+
+type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius'>;
 
 export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun' | 'uzi';
 export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;
@@ -101,7 +104,7 @@ interface WeaponLevelConfig {
   aimIndicator: { mode: string; offset: number };
   offset: Point;
   grip_near: Point;
-  props: Record<keyof ExplosionConfig | 'minSpeed' | 'maxSpeed' | 'chargeSeconds' |
+  props: Record<ExplosionStat | 'minSpeed' | 'maxSpeed' | 'chargeSeconds' |
     'projectileRadius' | 'projectileWidth' | 'projectilePivotX' | 'projectilePivotY' |
     'gravityScale' | 'restitution' | 'minAimAngle' | 'maxAimAngle', WeaponStat>;
 }
@@ -152,8 +155,10 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
 }
 
 function createBazooka(config: BazookaLevelConfig, motion: WeaponMotion) {
-  return createWeapon('bazooka', config, { scale: config.scale, pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle, motion },
+  const weapon = createWeapon('bazooka', config, { scale: config.scale, pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle, motion },
     { mode: 'impact', lifetime: config.props.lifetime.value });
+  weapon.explosion.effectRadius = 46; // Keep the original flash and wave sizes with the larger crater.
+  return weapon;
 }
 
 type RollingBehavior = Omit<Extract<ProjectileBehavior, { mode: 'timer' }>, keyof RollingPhysics> |
@@ -207,7 +212,7 @@ interface ShotgunLevelConfig {
   muzzle: Point;
   scale: number;
   shotOriginScale: number;
-  props: Record<keyof ExplosionConfig | 'range' | 'traceCount' | 'spreadDegrees' | 'shotsPerTurn', WeaponStat>;
+  props: Record<ExplosionStat | 'range' | 'traceCount' | 'spreadDegrees' | 'shotsPerTurn', WeaponStat>;
 }
 
 function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): WeaponConfig<HitscanConfig> {

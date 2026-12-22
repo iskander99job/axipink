@@ -13,12 +13,12 @@
     },
     "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 540,
+      "value": 720,
       "hiddenInShop": true
     },
     "minSpeed": {
       "name": "Минимальная скорость",
-      "value": 170,
+      "value": 226.66666666666666,
       "hiddenInShop": true
     },
     "chargeSeconds": {
@@ -28,7 +28,7 @@
     },
     "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 46,
+      "value": 92,
       "hiddenInShop": true
     },
     "forceRadius": {
@@ -63,7 +63,7 @@
     },
     "gravityScale": {
       "name": "Множитель гравитации",
-      "value": 0.7,
+      "value": 0.9333333333333333,
       "hiddenInShop": true
     },
     "restitution": {

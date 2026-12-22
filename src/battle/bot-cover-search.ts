@@ -1,7 +1,7 @@
 import { blastDamage } from './damage-system';
 import type { Blast } from './damage-system';
 import { rocketPosition } from './rocket-trajectory';
-import { windAcceleration, windConfig } from './wind-config';
+import { rocketWindAcceleration, windConfig } from './wind-config';
 import { characterConfig } from '../character-config';
 import type { Point } from '../weapon-config';
 import type { BotConfig } from './bot-config';
@@ -110,7 +110,7 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, tactic: B
     : [[directTime, tailwind], [directTime, headwind]];
   const segments = thorough ? 12 : 6;
   for (const [time, level] of scenarios) {
-    const wind = windAcceleration(level);
+    const wind = rocketWindAcceleration(level);
     const vx = dx / time - wind * time / 2;
     const vy = dy / time - world.gravity * time / 2;
     const speed = Math.hypot(vx, vy);

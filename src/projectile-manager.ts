@@ -1,4 +1,4 @@
-import { windAcceleration } from './battle/wind-config';
+import { rocketWindAcceleration, windAcceleration } from './battle/wind-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { characterConfig } from './character-config';
@@ -160,7 +160,8 @@ export class ProjectileManager {
       else desc.setActiveEvents(this.api.ActiveEvents.COLLISION_EVENTS);
       const collider = this.world.createCollider(desc, body);
       if (affectedByWind && wind !== 0) {
-        body.addForce({ x: body.mass() * windAcceleration(wind) / scale, y: 0 }, true);
+        const acceleration = projectile.mode === 'impact' ? rocketWindAcceleration(wind) : windAcceleration(wind);
+        body.addForce({ x: body.mass() * acceleration / scale, y: 0 }, true);
       }
       const flipX = config.held.oneHand ? facing !== config.held.nativeDirection : undefined;
       const entry = { id, body, collider, owner, projectile, explosion: config.explosion, previous: { x, y }, angle, flipX, age: 0,
