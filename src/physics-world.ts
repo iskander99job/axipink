@@ -54,7 +54,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
       (actor, held) => { if (actor instanceof CharacterView) actor.renderer.playRecoil(held); });
     this.projectileView = new ProjectileView(this.layer, weaponArt, emit);
     this.layer.addChild(this.characterLayer);
-    this.weaponView = new WeaponView(this.layer, weaponArt);
+    this.weaponView = new WeaponView(this.layer, weaponArt, scene);
     try {
       this.setCharacterCount(1);
       scene.addChild(this.layer);

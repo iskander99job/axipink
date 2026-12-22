@@ -12,11 +12,18 @@ interface WeaponActor {
   canAim: boolean;
 }
 
-const chargeLength = 50.4;
-const chargeRadius = 7.2;
-const cursorDistance = chargeLength + 8;
+const cursorArm = 6;
+const cursorStroke = 1;
+const cursorDiameter = 2 * cursorArm + cursorStroke;
+const cursorScale = 1.2 * 1.7;
+const minCursorPixels = 20;
+const chargeLength = 50.4 * 1.7;
+const chargeRadius = 7.2 * 1.5;
+const minChargePixels = 36;
+const cursorGap = 8;
+const minGapPixels = 3;
 const chargeSteps = 30;
-const firstRadius = 3.96;
+const firstRadius = 3.96 * 1.5;
 const centerStep = (chargeLength - firstRadius - chargeRadius) / (chargeSteps - 1);
 const chargeColors = [[240, 56, 32], [255, 134, 44], [255, 201, 81]] as const;
 
@@ -37,14 +44,13 @@ const chargeCircles = Array.from({ length: chargeSteps }, (_, index) => {
 export class WeaponView {
   private readonly charge = new Graphics();
   private visibleCircles = 0;
-  private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-6, 0).lineTo(-2, 0)
-    .moveTo(2, 0).lineTo(6, 0).moveTo(0, -6).lineTo(0, -2).moveTo(0, 2).lineTo(0, 6)
-    .stroke({ color: 0xffedaa, width: 1 });
+  private readonly cursor = new Graphics().circle(0, 0, 4).moveTo(-cursorArm, 0).lineTo(-2, 0)
+    .moveTo(2, 0).lineTo(cursorArm, 0).moveTo(0, -cursorArm).lineTo(0, -2).moveTo(0, 2).lineTo(0, cursorArm)
+    .stroke({ color: 0xffffff, width: cursorStroke });
   private heldBy?: WeaponActor;
 
-  constructor(layer: Container, private readonly art: WeaponArt) {
+  constructor(layer: Container, private readonly art: WeaponArt, private readonly world: Container) {
     this.charge.visible = this.cursor.visible = false;
-    this.cursor.scale.set(1.2);
     layer.addChild(this.charge, this.cursor);
   }
 
@@ -72,8 +78,17 @@ export class WeaponView {
       : { muzzle: undefined, direction: aimDirection(angle, active.facing) };
     const x = active.view.x + (muzzle?.x ?? 0) + direction.x * offset;
     const y = active.view.y + (muzzle?.y ?? 0) + direction.y * offset;
+    const zoom = this.world.scale.x;
+    const aimScale = Math.max(cursorScale, minCursorPixels / (cursorDiameter * zoom));
+    const chargeScale = Math.max(1, minChargePixels / (chargeLength * zoom));
+    const gap = Math.max(cursorGap, minGapPixels / zoom);
+    // Bound the stroke in every aim direction, including when the charge is full.
+    const cursorRadius = (cursorArm + cursorStroke) * aimScale;
+    const cursorDistance = chargeLength * chargeScale + gap + cursorRadius;
+    this.cursor.scale.set(aimScale);
     this.cursor.position.set(x + direction.x * cursorDistance, y + direction.y * cursorDistance);
     if (this.charge.visible) {
+      this.charge.scale.set(chargeScale);
       this.charge.position.set(x, y);
       this.charge.rotation = Math.atan2(direction.y, direction.x);
     }
