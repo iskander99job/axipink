@@ -173,6 +173,8 @@ function selectTab(tab: HTMLButtonElement) {
 function openModes() {
   selectTab(tabs[0]);
   if (modes.open) return;
+  registeringInvites.clear();
+  inviteFriend.disabled = false;
   home.inert = true;
   modes.show();
 }
@@ -480,6 +482,7 @@ async function openCreatorDuel(entry: DuelEntry) {
 }
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
+const registeringInvites = new Set<string>();
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
@@ -540,8 +543,7 @@ inviteFriend.addEventListener('click', async () => {
 
   const revision = inviteScreenRevision;
   const isCurrent = () => revision === inviteScreenRevision && invites === duelInvites && modes.open && !menu.hidden;
-  inviteFriend.disabled = true;
-  let shared = false;
+  let sharedCode: string | undefined;
   try {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -550,12 +552,16 @@ inviteFriend.addEventListener('click', async () => {
     if (!share) throw Error();
     const { status } = await share;
     if (status !== 'shared') return;
-    shared = true;
+    sharedCode = code;
+    if (isCurrent()) {
+      registeringInvites.add(code);
+      inviteFriend.disabled = true;
+    }
     const battleId = await invites.registerShared(code);
     if (isCurrent()) dialogs.inviteSent(() => void openCreatorDuel({ id: battleId }), () => closeModes());
   } catch (error) {
     if (isCurrent()) {
-      if (shared) {
+      if (sharedCode) {
         const detail = duelErrorText(error, 'Сервер не подтвердил регистрацию.');
         dialogs.error(`Не удалось зарегистрировать отправленное приглашение. ${detail}`);
       } else {
@@ -563,7 +569,9 @@ inviteFriend.addEventListener('click', async () => {
       }
     }
   } finally {
-    inviteFriend.disabled = false;
+    if (sharedCode && registeringInvites.delete(sharedCode)) {
+      inviteFriend.disabled = registeringInvites.size > 0;
+    }
     if (isCurrent()) handleDuelLaunch();
   }
 });
