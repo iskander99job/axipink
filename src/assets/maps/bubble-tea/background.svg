@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1750" height="700" viewBox="0 0 1750 700" preserveAspectRatio="xMidYMid meet">
+<title>Bubble tea — background master</title>
+<defs><linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0.000" stop-color="#818df4"/><stop offset="0.500" stop-color="#9d93f4"/><stop offset="1.000" stop-color="#c69bed"/></linearGradient>
+<linearGradient id="cup_fade" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#d0d5ff" stop-opacity=".46"/><stop offset=".56" stop-color="#d0d5ff" stop-opacity=".34"/><stop offset="1" stop-color="#d0d5ff" stop-opacity=".05"/></linearGradient></defs>
+<rect x="0" y="0" width="1750" height="700" rx="0" fill="url(#sky)"/>
+<g transform="translate(-0.2206810 0) scale(0.882723834)">
+<g transform="translate(229 163) rotate(-20) scale(0.83)"><path d="M -17 -125 Q-17 -138 -4 -138 H12 Q24 -138 24 -125 V-72 Q94 -67 120 -1 Q133 0 133 14 Q134 28 118 28 L91 163 Q89 175 78 175 H-80 Q-91 175 -93 164 L-120 28 Q-135 28 -135 14 Q-135 0 -122 -1 Q-91 -66 -17 -72Z M-92 28 L-67 162 H67 L92 28Z" fill="url(#cup_fade)" fill-rule="evenodd"/>
+</g>
+<g transform="translate(835 242) rotate(26) scale(0.76)"><path d="M -17 -125 Q-17 -138 -4 -138 H12 Q24 -138 24 -125 V-72 Q94 -67 120 -1 Q133 0 133 14 Q134 28 118 28 L91 163 Q89 175 78 175 H-80 Q-91 175 -93 164 L-120 28 Q-135 28 -135 14 Q-135 0 -122 -1 Q-91 -66 -17 -72Z M-92 28 L-67 162 H67 L92 28Z" fill="url(#cup_fade)" fill-rule="evenodd"/>
+</g>
+<g transform="translate(1240 168) rotate(-20) scale(0.82)"><path d="M -17 -125 Q-17 -138 -4 -138 H12 Q24 -138 24 -125 V-72 Q94 -67 120 -1 Q133 0 133 14 Q134 28 118 28 L91 163 Q89 175 78 175 H-80 Q-91 175 -93 164 L-120 28 Q-135 28 -135 14 Q-135 0 -122 -1 Q-91 -66 -17 -72Z M-92 28 L-67 162 H67 L92 28Z" fill="url(#cup_fade)" fill-rule="evenodd"/>
+</g>
+<g transform="translate(1829 246) rotate(27) scale(0.79)"><path d="M -17 -125 Q-17 -138 -4 -138 H12 Q24 -138 24 -125 V-72 Q94 -67 120 -1 Q133 0 133 14 Q134 28 118 28 L91 163 Q89 175 78 175 H-80 Q-91 175 -93 164 L-120 28 Q-135 28 -135 14 Q-135 0 -122 -1 Q-91 -66 -17 -72Z M-92 28 L-67 162 H67 L92 28Z" fill="url(#cup_fade)" fill-rule="evenodd"/>
+</g>
+</g>
+</svg>

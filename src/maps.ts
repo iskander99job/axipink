@@ -1,3 +1,5 @@
+import bubbleTea from './assets/maps/bubble-tea/map_config.json';
+import containerPort from './assets/maps/container-port/map_config.json';
 import undergroundCasino from './assets/maps/underground-casino/map_config.json';
 
 export interface MapConfig {
@@ -10,9 +12,15 @@ export interface MapConfig {
   background: { fallbackColor: string };
 }
 
-export const activeMapId = 'underground-casino';
-export type MapId = typeof activeMapId;
-
 export const maps = {
-  [activeMapId]: undergroundCasino,
-} satisfies Record<MapId, MapConfig>;
+  'underground-casino': undergroundCasino,
+  'bubble-tea': bubbleTea,
+  'container-port': containerPort,
+} satisfies Record<string, MapConfig>;
+
+export type MapId = keyof typeof maps;
+export const mapIds = Object.keys(maps) as MapId[];
+
+export function randomMapId(): MapId {
+  return mapIds[Math.floor(Math.random() * mapIds.length)];
+}

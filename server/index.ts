@@ -7,7 +7,7 @@ import { TerrainPolygons } from '../src/terrain-polygons';
 import { creatorRoom, interruptUnfinishedDuels } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
-import { loadMapSource } from './map-sources';
+import { loadMapSources } from './map-sources';
 import { createApi } from './api/index';
 
 const pool = createPool();
@@ -23,8 +23,8 @@ try {
   await pool.end();
   throw Error(`Не удалось завершить прерванные дуэли. ${schemaErrorDescription(error)}`);
 }
-const [source, clipper] = await Promise.all([
-  loadMapSource(),
+const [sources, clipper] = await Promise.all([
+  loadMapSources(),
   createClipper(),
   rapier.init(),
 ]).catch(async (error: unknown) => {
@@ -46,7 +46,7 @@ server.onShutdown(async () => {
     await pool.end();
   }
 });
-server.define(creatorRoom, CreatorRoom, { source, polygons: new TerrainPolygons(clipper), pool });
+server.define(creatorRoom, CreatorRoom, { sources, polygons: new TerrainPolygons(clipper), pool });
 try {
   await server.listen(2567, '0.0.0.0');
   // Dispatch each HTTP request once. WebSocket upgrades stay with Colyseus.

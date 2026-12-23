@@ -46,7 +46,7 @@ function validate(element, definitions) {
   for (const child of children(element)) validate(child, definitions);
 }
 
-function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
+function compile(source, collectSolid, partNames, tolerance = mapTolerance, worldClip) {
   const shapeTolerance = ([a, b, c, d]) =>
     tolerance / Math.max(1, Math.abs(a)+Math.abs(b)+Math.abs(c)+Math.abs(d));
   const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
@@ -59,8 +59,15 @@ function compile(source, collectSolid, partNames, tolerance = mapTolerance) {
     throw Error('Expected matching integer SVG width, height and a valid viewBox');
   }
   const visible = root.getAttribute('overflow') === 'visible';
-  const viewport = visible ? undefined
-    : fillPolygon([{ points: [[x, y], [x+width, y], [x+width, y+height], [x, y+height]] }], identity, 'nonzero');
+  const rect = (left, top, right, bottom) => left < right && top < bottom
+    ? fillPolygon([{ points: [[left, top], [right, top], [right, bottom], [left, bottom]] }], identity, 'nonzero')
+    : [];
+  const viewport = worldClip
+    ? rect(visible ? worldClip.left : Math.max(x, worldClip.left),
+      visible ? worldClip.top : Math.max(y, worldClip.top),
+      visible ? worldClip.right : Math.min(x + width, worldClip.right),
+      visible ? worldClip.bottom : Math.min(y + height, worldClip.bottom))
+    : visible ? undefined : rect(x, y, x + width, y + height);
   const clipped = (polygon, clip) => clip ? intersect(polygon, clip) : polygon;
   let batches = [];
   const solidPaths = [];
@@ -249,13 +256,19 @@ for (const id of mapIds) {
     throw Error(`Expected world-space foot spawn points on both sides of map ${id}`);
   }
   const worldScale = Math.min(worldWidth / svgWidth, worldHeight / svgHeight);
-  const transform = { scale: scale * worldScale, offsetX: offsetX * worldScale, offsetY: offsetY * worldScale };
+  const transform = { scale: scale * worldScale, offsetX, offsetY };
+  // Clip shifted terrain in SVG space before building either mesh or collision polygons.
+  const terrainClip = {
+    left: -offsetX / transform.scale, top: -offsetY / transform.scale,
+    right: (worldWidth - offsetX) / transform.scale, bottom: (worldHeight - offsetY) / transform.scale,
+  };
   await mkdir(targetDir, { recursive: true });
   for (const name of ['background', 'terrain']) {
     try {
       const isTerrain = name === 'terrain';
       const source = await readFile(new URL(`${name}.svg`, assetDir), 'utf8');
-      const [layer] = compile(source, isTerrain, undefined, mapTolerance / (isTerrain ? transform.scale : 1));
+      const [layer] = compile(source, isTerrain, undefined, mapTolerance / (isTerrain ? transform.scale : 1),
+        isTerrain ? terrainClip : undefined);
       if (layer.width !== svgWidth || layer.height !== svgHeight || layer.viewBox !== map.viewBox) {
         throw Error('SVG canvas differs from map_config.json');
       }

@@ -12,7 +12,7 @@ import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
 import { bindCameraInput } from './input';
 import { createMap, createRenderer } from './renderer';
-import { activeMapId, maps } from './maps';
+import { maps, randomMapId } from './maps';
 import type { MapId } from './maps';
 import { PhysicsWorld } from './physics-world';
 import { bindWeaponInput } from './weapon-input';
@@ -37,7 +37,7 @@ export async function startMission(orientation: OrientationManager, difficulty: 
       appearance: { ...starterFighter, skin: 1 + Math.floor(Math.random() * 4) },
     },
   };
-  await startBattle(orientation, returnToMenu, activeMapId, mission, restartMission, inventory, claimMissionReward, profile, signal);
+  await startBattle(orientation, returnToMenu, randomMapId(), mission, restartMission, inventory, claimMissionReward, profile, signal);
 }
 
 export function startOnlineBattle(orientation: OrientationManager, network: BattleClient, signal: AbortSignal, returnToMenu: (reopenDuel?: boolean) => void, inventory?: Promise<readonly BattleInventoryItem[]>) {

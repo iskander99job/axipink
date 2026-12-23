@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1750" height="700" viewBox="0 0 1750 700" preserveAspectRatio="xMidYMid meet">
+<defs><linearGradient id="bg-sky" x1="0" y1="0" x2="0.05" y2="1"><stop offset="0" stop-color="#70c4f1"/><stop offset="0.65" stop-color="#8bd6f5"/><stop offset="1" stop-color="#81d0f4"/></linearGradient><linearGradient id="bg-buildings" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60b6e5" stop-opacity=".48"/><stop offset=".62" stop-color="#60b6e5" stop-opacity=".4"/><stop offset="1" stop-color="#60b6e5" stop-opacity="0"/></linearGradient></defs>
+<g transform="scale(0.882501261)">
+<rect x="0" y="0" width="1983" height="794" rx="0" fill="url(#bg-sky)"/>
+<path d="M0 375 H12 V267 Q12 259 20 259 H120 Q129 259 129 267 V363 H464 V207 H536 V395 H596 V337 Q596 329 604 329 H712 V258 Q712 249 721 249 H827 Q837 249 837 259 V417 H1050 V375 H1381 V334 Q1381 325 1390 325 H1426 V199 H1482 V333 H1529 Q1540 333 1540 342 V381 H1934 V315 Q1934 306 1944 306 H1983 V610 H0Z" fill="url(#bg-buildings)" />
+<path d="M386 188 Q386 180 394 180 L415 162 Q421 154 431 154 H448 L635 31 Q647 24 650 38 V199 H655 Q667 199 667 211 V226 Q667 239 655 239 H633 Q620 239 620 226 V211 Q620 199 635 199 V55 L559 178 V196 Q559 207 547 207 H398 Q386 207 386 196Z M466 154 H545 L617 57Z" fill="#48a9de" fill-rule="evenodd" opacity=".6"/>
+<path d="M1334 180 Q1334 170 1345 170 L1445 82 Q1448 74 1456 74 Q1464 74 1466 83 L1588 164 H1627 Q1638 165 1638 177 V188 Q1638 200 1627 200 H1346 Q1334 200 1334 188Z M1371 164 H1446 V99Z M1466 99 V164 H1563Z" fill="#48a9de" fill-rule="evenodd" opacity=".66"/>
+</g>
+</svg>
