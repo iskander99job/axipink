@@ -39,7 +39,7 @@ ALTER TABLE player_fighters ADD FOREIGN KEY (player_id, fighter_key, selected_ex
 ALTER TABLE players ADD FOREIGN KEY (id, selected_fighter_key)
   REFERENCES player_fighters (player_id, fighter_key) DEFERRABLE INITIALLY DEFERRED;
 
-INSERT INTO fighters VALUES ('bear', 'Лучник', 0, 1);
+INSERT INTO fighters VALUES ('bear', 'Гризли', 0, 1);
 INSERT INTO fighter_skins VALUES
   ('bear', 1, 'Бурый', 0, 1),
   ('bear', 2, 'Северный', 120, 2),
