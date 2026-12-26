@@ -19,7 +19,8 @@ export class DuelInvites {
   private readonly lastBattleKey: string;
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
-    private readonly authorizationLost: (status: 401 | 403) => void) {
+    private readonly authorizationLost: (status: 401 | 403, blocked?: boolean) => void,
+    private readonly sessionSignal: AbortSignal) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -31,12 +32,13 @@ export class DuelInvites {
   }
 
   private async request(path: string, options: { signal: AbortSignal; method?: 'POST'; code?: string }) {
+    this.sessionSignal.throwIfAborted();
     const headers = new Headers(this.headers);
     if (options.code) headers.set('Content-Type', 'application/json');
     let response: Response;
     try {
       response = await fetch(new URL(path, this.apiUrl), {
-        method: options.method, signal: options.signal, headers, cache: 'no-store',
+        method: options.method, signal: AbortSignal.any([options.signal, this.sessionSignal]), headers, cache: 'no-store',
         body: options.code ? JSON.stringify({ code: options.code }) : undefined,
       });
     } catch {
@@ -44,7 +46,13 @@ export class DuelInvites {
     }
     const accountChecked = path === '/api/player' ||
       (options.method === 'POST' && (path === '/api/duel-invites' || path === '/api/duel-invites/open'));
-    if (response.status === 401 || (response.status === 403 && accountChecked)) this.authorizationLost(response.status);
+    this.sessionSignal.throwIfAborted();
+    if (response.status === 401) this.authorizationLost(401);
+    if (response.status === 403 && accountChecked) {
+      const problem = await response.clone().json().catch(() => null);
+      this.sessionSignal.throwIfAborted();
+      this.authorizationLost(403, problem?.error === 'banned');
+    }
     return response;
   }
 

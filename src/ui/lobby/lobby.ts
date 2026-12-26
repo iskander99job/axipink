@@ -1,4 +1,7 @@
 import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
+import {
+  clearMaxToken, maxSessionScope, restoreMaxInvitation, restoreMaxToken, saveMaxInvitation, saveMaxToken,
+} from '../../network/max-session';
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import { duelConfig as battleConfig } from '../../battle/battle-config';
@@ -26,20 +29,32 @@ const startup = document.querySelector<HTMLElement>('#startup')!;
 const startupError = document.querySelector<HTMLElement>('#startup-error')!;
 const startupReload = document.querySelector<HTMLButtonElement>('#startup-reload')!;
 startupReload.addEventListener('click', () => window.location.reload());
-let resolveLobbyReady!: () => void;
-const lobbyReady = new Promise<void>((resolve) => { resolveLobbyReady = resolve; });
+const startupTitle = document.querySelector<HTMLElement>('#startup-error-title')!;
+const startupDescription = document.querySelector<HTMLElement>('#startup-error-description')!;
+const defaultStartupTitle = startupTitle.textContent;
+const defaultStartupDescription = startupDescription.textContent;
+type StartupError = 'connection' | 'authorization' | 'banned';
+let startupReady = false;
 
 function finishStartup() {
-  if (!startupError.hidden || document.body.dataset.mode === 'battle') return;
+  startupReady = true;
   startup.hidden = true;
+  if (document.body.dataset.mode === 'battle') return;
+  shell.classList.add('menu-open');
   menu.hidden = false;
   menu.inert = false;
-  resolveLobbyReady();
 }
 
-function showStartupError() {
+function showStartupError(kind: StartupError = 'connection') {
+  startupReady = false;
   menu.hidden = true;
   menu.inert = true;
+  startupTitle.textContent = kind === 'authorization' ? 'Не удалось войти в игру'
+    : kind === 'banned' ? 'Аккаунт заблокирован' : defaultStartupTitle;
+  startupDescription.textContent = kind === 'authorization' ? 'Закройте игру и откройте её заново через MAX.'
+    : kind === 'banned' ? 'Доступ к игре ограничен.' : defaultStartupDescription;
+  startupDescription.hidden = !startupDescription.textContent;
+  startupReload.hidden = kind !== 'connection';
   startupError.hidden = false;
   startup.hidden = true;
 }
@@ -188,8 +203,10 @@ function closeModes(restoreFocus = true) {
 }
 
 function showLobby() {
+  if (!startupReady) return;
   shell.classList.add('menu-open');
   menu.hidden = false;
+  menu.inert = false;
   play.focus({ preventScroll: true });
   queueMicrotask(handleDuelLaunch);
 }
@@ -234,13 +251,6 @@ modes.addEventListener('keydown', (event) => {
 });
 
 const profileName = menu.querySelector<HTMLElement>('#menu-profile-name')!;
-const profileStatus = menu.querySelector<HTMLElement>('#menu-profile-status')!;
-
-function showProfileStatus(message = '') {
-  profileStatus.textContent = message;
-  profileStatus.hidden = !message;
-}
-
 const profileInitials = menu.querySelector<HTMLElement>('#menu-profile-initials')!;
 let avatar: HTMLImageElement | undefined;
 
@@ -279,6 +289,7 @@ const menuPlayerHealth = menu.querySelector<HTMLElement>('#menu-player-health')!
 const menuPlayerHealthLabel = menu.querySelector<HTMLElement>('#menu-player-health-label')!;
 let playerMaxHp = battleConfig.maxHp;
 let profileSessionRevision = 0;
+let profileRequests: AbortController | undefined;
 let missionLoad: AbortController | undefined;
 let progressRevision = 0;
 let progressUpdate: Promise<unknown> | undefined;
@@ -314,6 +325,8 @@ const experienceLabel = profileExperience.querySelector('span')!;
 
 function resetProfile() {
   profileSessionRevision++;
+  profileRequests?.abort();
+  profileRequests = undefined;
   missionLoad?.abort();
   requestedInitData = undefined;
   missionPlayerProfile = undefined;
@@ -324,8 +337,12 @@ function resetProfile() {
   inviteScreenRevision++;
   pending?.abort();
   queuedStart = undefined;
+  observedStart = [];
+  invitationScope = undefined;
+  handledStart = undefined;
   alreadyOpenDialog = false;
   dialogs.hide(false);
+  closeModes(false);
 
   showProfile({ source: 'guest' });
   profileRank.hidden = true;
@@ -349,30 +366,33 @@ const orientation = new OrientationManager(
     const initData = bridge.status === 'connected' ? bridge.initData || undefined : undefined;
     if (initData && requestedInitData === initData) return;
     resetProfile();
+    startupReady = false;
+    menu.hidden = true;
+    menu.inert = true;
     startupError.hidden = true;
-    showProfileStatus();
-    if (bridge.status !== 'connected') {
-      if (bridge.status === 'unavailable') showProfileStatus('Не удалось загрузить MAX Bridge');
+    startup.hidden = false;
+    if (bridge.status === 'browser' || (import.meta.env.DEV && bridge.status === 'unavailable')) {
       finishStartup();
       return;
     }
-
-    const profile = bridge.profile;
-    const apiUrl = import.meta.env.VITE_API_URL?.trim();
-    if (!initData || !apiUrl) {
-      showProfileStatus(!initData ? 'MAX не передал данные для входа' : 'Сервис входа через MAX недоступен');
-      finishStartup();
+    if (bridge.status === 'unavailable') {
+      showStartupError();
+      return;
+    }
+    if (!initData) {
+      clearMaxToken();
+      showStartupError('authorization');
       return;
     }
 
     requestedInitData = initData;
-    showProfile(profile.source === 'guest' ? { source: 'max-unverified' } : profile);
-    const session = playerSession = loadPlayer(initData, apiUrl, profileSessionRevision);
+    const apiUrl = import.meta.env.VITE_API_URL?.trim();
+    const controller = profileRequests = new AbortController();
+    const session = playerSession = loadPlayer(initData, apiUrl, profileSessionRevision, controller.signal);
     void session.then((requests) => {
-      if (playerSession !== session) return;
-      if (!requests) resetProfile();
+      if (playerSession !== session || !requests) return;
       finishStartup();
-      if (!requests) return;
+      void continueDuelLaunch();
       if (!arsenalScreen.hidden) void arsenalCatalog.open();
       if (!fightersScreen.hidden) void fightersCatalog.open();
     });
@@ -486,6 +506,8 @@ const registeringInvites = new Set<string>();
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
 let queuedStart: string | undefined;
+let invitationScope: string | undefined;
+let handledStart: string | undefined;
 let alreadyOpenDialog = false;
 
 function duelErrorText(error: unknown, fallback: string) {
@@ -505,7 +527,10 @@ function duelLaunchParams() {
 function readDuelLaunch() {
   const values = duelLaunchParams();
   const changed = values.find((value, index) => value && value !== observedStart[index]);
-  if (changed) queuedStart = changed;
+  if (changed) {
+    queuedStart = changed === handledStart ? undefined : changed;
+    if (queuedStart && invitationScope) saveMaxInvitation(invitationScope, queuedStart, false);
+  }
   observedStart = values;
 }
 
@@ -515,11 +540,32 @@ function handleDuelLaunch() {
   if (!queuedStart || menu.hidden || pending || inviteFriend.disabled) return;
   const start = queuedStart;
   queuedStart = undefined;
+  handledStart = start;
+  if (invitationScope) saveMaxInvitation(invitationScope, start, true);
   const code = start.startsWith('accept_') ? start.slice(7) : start;
   const id = start.startsWith('play_') ? start.slice(5) : undefined;
   if (duelInviteCodePattern.test(code)) void openCreatorDuel({ code });
   else if (id && duelIdPattern.test(id)) void openCreatorDuel({ id });
   else dialogs.error(invalidDuelInvite);
+}
+
+async function continueDuelLaunch() {
+  const invites = duelInvites;
+  if (!invites) return;
+  readDuelLaunch();
+  if (queuedStart) {
+    handleDuelLaunch();
+    return;
+  }
+  if (handledStart || observedStart.some(Boolean)) return;
+  try {
+    const id = await invites.resume();
+    if (id && invites === duelInvites && !handledStart && !observedStart.some(Boolean)) {
+      await openCreatorDuel({ id });
+    }
+  } catch (error) {
+    if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
+  }
 }
 
 for (const event of ['pageshow', 'focus', 'popstate', 'hashchange']) {
@@ -551,7 +597,7 @@ inviteFriend.addEventListener('click', async () => {
     const share = orientation.bridge.shareDuelInvite(code);
     if (!share) throw Error();
     const { status } = await share;
-    if (status !== 'shared') return;
+    if (status !== 'shared' || invites !== duelInvites) return;
     sharedCode = code;
     if (isCurrent()) {
       registeringInvites.add(code);
@@ -576,86 +622,82 @@ inviteFriend.addEventListener('click', async () => {
   }
 });
 
-async function loadPlayer(initData: string, apiUrl: string, sessionRevision: number): Promise<PlayerRequests | undefined> {
-  let failure = 'Не удалось войти через MAX';
-  function unavailable(message: string) {
-    if (!startup.hidden && !duelLaunchParams().some(Boolean)) {
-      showStartupError();
-      return;
-    }
-    showProfileStatus(message);
-    void lobbyReady.then(() => {
-      if (profileSessionRevision === sessionRevision && !menu.hidden) dialogs.error(message);
-    });
+async function loadPlayer(initData: string, apiUrl: string | undefined, sessionRevision: number,
+  sessionSignal: AbortSignal): Promise<PlayerRequests | undefined> {
+  const requestSignal = () => AbortSignal.any([sessionSignal, AbortSignal.timeout(8000)]);
+
+  async function rejected(response: Response) {
+    const blocked = response.status === 403 &&
+      (await response.json().catch(() => null))?.error === 'banned';
+    sessionSignal.throwIfAborted();
+    if (response.status === 401 || blocked) clearMaxToken();
+    showStartupError(blocked ? 'banned' : response.status === 401 ? 'authorization' : 'connection');
   }
+
   try {
+    if (!apiUrl) throw Error();
     const endpoint = new URL('/api/auth/max', apiUrl);
-    const headers = new Headers({ 'Content-Type': 'text/plain' });
+    const scope = await maxSessionScope(initData, endpoint.origin);
+    sessionSignal.throwIfAborted();
+    invitationScope = scope;
+    const savedInvitation = scope ? restoreMaxInvitation(scope) : undefined;
+    if (savedInvitation?.handled) handledStart = savedInvitation.start;
+    else if (savedInvitation) queuedStart = savedInvitation.start;
+    readDuelLaunch();
+
+    const headers = new Headers();
     if (endpoint.hostname.endsWith('.ngrok-free.dev') || endpoint.hostname.endsWith('.ngrok-free.app')) {
       headers.set('ngrok-skip-browser-warning', 'true');
     }
-    const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
-      signal: AbortSignal.timeout(8000) });
-    if (profileSessionRevision !== sessionRevision) return;
-    if (login.status === 403) {
-      showProfileStatus('Аккаунт заблокирован');
-      return;
-    }
-    if (login.status >= 500) {
-      unavailable('Сервис входа через MAX временно недоступен.');
-      return;
-    }
-    if (!login.ok) {
-      showProfileStatus(login.status === 401 ? 'Данные входа MAX недействительны' : failure);
-      return;
-    }
-    const session = await login.json() as { accessToken?: string };
-    if (profileSessionRevision !== sessionRevision) return;
-    if (!session.accessToken) throw Error();
-    failure = 'Не удалось загрузить игровой профиль';
-    headers.delete('Content-Type');
-    headers.set('Authorization', `Bearer ${session.accessToken}`);
-    const response = await fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit',
-      signal: AbortSignal.timeout(8000) });
-    if (profileSessionRevision !== sessionRevision) return;
-    if (response.status === 403) {
-      showProfileStatus('Аккаунт заблокирован');
-      return;
-    }
-    if (response.status >= 500) {
-      unavailable('Сервис игрового профиля временно недоступен.');
-      return;
+    const getPlayer = (token: string) => {
+      headers.set('Authorization', `Bearer ${token}`);
+      return fetch(new URL('/api/player', apiUrl), { headers, credentials: 'omit', cache: 'no-store',
+        signal: requestSignal() });
+    };
+
+    const restored = restoreMaxToken(scope);
+    let response = restored ? await getPlayer(restored) : undefined;
+    sessionSignal.throwIfAborted();
+    if (!response || response.status === 401) {
+      if (response) clearMaxToken();
+      headers.delete('Authorization');
+      headers.set('Content-Type', 'text/plain');
+      const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
+        signal: requestSignal() });
+      sessionSignal.throwIfAborted();
+      if (!login.ok) {
+        await rejected(login);
+        return;
+      }
+      const session = await login.json() as { accessToken?: unknown };
+      sessionSignal.throwIfAborted();
+      if (typeof session?.accessToken !== 'string' || !session.accessToken) throw Error();
+      saveMaxToken(scope, session.accessToken);
+      headers.delete('Content-Type');
+      response = await getPlayer(session.accessToken);
+      sessionSignal.throwIfAborted();
     }
     if (!response.ok) {
-      showProfileStatus(failure);
+      await rejected(response);
       return;
     }
     const player = await response.json() as PlayerProgress & MissionPlayerProfile & {
       id: string; fighter?: FighterSelection;
     };
-    if (profileSessionRevision !== sessionRevision) return;
-    function authorizationLost(status: 401 | 403) {
-      if (profileSessionRevision !== sessionRevision) return;
+    sessionSignal.throwIfAborted();
+    if (typeof player?.id !== 'string' || !player.id || typeof player.nickname !== 'string' ||
+      (player.avatarUrl !== null && typeof player.avatarUrl !== 'string') ||
+      (player.rank !== null && !Number.isFinite(player.rank)) ||
+      !Number.isFinite(player.xp) || !Number.isFinite(player.coins) || !Number.isFinite(player.maxHp)) throw Error();
+
+    function authorizationLost(status: 401 | 403, blocked = false) {
+      if (sessionSignal.aborted) return;
+      clearMaxToken();
       resetProfile();
-      showProfileStatus(status === 403 ? 'Аккаунт недоступен.' : 'Сессия MAX недействительна. Войдите снова через MAX.');
+      showStartupError(blocked ? 'banned' : status === 401 ? 'authorization' : 'connection');
     }
-    duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost);
-    const invites = duelInvites;
-    observedStart = [];
-    void lobbyReady.then(async () => {
-      if (invites !== duelInvites) return;
-      readDuelLaunch();
-      if (queuedStart) {
-        handleDuelLaunch();
-        return;
-      }
-      try {
-        const id = await invites.resume();
-        if (id && invites === duelInvites && !observedStart.some(Boolean)) await openCreatorDuel({ id });
-      } catch (error) {
-        if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
-      }
-    });
+
+    const invites = duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost, sessionSignal);
     missionPlayerProfile = { nickname: player.nickname, avatarUrl: player.avatarUrl };
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
@@ -663,7 +705,8 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
     async function send(path: string, body?: object, signal?: AbortSignal) {
       const requestHeaders = new Headers(headers);
       if (body) requestHeaders.set('Content-Type', 'application/json');
-      const timeout = AbortSignal.timeout(8000);
+      sessionSignal.throwIfAborted();
+      const timeout = requestSignal();
       const result = await fetch(new URL(path, apiUrl), {
         method: body ? 'POST' : 'GET',
         headers: requestHeaders,
@@ -671,7 +714,14 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
         credentials: 'omit',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      if (result.status === 401 || result.status === 403) authorizationLost(result.status);
+      sessionSignal.throwIfAborted();
+      if (result.status === 401) authorizationLost(401);
+      if (result.status === 403) {
+        const problem = await result.clone().json().catch(() => null);
+        if (problem?.error === 'banned' || problem?.error === 'player_unavailable') {
+          authorizationLost(403, problem.error === 'banned');
+        }
+      }
       return result;
     }
     return {
@@ -689,7 +739,7 @@ async function loadPlayer(initData: string, apiUrl: string, sessionRevision: num
       },
     };
   } catch {
-    if (profileSessionRevision === sessionRevision) unavailable(failure + '. Проверьте соединение и откройте игру снова.');
+    if (!sessionSignal.aborted) showStartupError();
   }
 }
 
