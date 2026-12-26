@@ -1,9 +1,9 @@
 import type { ClaimMissionReward } from './battle/mission-rewards';
-import type { BattleInventoryItem } from './weapon-config';
+import { availableWeaponConfigs, type BattleInventoryItem } from './weapon-config';
 import { starterFighter } from './network/fighters-api';
 import { BattleCharacterArt } from './character-renderer';
 import { loadRapier } from './client-rapier';
-import { loadWeaponArt } from './weapon-art';
+import { createWeaponArt, loadWeaponArt } from './weapon-art';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
@@ -77,6 +77,59 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     return value;
   }
 
+  async function prepareOnlineWeapons(network: BattleClient) {
+    const loading = new AbortController();
+    const art = acquire(createWeaponArt(AbortSignal.any([signal, loading.signal])), value => value.dispose());
+    let version = 0;
+    let pending: Promise<void> | undefined;
+    let timeout: number | undefined;
+    function observeOffer() {
+      if (!network.connected) {
+        window.clearTimeout(timeout);
+        loading.abort();
+        return;
+      }
+      const offer = network.weaponOffer;
+      if (!offer || offer.version <= version || signal.aborted) return;
+      const offeredVersion = version = offer.version;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => {
+        if (!signal.aborted && version === offeredVersion) {
+          network.failWeaponAssets(Error('Истекло время загрузки моделей оружия.'));
+        }
+      }, 30_000);
+      const job = art.prepare(availableWeaponConfigs(offer.loadouts, offer.teleportStock));
+      pending = job;
+      void job.then(() => {
+        if (signal.aborted || version !== offeredVersion) return;
+        window.clearTimeout(timeout);
+        network.prepareWeaponVersion(offeredVersion);
+      }, error => {
+        if (signal.aborted || version !== offeredVersion) return;
+        window.clearTimeout(timeout);
+        network.failWeaponAssets(error);
+      });
+    }
+    const unsubscribe = network.onChange(observeOffer);
+    cleanups.push(() => {
+      unsubscribe();
+      window.clearTimeout(timeout);
+    });
+    observeOffer();
+    const preview = network.info.weaponPreview;
+    if (pending) await pending;
+    else if (preview) {
+      try {
+        await art.prepare(availableWeaponConfigs(preview.loadouts, preview.teleportStock));
+      } catch (error) {
+        if (!pending) throw error;
+        await pending;
+      }
+    }
+    signal.throwIfAborted();
+    return art;
+  }
+
   async function prepare() {
     signal.throwIfAborted();
     if (!Object.hasOwn(maps, mapId)) throw Error(`Неизвестная карта матча: ${mapId}`);
@@ -92,8 +145,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       signal.throwIfAborted();
       return prepareMissionArsenal(items ?? []);
     }) : undefined;
-    const weaponsJob = (arsenalJob ? arsenalJob.then(arsenal => loadWeaponArt(signal, arsenal.configs)) : loadWeaponArt(signal))
-      .then(value => acquire(value, result => result.dispose()));
+    const weaponsJob = online?.network.selectiveWeaponAssets
+      ? prepareOnlineWeapons(online.network)
+      : (arsenalJob ? arsenalJob.then(arsenal => loadWeaponArt(signal, arsenal.configs)) : loadWeaponArt(signal))
+        .then(value => acquire(value, result => result.dispose()));
     const rapierJob = mission ? loadRapier() : undefined;
     const remoteJob = online ? import('./network/remote-battle') : undefined;
     const initialAppearances = mission ? [mission.player.appearance, mission.bot.appearance]
@@ -476,6 +531,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       // Draw before returning to the lobby, which then dismisses the loading dialog.
       render(performance.now(), false);
       syncVisibility();
+      online?.network.sceneRendered();
     } catch (error) {
       dispose();
       throw error;

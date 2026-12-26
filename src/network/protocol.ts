@@ -11,6 +11,7 @@ export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
 export const unsupportedWeaponLevelCloseCode = 4103;
 export const snapshotIntervalMs = 50;
+export const weaponAssetsVersion = 1;
 export const inputSequenceVersion = 1;
 export const movementPredictionVersion = 6;
 export const movementInputLifetimeTicks = 15;
@@ -31,7 +32,19 @@ export interface TerrainUpdate {
   full: boolean;
 }
 
+export interface DuelArsenal {
+  loadouts: readonly [WeaponLevels, WeaponLevels];
+  teleportStock: readonly [number, number];
+}
+
+export interface WeaponAssetOffer extends DuelArsenal {
+  version: number;
+}
+
 export interface MatchInfo {
+  weaponAssetsVersion?: typeof weaponAssetsVersion;
+  weaponPreview?: DuelArsenal;
+  weaponOffer?: WeaponAssetOffer;
   mapId: MapId;
   slot: number;
   players: readonly Player[];

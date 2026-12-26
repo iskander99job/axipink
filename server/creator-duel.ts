@@ -1,9 +1,9 @@
 import { hasWeaponLevel } from '../src/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { CreatorRoom } from './duel-room';
-import type { MatchInfo } from '../src/network/protocol';
+import type { DuelArsenal, MatchInfo } from '../src/network/protocol';
 
 import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
 
@@ -75,12 +75,39 @@ export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
   };
 }
 
-export async function inspectDuelStart(pool: Pool, id: string, ready: () => boolean) {
+type DuelParticipants = { creator_id: string; opponent_id: string | null };
+
+async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: DuelParticipants): Promise<DuelArsenal | undefined> {
+  const { rows } = await db.query<BattleInventoryItem & { player_id: string }>(
+    `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
+     FROM player_weapons pw JOIN weapons w USING (weapon_key)
+     WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi')
+     ORDER BY pw.weapon_key`, [[creator_id, opponent_id]],
+  );
+  if (rows.some(({ weapon_key, level }) => !hasWeaponLevel(weapon_key, level))) return;
+  const creator = rows.filter(row => row.player_id === creator_id);
+  const opponent = rows.filter(row => row.player_id === opponent_id);
+  return {
+    loadouts: [ownedWeapons(creator), opponent_id ? ownedWeapons(opponent) : {}],
+    teleportStock: [teleportUses(creator), teleportUses(opponent)],
+  };
+}
+
+export async function readDuelArsenal(pool: Pool, id: string) {
+  const { rows: [invite] } = await pool.query<DuelParticipants>(
+    'SELECT creator_id, opponent_id FROM duel_invites WHERE battle_id=$1', [id],
+  );
+  if (!invite) throw Error('Матч уже недействителен.');
+  return readArsenal(pool, invite);
+}
+
+export async function inspectDuelStart(pool: Pool, id: string, current: () => boolean,
+  confirmed: (arsenal: DuelArsenal) => boolean) {
   const db = await pool.connect();
   let committed = false;
   try {
     await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    const { rows: [invite] } = await db.query<{ creator_id: string; opponent_id: string | null }>(`
+    const { rows: [invite] } = await db.query<DuelParticipants>(`
       SELECT creator_id, opponent_id FROM duel_invites
       WHERE battle_id=$1 AND started_at IS NULL AND battle_result IS NULL AND expires_at>clock_timestamp() FOR UPDATE`, [id]);
     if (!invite) return { expired: true };
@@ -93,19 +120,11 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
       AND (creator_id=ANY($2::uuid[]) OR opponent_id=ANY($2::uuid[]))`, [id, participants]);
     const busy = participants.map(player => player && rows.find(row =>
       row.creator_id === player || row.opponent_id === player)?.battle_id);
-    if (!invite.opponent_id || busy.some(Boolean) || !ready()) return { busy };
-    const { rows: levels } = await db.query<BattleInventoryItem & { player_id: string }>(
-      `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
-         FROM player_weapons pw JOIN weapons w USING (weapon_key)
-        WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi')`,
-      [participants],
-    );
-    if (!ready()) return { busy };
-    if (levels.some(({ weapon_key, level }) => !hasWeaponLevel(weapon_key, level))) return { unsupportedWeapons: true };
-    const creator = levels.filter(row => row.player_id === invite.creator_id);
-    const opponent = levels.filter(row => row.player_id === invite.opponent_id);
-    const loadouts = [ownedWeapons(creator), ownedWeapons(opponent)] as const;
-    const teleportStock = [teleportUses(creator), teleportUses(opponent)] as const;
+    if (!invite.opponent_id || busy.some(Boolean) || !current()) return { busy };
+    const arsenal = await readArsenal(db, invite);
+    if (!current()) return { busy };
+    if (!arsenal) return { unsupportedWeapons: true };
+    if (!confirmed(arsenal)) return { busy, arsenal };
     const { rows: health } = await db.query<{ id: string; max_hp: number }>(`
       SELECT p.id, rank.max_hp
       FROM players p
@@ -113,16 +132,17 @@ export async function inspectDuelStart(pool: Pool, id: string, ready: () => bool
         SELECT max_hp FROM ranks WHERE min_xp <= p.xp ORDER BY min_xp DESC LIMIT 1
       ) rank ON true
       WHERE p.id=ANY($1::uuid[])`, [participants]);
-    if (!ready()) return { busy };
+    if (!current() || !confirmed(arsenal)) return { busy, arsenal };
     const creatorHealth = health.find(player => player.id === invite.creator_id);
     const opponentHealth = health.find(player => player.id === invite.opponent_id);
     if (!creatorHealth || !opponentHealth) throw Error('Ранг участника дуэли недоступен.');
     const fighterMaxHp = [creatorHealth.max_hp, opponentHealth.max_hp] as const;
     const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
     if (!updated.rowCount) return { expired: true };
+    if (!current() || !confirmed(arsenal)) return { busy, arsenal };
     await db.query('COMMIT');
     committed = true;
-    return { busy, loadouts, teleportStock, fighterMaxHp };
+    return { busy, arsenal, fighterMaxHp };
   } finally {
     try { if (!committed) await db.query('ROLLBACK'); }
     finally { db.release(); }

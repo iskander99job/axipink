@@ -299,6 +299,12 @@ export function weaponAt(id: WeaponId, level = 1): WeaponConfig {
   return config;
 }
 
+export function availableWeaponConfigs(loadouts: readonly WeaponLevels[], teleportStock: readonly number[]) {
+  return loadouts.flatMap((loadout, slot) => Object.entries(loadout)
+    .filter(([id]) => id !== 'teleport_grenade' || teleportStock[slot])
+    .flatMap(([id, level]) => isBattleWeapon(id) ? [weaponAt(id, level)] : []));
+}
+
 export function bazookaAt(level = 1) {
   const config = battleLevels.bazooka.get(level);
   if (!config) throw new UnsupportedWeaponLevelError('bazooka', level);

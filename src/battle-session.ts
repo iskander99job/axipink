@@ -10,7 +10,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { bazookaAt, isBattleWeapon, ownedWeapons, teleportUses, weaponAt, type BattleInventoryItem } from './weapon-config';
+import { availableWeaponConfigs, bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
 import { rocketWindAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -28,9 +28,7 @@ export interface MissionParameters {
 export function prepareMissionArsenal(inventory: readonly BattleInventoryItem[]) {
   const loadouts = [ownedWeapons(inventory), { bazooka: 1 }] as const;
   const teleportStock = [teleportUses(inventory), 0] as const;
-  const configs = loadouts.flatMap((loadout, slot) => Object.entries(loadout)
-    .filter(([id]) => id !== 'teleport_grenade' || teleportStock[slot])
-    .flatMap(([id, level]) => isBattleWeapon(id) ? [weaponAt(id, level)] : []));
+  const configs = availableWeaponConfigs(loadouts, teleportStock);
   return { inventory, loadouts, teleportStock, configs };
 }
 

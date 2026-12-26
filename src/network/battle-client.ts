@@ -3,9 +3,9 @@ import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode,
+  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsVersion,
 } from './protocol';
-import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate } from './protocol';
+import type { BattleSnapshot, Control, DuelArsenal, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
 import type { TerrainState } from '../terrain-state';
 import type { PresentationCue } from '../presentation-cue';
 import { loadRapier } from '../client-rapier';
@@ -23,6 +23,13 @@ function connectionError(code?: number) {
   return code === inviteExpiredCloseCode
     ? Error(invalidDuelInvite)
     : Error('Соединение прервано.');
+}
+
+function supportedArsenal(arsenal: DuelArsenal) {
+  return Array.isArray(arsenal?.loadouts) && arsenal.loadouts.length === 2 &&
+    arsenal.loadouts.every(levels => levels && Object.entries(levels).every(([id, level]) => hasWeaponLevel(id, level))) &&
+    Array.isArray(arsenal.teleportStock) && arsenal.teleportStock.length === 2 &&
+    arsenal.teleportStock.every(stock => Number.isSafeInteger(stock) && stock >= 0);
 }
 
 const tickMs = 1000 / 60;
@@ -93,9 +100,19 @@ export class BattleClient {
   private surrenderUnconfirmed = false;
   private closeError?: Error;
   private renderedTick = 0;
+  private offer?: WeaponAssetOffer;
+  private preparedVersion?: number;
+  private confirmedVersion?: number;
+  private scenePresented = false;
   private readonly unsubscribers: (() => void)[];
 
   constructor(private readonly room: Room, readonly info: MatchInfo) {
+    if (this.selectiveWeaponAssets) {
+      if ((info.weaponPreview && !supportedArsenal(info.weaponPreview)) ||
+          (info.weaponOffer && (!Number.isSafeInteger(info.weaponOffer.version) || info.weaponOffer.version < 1 ||
+            !supportedArsenal(info.weaponOffer)))) throw Error(unsupportedWeapons);
+      this.offer = info.weaponOffer;
+    }
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
         const slot = this.info.slot;
@@ -130,6 +147,16 @@ export class BattleClient {
         this.checkTerrain();
         this.finishSync();
       }),
+      room.onMessage('weapon-assets', (offer: WeaponAssetOffer) => {
+        if (!this.selectiveWeaponAssets || this.closed || !Number.isSafeInteger(offer?.version) ||
+            offer.version <= (this.offer?.version ?? 0)) return;
+        if (!supportedArsenal(offer)) {
+          this.failWeaponAssets(Error(unsupportedWeapons));
+          return;
+        }
+        this.offer = offer;
+        this.events.dispatchEvent(new Event('change'));
+      }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),
       room.onMessage('duel-health', (maxima: MatchInfo['fighterMaxHp']) => {
         this.info.fighterMaxHp = maxima;
@@ -156,6 +183,37 @@ export class BattleClient {
 
   currentBattle?: string;
   private opponentBusy = false;
+
+  get selectiveWeaponAssets() { return this.info.weaponAssetsVersion === weaponAssetsVersion; }
+  get weaponOffer() { return this.offer; }
+  get weaponAssetsAvailable() {
+    return !this.selectiveWeaponAssets || (!!this.offer && this.preparedVersion === this.offer.version);
+  }
+
+  prepareWeaponVersion(version: number) {
+    if (this.offer?.version !== version || this.closed) return;
+    this.preparedVersion = version;
+    this.confirmWeaponAssets();
+  }
+
+  sceneRendered() {
+    this.scenePresented = true;
+    this.confirmWeaponAssets();
+  }
+
+  private confirmWeaponAssets() {
+    const version = this.offer?.version;
+    if (version === undefined || !this.scenePresented || !this.terrainMatches || !this.connected ||
+        this.preparedVersion !== version || this.confirmedVersion === version) return;
+    this.room.send('weapon-assets-ready', version);
+    this.confirmedVersion = version;
+  }
+
+  failWeaponAssets(error: unknown) {
+    if (this.closed) return;
+    this.close(error instanceof Error ? error : Error('Не удалось подготовить модели оружия.'));
+    void this.room.leave();
+  }
 
   get latest() { return this.received.at(-1)?.state; }
   get hasMatchHealth() { return this.matchHealth === 'ready'; }
@@ -337,17 +395,20 @@ export class BattleClient {
 
   private finishSync() {
     this.syncPrediction();
+    this.confirmWeaponAssets();
     this.events.dispatchEvent(new Event('change'));
   }
 
-  private readonly disconnect = (code?: number) => {
+  private readonly disconnect = (code?: number) => this.close(connectionError(code));
+
+  private close(error: Error) {
     if (this.closed) return;
     this.resetPrediction('Connection');
     this.inputHistory.clear();
-    this.closeError = connectionError(code);
+    this.closeError = error;
     this.closed = true;
     this.events.dispatchEvent(new Event('change'));
-  };
+  }
 
   checkConnection() {
     if (!this.connected) throw this.closeError ?? connectionError();
@@ -372,7 +433,7 @@ export class BattleClient {
       const aborted = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', aborted, { once: true });
       this.events.addEventListener('change', changed);
-      if (this.room.connection.isOpen) this.room.send('ready');
+      if (this.room.connection.isOpen) this.room.send('ready', this.selectiveWeaponAssets ? !document.hidden : undefined);
     });
   }
 
@@ -583,7 +644,7 @@ export async function connectCreatorDuel(endpoint: string, seat: Parameters<Clie
       const abort = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', abort, { once: true });
       room.onLeave(left);
-      room.send('info');
+      room.send('info', weaponAssetsVersion);
     });
     return new BattleClient(room, info);
   } catch (error) {

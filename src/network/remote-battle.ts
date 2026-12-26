@@ -184,8 +184,8 @@ export class RemoteBattle implements WeaponInputPort {
   get localFacing() { return this.fighters[this.network.info.slot].facing; }
   get retreating() { return this.network.latest?.phase === 'RETREAT'; }
   private get localTurn() { return this.network.latest?.activeSlot === this.network.info.slot; }
-  get canMove() { return this.network.connected && !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
-  get canControl() { return !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
+  get canMove() { return this.network.weaponAssetsAvailable && this.network.connected && !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canMove; }
+  get canControl() { return this.network.weaponAssetsAvailable && !this.finished && !this.network.paused && this.localTurn && this.hud.inputOpen && !!this.network.latest?.canAim; }
   get canAim() { return this.canControl; }
   get aimLimits() {
     const state = this.network.latest;
@@ -466,7 +466,7 @@ export class RemoteBattle implements WeaponInputPort {
   renderScene(now: number, delta: number, audio: Pick<AudioManager, 'syncCharge' | 'syncFlights'>) {
     const latest = this.network.latest;
     const interpolation = this.network.interpolation(now);
-    if (!latest || !interpolation) return;
+    if (!latest || !interpolation || (latest.loadouts && !this.network.weaponAssetsAvailable)) return;
     const { from, to, alpha } = interpolation;
     const shown = alpha < 1 ? from : to;
     const actor = this.fighters[shown.activeSlot];

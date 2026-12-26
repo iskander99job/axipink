@@ -17,12 +17,12 @@ import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
-  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode,
+  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsVersion,
 } from '../src/network/protocol';
-import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate } from '../src/network/protocol';
+import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
-import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, releaseCreatorRoom, type DuelProfile } from './creator-duel';
+import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, readDuelArsenal, releaseCreatorRoom, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -49,6 +49,11 @@ interface Seat {
   lastPresence?: number;
   slot: number;
   ready: boolean;
+  sceneReady?: boolean;
+  visible?: boolean;
+  info?: 'loading' | 'sent';
+  selectiveAssets?: boolean;
+  assetVersion?: number;
   lastSync: number;
   input: InputSession;
 }
@@ -89,6 +94,8 @@ export class CreatorRoom extends Room {
   private unsubscribeTerrain?: () => void;
   private inviteTimeout?: ReturnType<Room['clock']['setTimeout']>;
   private loadouts?: readonly [WeaponLevels, WeaponLevels];
+  private weaponOffer?: WeaponAssetOffer;
+  private weaponOfferVersion = 0;
 
   async onCreate({ sources, polygons, inviteId, pool }: RoomOptions) {
     if (!inviteId || !pool) throw Error('Нет приглашения.');
@@ -140,21 +147,26 @@ export class CreatorRoom extends Room {
       this.broadcast('terrain', { revision: this.revision, hash: this.hash, full: false,
         chunks: chunks.map(encodeChunk) } satisfies TerrainUpdate);
     });
-    this.onMessage('info', (client) => this.sendInfo(client));
+    this.onMessage('info', (client, version) => void this.sendInfo(client, version));
     this.onMessage('presence', (client, visible) => {
       const seat = this.seatFor(client);
       if (!seat || seat.lastPresence === undefined || typeof visible !== 'boolean' || this.rules.finished) return;
       seat.lastPresence = Date.now();
+      seat.visible = visible;
       if (!visible) this.markAway(seat);
-      else if (!seat.ready) this.ready(client);
+      else if (this.resumeSeat(seat)) this.syncSeat(seat);
     });
     this.clock.setInterval(() => {
       if (!this.started && this.clients.length) void this.tryStart();
       for (const seat of this.seats.values()) {
-        if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= presenceTimeoutMs) this.markAway(seat);
+        if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= presenceTimeoutMs) {
+          seat.visible = false;
+          this.markAway(seat);
+        }
       }
     }, 1000);
-    this.onMessage('ready', (client) => this.ready(client));
+    this.onMessage('ready', (client, visible) => this.ready(client, visible));
+    this.onMessage('weapon-assets-ready', (client, version) => this.confirmWeaponAssets(client, version));
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
     this.onMessage('input', (client, payload: unknown) => this.receive(client, payload));
     this.setFixedTimestep(() => this.advance(), 60);
@@ -165,7 +177,7 @@ export class CreatorRoom extends Room {
     if (pending && (pending.reserving || this.hasReservedSeat(pending.sessionId))) return;
     const previous = [...this.seats.values()].find(seat => seat.slot === slot);
     if (previous?.client.readyState === 1 && (previous.lastPresence === undefined ||
-        (previous.ready && Date.now() - previous.lastPresence < presenceTimeoutMs))) return;
+        (previous.visible && Date.now() - previous.lastPresence < presenceTimeoutMs))) return;
 
     const sessionId = randomUUID();
     const reservation = { sessionId, reserving: true };
@@ -238,6 +250,7 @@ export class CreatorRoom extends Room {
     const seat = this.seatFor(client);
     if (!seat) return;
     this.seats.delete(client.sessionId);
+    if (!this.started) this.weaponOffer = undefined;
     this.markAway(seat);
   }
 
@@ -254,10 +267,31 @@ export class CreatorRoom extends Room {
     this.broadcast('snapshot', this.liveSnapshot([]));
   }
 
-  private sendInfo(client: Client) {
+  private async sendInfo(client: Client, version: unknown) {
     const seat = this.seatFor(client);
-    if (!seat) return;
-    client.send('info', this.matchInfo(seat.slot));
+    if (!seat || seat.info) return;
+    seat.info = 'loading';
+    seat.selectiveAssets = version === weaponAssetsVersion;
+    try {
+      const preview = seat.selectiveAssets && !this.started ? await readDuelArsenal(this.pool, this.inviteId) : undefined;
+      if (this.seatFor(client) !== seat) return;
+      if (seat.selectiveAssets && !this.started && !preview) {
+        client.leave(unsupportedWeaponLevelCloseCode);
+        return;
+      }
+      const info = this.matchInfo(seat.slot);
+      if (seat.selectiveAssets) {
+        info.weaponAssetsVersion = weaponAssetsVersion;
+        info.weaponOffer = this.weaponOffer;
+        if (!info.weaponOffer) info.weaponPreview = preview;
+      }
+      client.send('info', info);
+      seat.info = 'sent';
+      void this.tryStart();
+    } catch (error) {
+      console.error('Ошибка подготовки арсенала дуэли', error);
+      if (this.seatFor(client) === seat) client.leave();
+    }
   }
 
   private matchInfo(slot: number): MatchInfo {
@@ -275,25 +309,77 @@ export class CreatorRoom extends Room {
       chunks: Array.from(this.terrain.solidChunks(), encodeChunk) } satisfies TerrainUpdate);
   }
 
-  private ready(client: Client) {
-    const seat = this.seatFor(client);
-    if (!seat) return;
+  private assetsReady(seat: Seat) {
+    return !seat.selectiveAssets || (this.weaponOffer !== undefined && seat.assetVersion === this.weaponOffer.version);
+  }
+
+  private resumeSeat(seat: Seat) {
+    if (seat.ready || !seat.sceneReady || !seat.visible || (this.started && !this.assetsReady(seat))) return false;
     const deadline = returnDeadline(this.inviteId, seat.slot);
-    if (deadline !== undefined && Date.now() >= deadline) { client.leave(); return; }
-    seat.lastPresence = Date.now();
+    if (deadline !== undefined && Date.now() >= deadline) { seat.client.leave(); return false; }
     clearReturn(this.inviteId, seat.slot);
     seat.ready = true;
-    this.sendTerrain(client);
-    if (!this.rules.finished || this.confirmedResult) client.send('snapshot', this.liveSnapshot([]));
     if (!this.started) void this.tryStart();
+    return true;
+  }
+
+  private syncSeat(seat: Seat) {
+    this.sendTerrain(seat.client);
+    if (!this.rules.finished || this.confirmedResult) seat.client.send('snapshot', this.liveSnapshot([]));
+  }
+
+  private ready(client: Client, visible: unknown) {
+    const seat = this.seatFor(client);
+    if (!seat || seat.info !== 'sent') return;
+    const deadline = returnDeadline(this.inviteId, seat.slot);
+    if (deadline !== undefined && Date.now() >= deadline) { client.leave(); return; }
+    seat.sceneReady = true;
+    seat.visible = visible !== false;
+    seat.lastPresence = Date.now();
+    this.resumeSeat(seat);
+    this.syncSeat(seat);
+  }
+
+  private confirmWeaponAssets(client: Client, version: unknown) {
+    const seat = this.seatFor(client);
+    if (!seat?.sceneReady || !seat.selectiveAssets || seat.client.readyState !== 1 || !this.weaponOffer ||
+        version !== this.weaponOffer.version || seat.assetVersion === version) return;
+    seat.assetVersion = this.weaponOffer.version;
+    if (this.started) {
+      if (this.resumeSeat(seat)) this.syncSeat(seat);
+    } else {
+      void this.tryStart();
+    }
+  }
+
+  private sameArsenal(arsenal: DuelArsenal) {
+    // The database query orders weapon keys so equivalent loadouts serialize identically.
+    return this.weaponOffer &&
+      JSON.stringify(this.weaponOffer.loadouts) === JSON.stringify(arsenal.loadouts) &&
+      JSON.stringify(this.weaponOffer.teleportStock) === JSON.stringify(arsenal.teleportStock);
+  }
+
+  private offerArsenal(arsenal: DuelArsenal) {
+    if (this.sameArsenal(arsenal)) return;
+    this.weaponOffer = { ...arsenal, version: ++this.weaponOfferVersion };
+    for (const seat of this.seats.values()) {
+      if (seat.selectiveAssets && seat.info === 'sent') seat.client.send('weapon-assets', this.weaponOffer);
+    }
   }
 
   private async tryStart() {
     if (this.started || this.markingStart) return;
-    const bothReady = () => this.seats.size === 2 && [...this.seats.values()].every(seat => seat.ready);
+    const pair = [...this.seats.values()];
+    const current = () => pair.length === 2 && pair.every(seat =>
+      this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
+    if (!current()) return;
+    const selective = pair.some(seat => seat.selectiveAssets);
+    const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
+    if ((this.weaponOffer || !selective) && !bothReady()) return;
     this.markingStart = true;
     try {
-      const status = await inspectDuelStart(this.pool, this.inviteId, bothReady);
+      const status = await inspectDuelStart(this.pool, this.inviteId, current,
+        arsenal => bothReady() && (!selective || this.sameArsenal(arsenal) === true));
       if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
       if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
       for (const client of this.clients) {
@@ -302,8 +388,14 @@ export class CreatorRoom extends Room {
           current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
         });
       }
-      const { loadouts, teleportStock, fighterMaxHp } = status;
-      if (!loadouts || !teleportStock || !fighterMaxHp) return;
+      const { arsenal, fighterMaxHp } = status;
+      if (!arsenal) return;
+      if (!fighterMaxHp) {
+        if (selective && current()) this.offerArsenal(arsenal);
+        return;
+      }
+      this.offerArsenal(arsenal);
+      const { loadouts, teleportStock } = arsenal;
       const { players } = this.rules.core.participants;
       this.rules.core.initializeHealth(players.map(({ name }, slot) => ({ name, maxHp: fighterMaxHp[slot] })));
       this.loadouts = loadouts;
@@ -316,7 +408,9 @@ export class CreatorRoom extends Room {
     } finally { this.markingStart = false; }
     // A client can leave while PostgreSQL is committing the start.
     for (const slot of [0, 1]) {
-      if (![...this.seats.values()].some(seat => seat.slot === slot && seat.ready)) {
+      const seat = [...this.seats.values()].find(entry => entry.slot === slot);
+      if (!seat?.ready || !this.assetsReady(seat)) {
+        if (seat) seat.ready = false;
         rememberDisconnect(this.inviteId, slot);
       }
     }
