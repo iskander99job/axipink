@@ -4,12 +4,13 @@
   "displayName": "Дробовик",
   "props": {
     "maxDamage": {
-      "name": "Максимальный урон за выстрел",
+      "name": "Макс. урон",
       "value": 22
     },
     "shotsPerTurn": {
       "name": "Выстрелов за ход",
-      "value": 2
+      "value": 2,
+      "hiddenInShop": true
     },
     "range": {
       "name": "Дальность",

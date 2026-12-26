@@ -1,7 +1,7 @@
 {
   "weaponId": "teleport_grenade",
   "level": 1,
-  "displayName": "Телепорт-граната",
+  "displayName": "Телепорт",
   "props": {
     "maxDamage": {
       "name": "Макс. урон",

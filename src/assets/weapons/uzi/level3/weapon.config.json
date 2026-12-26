@@ -1,15 +1,16 @@
 {
   "weaponId": "uzi",
   "level": 3,
-  "displayName": "Uzi",
+  "displayName": "Узи",
   "props": {
     "maxDamage": {
-      "name": "Урон за попадание",
+      "name": "Макс. урон",
       "value": 3
     },
     "shotsPerTurn": {
       "name": "Выстрелов за ход",
-      "value": 20
+      "value": 20,
+      "hiddenInShop": true
     },
     "range": {
       "name": "Дальность",

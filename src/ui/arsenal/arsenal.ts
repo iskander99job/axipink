@@ -30,7 +30,7 @@ const inventory: readonly {
     name: weaponNames.teleport_grenade,
     image: levelIcons['./assets/weapons/teleport_grenade/level1/icon.webp'],
     colors: ['#b2a1ff', '#7968df'],
-    description: 'Перемещает персонажа после остановки на поверхности.',
+    description: 'Перемещает персонажа после остановки на поверхности. Ветер не влияет на её полёт.',
   },
   {
     id: 'shotgun',
