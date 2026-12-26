@@ -10,7 +10,7 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
-import { bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
+import { bazookaAt, isBattleWeapon, ownedWeapons, teleportUses, weaponAt, type BattleInventoryItem } from './weapon-config';
 import { rocketWindAcceleration } from './battle/wind-config';
 import { duelConfig } from './battle/battle-config';
 
@@ -25,6 +25,15 @@ export interface MissionParameters {
   readonly bot: { readonly maxHp: number; readonly appearance: FighterSelection };
 }
 
+export function prepareMissionArsenal(inventory: readonly BattleInventoryItem[]) {
+  const loadouts = [ownedWeapons(inventory), { bazooka: 1 }] as const;
+  const teleportStock = [teleportUses(inventory), 0] as const;
+  const configs = loadouts.flatMap((loadout, slot) => Object.entries(loadout)
+    .filter(([id]) => id !== 'teleport_grenade' || teleportStock[slot])
+    .flatMap(([id, level]) => isBattleWeapon(id) ? [weaponAt(id, level)] : []));
+  return { inventory, loadouts, teleportStock, configs };
+}
+
 export class BattleSession extends DuelRules {
   private readonly bot: BotController;
   private readonly botId: string;
@@ -33,7 +42,7 @@ export class BattleSession extends DuelRules {
   private rewardRequested = false;
   private disposed = false;
   constructor(physics: PhysicsWorld, world: Container, locked: () => boolean,
-    private readonly emit: EmitCue, mission: MissionParameters, inventory: readonly BattleInventoryItem[],
+    private readonly emit: EmitCue, mission: MissionParameters, arsenal: ReturnType<typeof prepareMissionArsenal>,
     resetWeaponInput: () => void,
     private readonly claimMissionReward?: ClaimMissionReward, profile?: MissionPlayerProfile) {
     let serial = 0;
@@ -51,7 +60,7 @@ export class BattleSession extends DuelRules {
     }, (phase) => this.onPhase(phase), emit);
     const { players, fighters } = this.core.participants;
     this.botId = players[1].id;
-    const weapon = bazookaAt();
+    const weapon = bazookaAt(arsenal.loadouts[1].bazooka);
     const session = this;
     this.bot = new BotController(botProfiles[mission.difficulty], {
       get position() { return physics.character.position; },
@@ -96,7 +105,7 @@ export class BattleSession extends DuelRules {
       nickname: profile?.nickname.trim() || undefined,
       avatarUrl: profile?.avatarUrl ?? undefined,
     } : { ...player, appearance: mission.bot.appearance });
-    this.loadout = ownedWeapons(inventory);
+    this.loadout = arsenal.loadouts[0];
     this.hud = new BattleHud(world, hudPlayers, fighters,
       ({ id }) => this.core.health.maxHp(id), players[0].id,
       () => this.finished || locked(), () => {
@@ -108,12 +117,12 @@ export class BattleSession extends DuelRules {
         if (!this.surrender(players[0].id)) return false;
         emit({ type: 'defeat' });
         return true;
-      }, Promise.resolve(inventory));
+      }, Promise.resolve(arsenal.inventory));
     this.selectedWeapon = () => physics.selectedWeaponAt(0);
     this.teleportRemaining = () => physics.teleportRemainingAt(0);
     this.viewAt = (slot) => physics.fighterAt(slot)?.view;
     physics.resetScenario(fighters.length, this);
-    physics.setLoadouts([this.loadout, { bazooka: 1 }], [teleportUses(inventory), 0]);
+    physics.setLoadouts(arsenal.loadouts, arsenal.teleportStock);
   }
 
   get botTurn() { return this.core.turn.playerId === this.botId; }

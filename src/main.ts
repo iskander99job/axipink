@@ -9,7 +9,7 @@ import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
 import { rollBotMaxHp, type BotDifficulty } from './battle/bot-config';
 import { duelConfig } from './battle/battle-config';
-import { BattleSession, type MissionParameters, type MissionPlayerProfile } from './battle-session';
+import { BattleSession, prepareMissionArsenal, type MissionParameters, type MissionPlayerProfile } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';
 import { DestructibleTerrain } from './destructible-terrain';
@@ -88,7 +88,11 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       .then(value => acquire(value, result => result.destroy({ removeView: true })));
     const sourceJob = DestructibleTerrain.loadSource(mapId, signal);
     const clipperJob = DestructibleTerrain.loadClipper(signal);
-    const weaponsJob = loadWeaponArt(signal)
+    const arsenalJob = mission ? Promise.resolve(inventory).then(items => {
+      signal.throwIfAborted();
+      return prepareMissionArsenal(items ?? []);
+    }) : undefined;
+    const weaponsJob = (arsenalJob ? arsenalJob.then(arsenal => loadWeaponArt(signal, arsenal.configs)) : loadWeaponArt(signal))
       .then(value => acquire(value, result => result.dispose()));
     const rapierJob = mission ? loadRapier() : undefined;
     const remoteJob = online ? import('./network/remote-battle') : undefined;
@@ -102,8 +106,8 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     return { renderer, ...scene };
 
     async function prepareScene() {
-      const [map, source, clipper, weapons, characters, api, remoteModule] = await Promise.all([
-        mapJob, sourceJob, clipperJob, weaponsJob, characterJob, rapierJob, remoteJob,
+      const [map, source, clipper, weapons, characters, api, remoteModule, arsenal] = await Promise.all([
+        mapJob, sourceJob, clipperJob, weaponsJob, characterJob, rapierJob, remoteJob, arsenalJob,
       ]);
       signal.throwIfAborted();
       const { world, backgroundLayer, terrainLayer, mapWidth, mapHeight } = map;
@@ -125,7 +129,6 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
 
       let physics: PhysicsWorld | undefined;
       let remote: RemoteBattle | undefined;
-      let missionInventory: readonly BattleInventoryItem[] = [];
       if (online && remoteModule) {
         await rendererJob;
         signal.throwIfAborted();
@@ -152,11 +155,9 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       } else if (mission && api) {
         physics = acquire(new PhysicsWorld(api, world, terrain, mapConfig, weapons, emit, characters[0]!, characters[1]!),
           value => value.dispose());
-        missionInventory = await inventory ?? [];
-        signal.throwIfAborted();
       }
       map.bringWaterToFront();
-      return { map, orientationRoot, effects, audio, emit, physics, remote, missionInventory };
+      return { map, orientationRoot, effects, audio, emit, physics, remote, arsenal };
     }
   }
 
@@ -183,7 +184,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   }
 
   function mountBattle(prepared: Awaited<ReturnType<typeof prepare>>) {
-    const { map, renderer, orientationRoot, effects, audio, emit, physics, remote, missionInventory } = prepared;
+    const { map, renderer, orientationRoot, effects, audio, emit, physics, remote, arsenal } = prepared;
     const { world, resizeBackground, mapWidth, mapHeight } = map;
     const viewport = document.querySelector<HTMLElement>('#viewport')!;
     const menuButton = document.querySelector<HTMLButtonElement>('#battle-menu')!;
@@ -464,10 +465,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       });
       signal.throwIfAborted();
       document.body.dataset.mode = 'battle';
-      if (physics && mission) {
+      if (physics && mission && arsenal) {
         characterInput.clear();
         weaponInput.cancel();
-        battle = new BattleSession(physics, world, inputLocked, emit, mission, missionInventory, weaponInput.cancel, claimMissionReward, profile);
+        battle = new BattleSession(physics, world, inputLocked, emit, mission, arsenal, weaponInput.cancel, claimMissionReward, profile);
       }
       orientation.bridge.setBattleActive(remote ? !remote.finished : true);
       signal.throwIfAborted();

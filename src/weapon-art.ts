@@ -1,10 +1,10 @@
 import { decodeVectorLayer } from './map-mesh';
-import { weaponConfigs } from './weapon-config';
+import { weaponConfigs, type WeaponConfig } from './weapon-config';
 
 const urls = import.meta.glob<string>('./generated/weapons/*/level*/*.bin', { eager: true, query: '?url', import: 'default' });
 
-export async function loadWeaponArt(signal: AbortSignal) {
-  const configs = Object.values(weaponConfigs).flat();
+export async function loadWeaponArt(signal: AbortSignal, configs: readonly WeaponConfig[] = Object.values(weaponConfigs).flat()) {
+  signal.throwIfAborted();
   const held = new Set(configs.map(weapon => weapon.held.art));
   const names = new Set([...held, ...configs.flatMap(({ projectile }) => projectile.mode === 'hitscan' ? [] : [projectile.art])]);
   const assets = new Map(await Promise.all([...names].map(async (name) => {
