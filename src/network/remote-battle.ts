@@ -2,15 +2,13 @@ import type { WeaponLevel } from './arsenal-api';
 import { Container } from 'pixi.js';
 import { BattleHud, type HudState } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
-import { BattleCharacterArt } from '../character-renderer';
 import { starterFighter } from './fighters-api';
-import type { CharacterArt } from '../character-renderer';
+import type { BattleCharacterArt, CharacterArt } from '../character-renderer';
 import type { CharacterCommand, CharacterController } from '../character-controller';
 import type { DestructibleTerrain } from '../destructible-terrain';
 import type { EmitCue } from '../presentation-cue';
 import type { AudioManager } from '../audio-manager';
 import { ProjectileView } from '../projectile-view';
-import { loadWeaponArt } from '../weapon-art';
 import type { WeaponArt } from '../weapon-art';
 import type { WeaponInputPort } from '../weapon-input';
 import { WeaponView } from '../weapon-view';
@@ -165,7 +163,7 @@ export class RemoteBattle implements WeaponInputPort {
   private fighterMaxHp: readonly number[];
   private appearances: (typeof starterFighter)[];
 
-  private constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
+  constructor(private readonly network: BattleClient, world: Container, private readonly emit: EmitCue,
     private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt,
     initialArt: CharacterArt[], appearances: (typeof starterFighter)[], inventory?: Promise<readonly WeaponLevel[]>) {
     const { players, fighters, slot, fighterMaxHp } = network.info;
@@ -180,23 +178,6 @@ export class RemoteBattle implements WeaponInputPort {
         this.localTurn && this.network.latest?.phase === 'PLAYER_CONTROL' &&
         this.network.send({ type: 'equip', weapon }), () => this.network.surrender(), inventory, 'online-duel');
     this.lastHp = fighters.map((_, index) => this.hpAt(index));
-  }
-
-  static async load(network: BattleClient, world: Container, terrain: DestructibleTerrain, emit: EmitCue, signal: AbortSignal, inventory?: Promise<readonly WeaponLevel[]>) {
-    const art = new BattleCharacterArt();
-    let weaponArt: WeaponArt | undefined;
-    try {
-      weaponArt = await loadWeaponArt();
-      await network.ready(terrain, signal);
-      const appearances = network.info.players.map((player) => player.appearance ?? starterFighter);
-      const initialArt = await Promise.all(appearances.map((fighter) => art.load(fighter)));
-      signal.throwIfAborted();
-      return new RemoteBattle(network, world, emit, art, weaponArt, initialArt, appearances, inventory);
-    } catch (error) {
-      weaponArt?.dispose();
-      art.dispose();
-      throw error;
-    }
   }
 
   get finished() { return this.network.disconnected || this.network.surrenderNeedsRecovery || !!this.network.latest?.result; }
@@ -632,7 +613,5 @@ export class RemoteBattle implements WeaponInputPort {
     this.projectileView.dispose();
     this.weaponView.dispose();
     this.layer.destroy({ children: true });
-    this.art.dispose();
-    this.weaponArt.dispose();
   }
 }

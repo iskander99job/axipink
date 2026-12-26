@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, optimization]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/walk' || github.ref == 'refs/heads/max-problem'))
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/optimization' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/walk' || github.ref == 'refs/heads/max-problem'))
     needs: build
     runs-on: ubuntu-latest
     permissions:

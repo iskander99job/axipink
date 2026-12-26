@@ -29,16 +29,24 @@ export class DestructibleTerrain extends TerrainState {
     super(polygons, source);
   }
 
-  static async load(id: MapId, world: Container, visual: Container, width: number, height: number) {
+  static async loadSource(id: MapId, signal: AbortSignal) {
     const solidUrl = sources[`./generated/maps/${id}/terrain-solid.json`];
     if (!solidUrl) throw Error(`Геометрия грунта карты ${id} недоступна.`);
-    const clipper = import('clipper2-wasm/dist/es/clipper2z.js')
-      .then(({ default: createClipper }) => createClipper({ locateFile: () => wasmUrl }));
-    const [response, polygons] = await Promise.all([fetch(solidUrl), clipper]);
+    const response = await fetch(solidUrl, { signal });
     if (!response.ok) throw Error(`Геометрия грунта недоступна: HTTP ${response.status}`);
-    const source = await response.json() as SolidSource;
+    return await response.json() as SolidSource;
+  }
+
+  static async loadClipper(signal: AbortSignal) {
+    const { default: createClipper } = await import('clipper2-wasm/dist/es/clipper2z.js');
+    signal.throwIfAborted();
+    return new TerrainPolygons(await createClipper({ locateFile: () => wasmUrl }));
+  }
+
+  static create(world: Container, visual: Container, width: number, height: number,
+    polygons: TerrainPolygons, source: SolidSource) {
     if (source.width !== width || source.height !== height) throw Error('Размеры геометрии грунта различаются.');
-    return new DestructibleTerrain(world, visual, new TerrainPolygons(polygons), source);
+    return new DestructibleTerrain(world, visual, polygons, source);
   }
 
   protected override prepare(updates: readonly { chunk: Chunk; remaining: readonly Ring[] }[]) {

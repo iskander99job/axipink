@@ -1,7 +1,7 @@
 import { Container, WebGLRenderer } from 'pixi.js';
 import { maps } from './maps';
 import type { MapConfig, MapId } from './maps';
-import { loadVectorLayer } from './map-mesh';
+import { decodeVectorLayer, fetchVectorLayer } from './map-mesh';
 import { createWaterView } from './water-view';
 
 const layers = import.meta.glob<string>('./generated/maps/*/*.bin', {
@@ -10,41 +10,76 @@ const layers = import.meta.glob<string>('./generated/maps/*/*.bin', {
 
 export async function createRenderer(antialias: boolean, mapConfig: MapConfig) {
   const renderer = new WebGLRenderer();
-  await renderer.init({
-    background: mapConfig.background.fallbackColor,
-    backgroundAlpha: 1,
-    useBackBuffer: false,
-    autoDensity: true,
-    resolution: 1,
-    antialias,
-    eventMode: 'none',
-  });
+  try {
+    await renderer.init({
+      background: mapConfig.background.fallbackColor,
+      backgroundAlpha: 1,
+      useBackBuffer: false,
+      autoDensity: true,
+      resolution: 1,
+      antialias,
+      eventMode: 'none',
+    });
+  } catch (error) {
+    // Pixi's normal destroy assumes every system initialized successfully.
+    const systems = renderer.runners.destroy.items.splice(0).reverse() as { destroy(removeView: boolean): void }[];
+    for (const system of systems) {
+      try { system.destroy(true); } catch { /* Continue tearing down the remaining systems. */ }
+    }
+    renderer.destroy();
+    throw error;
+  }
   return renderer;
 }
 
-export async function createMap(id: MapId) {
+export async function createMap(id: MapId, signal: AbortSignal) {
   const mapConfig: MapConfig = maps[id];
   const backgroundUrl = layers[`./generated/maps/${id}/background.bin`];
   const terrainUrl = layers[`./generated/maps/${id}/terrain.bin`];
   if (!backgroundUrl || !terrainUrl) throw Error(`Векторные слои карты ${id} недоступны.`);
-  const [background, terrain] = await Promise.all([
-    loadVectorLayer(backgroundUrl, 'background'),
-    loadVectorLayer(terrainUrl, 'terrain'),
+  const [backgroundData, terrainData] = await Promise.all([
+    fetchVectorLayer(backgroundUrl, 'background', signal),
+    fetchVectorLayer(terrainUrl, 'terrain', signal),
   ]);
-  if (background.width !== mapConfig.svgWidth || background.height !== mapConfig.svgHeight ||
-      terrain.width !== mapConfig.worldWidth || terrain.height !== mapConfig.worldHeight) {
-    background.dispose();
-    terrain.dispose();
-    throw new Error('Размеры векторных слоёв карты различаются.');
-  }
+  signal.throwIfAborted();
+
   const world = new Container({ eventMode: 'none' });
   const { waterY, worldWidth, worldHeight } = mapConfig;
-  const water = waterY === undefined ? undefined : createWaterView(worldWidth, worldHeight, waterY);
-  world.addChild(terrain.layer);
-  if (water) world.addChild(water.layer);
+  let backgroundArt: ReturnType<typeof decodeVectorLayer> | undefined;
+  let terrainArt: ReturnType<typeof decodeVectorLayer> | undefined;
+  let backgroundLayer: Container | undefined;
+  let water: ReturnType<typeof createWaterView> | undefined;
+  function dispose() {
+    backgroundLayer?.destroy({ children: true });
+    world.destroy({ children: true });
+    water?.dispose();
+    backgroundArt?.dispose();
+    terrainArt?.dispose();
+  }
+
+  let terrainLayer: Container;
+  try {
+    backgroundArt = decodeVectorLayer(backgroundData);
+    terrainArt = decodeVectorLayer(terrainData);
+    if (backgroundArt.width !== mapConfig.svgWidth || backgroundArt.height !== mapConfig.svgHeight ||
+        terrainArt.width !== worldWidth || terrainArt.height !== worldHeight) {
+      throw Error('Размеры векторных слоёв карты различаются.');
+    }
+    backgroundLayer = backgroundArt.instantiate('background');
+    terrainLayer = world.addChild(terrainArt.instantiate('terrain'));
+    if (waterY !== undefined) {
+      water = createWaterView(worldWidth, worldHeight, waterY);
+      world.addChild(water.layer);
+    }
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  const background = backgroundLayer;
+  const { width: backgroundWidth, height: backgroundHeight } = backgroundArt;
   return {
     world,
-    backgroundLayer: background.layer,
+    backgroundLayer: background,
     bringWaterToFront() {
       if (water) world.setChildIndex(water.layer, world.children.length - 1);
     },
@@ -52,17 +87,13 @@ export async function createMap(id: MapId) {
       water?.update(delta, (viewportLeft - world.x) / world.scale.x,
         viewportWidth / world.scale.x, (viewportBottom - world.y) / world.scale.y);
     },
-    dispose() {
-      water?.dispose();
-      background.dispose();
-      terrain.dispose();
-    },
+    dispose,
     resizeBackground(width: number, height: number) {
-      const scale = Math.max(width / background.width, height / background.height);
-      background.layer.scale.set(scale);
-      background.layer.position.set((width - background.width * scale) / 2, (height - background.height * scale) / 2);
+      const scale = Math.max(width / backgroundWidth, height / backgroundHeight);
+      background.scale.set(scale);
+      background.position.set((width - backgroundWidth * scale) / 2, (height - backgroundHeight * scale) / 2);
     },
-    terrainLayer: terrain.layer,
+    terrainLayer,
     mapWidth: mapConfig.worldWidth,
     mapHeight: mapConfig.worldHeight,
   };

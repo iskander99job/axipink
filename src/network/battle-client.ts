@@ -87,6 +87,7 @@ export class BattleClient {
   private lastRequest = -Infinity;
   private readonly events = new EventTarget();
   private closed = false;
+  private disposed = false;
   private matchHealth: 'waiting' | 'awaiting-snapshot' | 'ready' = 'waiting';
   private surrenderSubmitted = false;
   private surrenderUnconfirmed = false;
@@ -348,6 +349,10 @@ export class BattleClient {
     this.events.dispatchEvent(new Event('change'));
   };
 
+  checkConnection() {
+    if (!this.connected) throw this.closeError ?? connectionError();
+  }
+
   async ready(terrain: TerrainState, signal: AbortSignal) {
     signal.throwIfAborted();
     if (this.closed) throw this.closeError ?? connectionError();
@@ -522,6 +527,8 @@ export class BattleClient {
   }
 
   dispose(preserve = false) {
+    if (this.disposed) return;
+    this.disposed = true;
     this.prediction?.dispose();
     this.prediction = undefined;
     this.inputHistory.clear();

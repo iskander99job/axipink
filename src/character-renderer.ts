@@ -18,19 +18,26 @@ const models = import.meta.glob<string>('./generated/characters/*/level*.bin', {
 
 type Part = keyof typeof rig.parts;
 const order = rig.draw_order as Part[];
-export async function loadCharacterArt({ fighterKey, skin }: FighterSelection) {
+export async function loadCharacterArt({ fighterKey, skin }: FighterSelection, signal: AbortSignal) {
   const url = models[`./generated/characters/${fighterKey}/level${skin}.bin`];
   if (!url) throw Error(`Модель бойца ${fighterKey}, скин ${skin}, недоступна.`);
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
   if (!response.ok) throw Error(`Векторная модель бойца недоступна: HTTP ${response.status}`);
   const buffer = await response.arrayBuffer();
+  signal.throwIfAborted();
   const table = new DataView(buffer);
   let offset = order.length * 4;
-  const parts = order.map((name, i) => {
-    const mesh = decodeVectorLayer(buffer, offset, name === 'arm_far');
-    offset += table.getUint32(i * 4, true);
-    return { name, mesh };
-  });
+  const parts: { name: Part; mesh: ReturnType<typeof decodeVectorLayer> }[] = [];
+  try {
+    for (const [i, name] of order.entries()) {
+      const size = table.getUint32(i * 4, true);
+      parts.push({ name, mesh: decodeVectorLayer(buffer, offset, name === 'arm_far') });
+      offset += size;
+    }
+  } catch (error) {
+    for (const { mesh } of parts) mesh.dispose();
+    throw error;
+  }
 
   const layers = () => parts.map(({ name, mesh }) => ({ name, node: mesh.instantiate(name) }));
   return {
@@ -48,11 +55,13 @@ export class BattleCharacterArt {
   private readonly models = new Map<string, Promise<CharacterArt>>();
   private closed = false;
 
+  constructor(private readonly signal: AbortSignal) {}
+
   load(fighter = starterFighter) {
     const key = this.key(fighter);
     let model = this.models.get(key);
     if (!model) {
-      model = loadCharacterArt(fighter).catch((error: unknown) => {
+      model = loadCharacterArt(fighter, this.signal).catch((error: unknown) => {
         this.models.delete(key);
         throw error;
       });

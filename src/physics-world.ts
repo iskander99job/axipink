@@ -5,12 +5,9 @@ import type { MapConfig } from './maps';
 import type { DestructibleTerrain } from './destructible-terrain';
 import type { BattlePort } from './battle-port';
 import type { CharacterCommand } from './character-controller';
-import { loadRapier } from './client-rapier';
 import { BattlePhysics, timestep } from './battle-physics';
 import { CharacterView } from './character-view';
-import { BattleCharacterArt, type CharacterArt } from './character-renderer';
-import type { FighterSelection } from './network/fighters-api';
-import { loadWeaponArt } from './weapon-art';
+import type { CharacterArt } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
 import { ProjectileView } from './projectile-view';
 import { WeaponView } from './weapon-view';
@@ -27,24 +24,8 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
 
   cameraTarget(retreating: boolean) { return this.projectileView.cameraTarget(retreating); }
 
-  static async load(scene: Container, terrain: DestructibleTerrain, map: MapConfig, emit: EmitCue, fighter: FighterSelection, bot: FighterSelection) {
-    const api = await loadRapier();
-    const art = new BattleCharacterArt();
-    let weaponArt: WeaponArt | undefined;
-    try {
-      const [localArt, botArt] = await Promise.all([art.load(fighter), art.load(bot)]);
-      weaponArt = await loadWeaponArt();
-      return new PhysicsWorld(api, scene, terrain, map, art, weaponArt, emit, localArt, botArt);
-    } catch (error) {
-      weaponArt?.dispose();
-      art.dispose();
-      throw error;
-    }
-  }
-
-  private constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, map: MapConfig,
-    private readonly art: BattleCharacterArt, private readonly weaponArt: WeaponArt, emit: EmitCue,
-    localArt: CharacterArt, botArt: CharacterArt) {
+  constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, map: MapConfig,
+    weaponArt: WeaponArt, emit: EmitCue, localArt: CharacterArt, botArt: CharacterArt) {
     super(api, terrain, map, (cue) => {
       if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
         const { renderer, view } = this.character;
@@ -118,8 +99,6 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
     this.weaponView.dispose();
     this.projectileView.dispose();
     super.dispose();
-    this.art.dispose();
-    this.weaponArt.dispose();
     this.layer.destroy({ children: true });
   }
 }

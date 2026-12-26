@@ -98,12 +98,10 @@ function radialShader(uniforms: Float32Array, opacity: boolean) {
   });
 }
 
-export async function loadVectorLayer(url: string, label: string) {
-  const response = await fetch(url);
+export async function fetchVectorLayer(url: string, label: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
-  const mesh = decodeVectorLayer(await response.arrayBuffer());
-  return { layer: mesh.instantiate(label), width: mesh.width, height: mesh.height,
-    dispose: mesh.dispose };
+  return response.arrayBuffer();
 }
 
 export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = false) {
@@ -114,35 +112,54 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
   const batches: { geometry: Geometry; shader: Shader }[] = [];
   const colorShader = Shader.from({ gl: { vertex: withOpacity(colorVertex, opacity), fragment: withOpacity(colorFragment, opacity), name: 'svg-color' } });
 
-  let offset = byteOffset + 12;
-  for (let i = 0; i < batchCount; i++) {
-    const vertexCount = view.getUint32(offset, true);
-    const indexCount = view.getUint32(offset + 4, true);
-    const radial = view.getUint32(offset + 8, true) === 1;
-    offset += 12;
-    const shader = radial ? radialShader(new Float32Array(data, offset, 16), opacity) : colorShader;
-    if (radial) offset += 64;
-    const positions = new Float32Array(data, offset, vertexCount * 2);
-    offset += positions.byteLength;
-    const paint = radial ? new Float32Array(data, offset, vertexCount * 2) : new Uint8Array(data, offset, vertexCount * 4);
-    offset += paint.byteLength;
-    const indices = new Uint16Array(data, offset, indexCount);
-    offset += Math.ceil(indexCount / 2) * 4;
+  function dispose() {
+    for (const { geometry, shader } of batches) {
+      geometry.destroy(true);
+      if (shader !== colorShader) shader.destroy();
+    }
+    colorShader.destroy();
+  }
 
-    const geometry = new Geometry({
-      attributes: {
-        aPosition: {
-          buffer: new Buffer({ data: positions, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
-          format: 'float32x2',
+  try {
+    let offset = byteOffset + 12;
+    for (let i = 0; i < batchCount; i++) {
+      const vertexCount = view.getUint32(offset, true);
+      const indexCount = view.getUint32(offset + 4, true);
+      const radial = view.getUint32(offset + 8, true) === 1;
+      offset += 12;
+      const uniforms = radial ? new Float32Array(data, offset, 16) : undefined;
+      if (radial) offset += 64;
+      const positions = new Float32Array(data, offset, vertexCount * 2);
+      offset += positions.byteLength;
+      const paint = radial ? new Float32Array(data, offset, vertexCount * 2) : new Uint8Array(data, offset, vertexCount * 4);
+      offset += paint.byteLength;
+      const indices = new Uint16Array(data, offset, indexCount);
+      offset += Math.ceil(indexCount / 2) * 4;
+
+      const geometry = new Geometry({
+        attributes: {
+          aPosition: {
+            buffer: new Buffer({ data: positions, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+            format: 'float32x2',
+          },
+          [radial ? 'aGradientPosition' : 'aColor']: {
+            buffer: new Buffer({ data: paint, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
+            format: radial ? 'float32x2' : 'unorm8x4',
+          },
         },
-        [radial ? 'aGradientPosition' : 'aColor']: {
-          buffer: new Buffer({ data: paint, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
-          format: radial ? 'float32x2' : 'unorm8x4',
-        },
-      },
-      indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
-    });
-    batches.push({ geometry, shader });
+        indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),
+      });
+      try {
+        const shader = uniforms ? radialShader(uniforms, opacity) : colorShader;
+        batches.push({ geometry, shader });
+      } catch (error) {
+        geometry.destroy(true);
+        throw error;
+      }
+    }
+  } catch (error) {
+    dispose();
+    throw error;
   }
   return {
     width, height,
@@ -151,13 +168,7 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
       for (const batch of batches) layer.addChild(new Mesh({ ...batch, eventMode: 'none' }));
       return layer;
     },
-    dispose() {
-      for (const { geometry, shader } of batches) {
-        geometry.destroy(true);
-        if (shader !== colorShader) shader.destroy();
-      }
-      colorShader.destroy();
-    },
+    dispose,
   };
 }
 
