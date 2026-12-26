@@ -1,5 +1,6 @@
 CREATE TABLE duel_invites (
   battle_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  map_id text NOT NULL,
   creator_id uuid NOT NULL REFERENCES players(id),
   opponent_id uuid REFERENCES players(id) CHECK (opponent_id <> creator_id),
   started_at timestamptz,

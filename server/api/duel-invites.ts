@@ -1,5 +1,7 @@
+import { randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
+import { mapIds } from '../../src/maps';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
 import { canReturn, reserveCreatorRoom, returnDeadline, type DuelProfile } from '../creator-duel';
 
@@ -171,12 +173,13 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
         `SELECT battle_id, EXTRACT(epoch FROM expires_at-clock_timestamp())::float8 * 1000 AS expires_in_ms
          FROM duel_invites WHERE creator_id=$1 AND code=$2`, [sub, code]);
       if (existing) return existing.expires_in_ms > 0 ? { status: 200, invite: existing } as const : { status: 410 } as const;
+      const mapId = mapIds[randomInt(mapIds.length)];
       const { rows: [invite] } = await db.query(
-        `INSERT INTO duel_invites (creator_id, code, expires_at)
-         VALUES ($1, $2, now() + make_interval(hours => $3))
+        `INSERT INTO duel_invites (creator_id, code, expires_at, map_id)
+         VALUES ($1, $2, now() + make_interval(hours => $3), $4)
          ON CONFLICT (code) DO NOTHING
          RETURNING battle_id, EXTRACT(epoch FROM expires_at-clock_timestamp())::float8 * 1000 AS expires_in_ms`,
-        [sub, code, duelConfig.unstartedDuelTimeoutHours]);
+        [sub, code, duelConfig.unstartedDuelTimeoutHours, mapId]);
       return invite ? { status: 201, invite } as const : { status: 409 } as const;
     });
     return reply.code(created.status).send(created.status === 409 ? { error: 'code_conflict' } : created.invite);

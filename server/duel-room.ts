@@ -1,5 +1,5 @@
 import { isBattleWeapon, type WeaponLevels } from '../src/weapon-config';
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
@@ -107,26 +107,33 @@ export class CreatorRoom extends Room {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 0x100000000;
     };
-    random(); // Preserve the deterministic spawn draw for existing invitations.
-    this.mapId = mapIds[randomInt(mapIds.length)];
-    const source = sources.get(this.mapId);
-    if (!source) throw Error(`Геометрия грунта карты ${this.mapId} недоступна.`);
-    this.terrain = new TerrainState(polygons, source);
-    this.hash = terrainHash(this.terrain);
-    this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
-      (cue) => {
-        if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
-          cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
-        }
-        this.cues.push(cue);
-      }, (...args) => new CharacterController(...args));
-    this.rules = new DuelRules(this.physics, { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds }, randomUUID, (event) => {
-      if (event.damage) this.cues.push({ type: 'damage' });
-      if (event.dead) this.cues.push({ type: 'death' });
-    }, (phase) => {
-      if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
-    }, cue => this.cues.push(cue));
-    this.physics.resetScenario(2, this.rules, random);
+    random(); // Preserve the RNG sequence consumed by resetScenario.
+    try {
+      const mapId = mapIds.find(id => id === duel.mapId);
+      if (!mapId) throw Error('Карта отсутствует в конфигурации.');
+      this.mapId = mapId;
+      const source = sources.get(this.mapId);
+      if (!source) throw Error(`Геометрия грунта карты ${this.mapId} недоступна.`);
+      this.terrain = new TerrainState(polygons, source);
+      this.hash = terrainHash(this.terrain);
+      this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
+        (cue) => {
+          if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
+            cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
+          }
+          this.cues.push(cue);
+        }, (...args) => new CharacterController(...args));
+      this.rules = new DuelRules(this.physics, { ...duelConfig, turnSeconds: onlineConfig.liveTurnSeconds }, randomUUID, (event) => {
+        if (event.damage) this.cues.push({ type: 'damage' });
+        if (event.dead) this.cues.push({ type: 'death' });
+      }, (phase) => {
+        if (phase === 'TURN_START' && this.rules.core.canControl) this.cues.push({ type: 'turn-start' });
+      }, cue => this.cues.push(cue));
+      this.physics.resetScenario(2, this.rules, random);
+    } catch (error) {
+      console.error('Ошибка инициализации карты дуэли', { battle_id: inviteId, map_id: duel.mapId, error });
+      throw error;
+    }
     this.unsubscribeTerrain = this.terrain.onChange(({ chunks }) => {
       this.revision++;
       this.hash = terrainHash(this.terrain);

@@ -56,10 +56,10 @@ export async function reserveCreatorRoom(id: string, slot: number, profile: Duel
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
-  expiresAt: number; profiles: DuelProfile[];
+  expiresAt: number; mapId: string; profiles: DuelProfile[];
 }> {
   const { rows: [row] } = await pool.query(
-    `SELECT i.expires_at, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
+    `SELECT i.expires_at, i.map_id, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
      FROM duel_invites i JOIN players p ON p.id=i.creator_id
      LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1 AND i.battle_result IS NULL
@@ -67,6 +67,7 @@ export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
   if (!row) throw Error('Матч уже недействителен.');
   return {
     expiresAt: Number(row.expires_at),
+    mapId: row.map_id,
     profiles: [
       { name: row.nickname, xp: row.xp, avatarUrl: row.avatar_url ?? undefined },
       { name: row.rival ?? 'Соперник', xp: row.rival_xp ?? 100, avatarUrl: row.rival_avatar ?? undefined },
