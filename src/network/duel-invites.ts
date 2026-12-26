@@ -14,6 +14,7 @@ export interface PlayerProgress {
 type OpenedDuel = { current: string } | { kind: typeof interruptedDuel } | { outcome: string } | { battleId: string; network: BattleClient };
 
 export class DuelInviteError extends Error {}
+export class InvalidDuelInviteError extends DuelInviteError {}
 
 export class DuelInvites {
   private readonly lastBattleKey: string;
@@ -64,8 +65,8 @@ export class DuelInvites {
     throw new DuelInviteError(fallback);
   }
 
-  async open(entry: DuelEntry, signal: AbortSignal): Promise<OpenedDuel> {
-    if ('id' in entry && !duelIdPattern.test(entry.id)) throw new DuelInviteError(invalidDuelInvite);
+  async open(entry: DuelEntry, signal: AbortSignal, confirmed?: (battleId?: string) => void): Promise<OpenedDuel> {
+    if ('id' in entry && !duelIdPattern.test(entry.id)) throw new InvalidDuelInviteError(invalidDuelInvite);
     const response = await this.request('code' in entry ? '/api/duel-invites/open' : `/api/duel-invites/${entry.id}/seat`, {
       method: 'POST', signal, code: 'code' in entry ? entry.code : undefined,
     });
@@ -73,8 +74,8 @@ export class DuelInvites {
       const conflict = await response.json() as { current?: string; error?: string };
       if (conflict.current && duelIdPattern.test(conflict.current)) return { current: conflict.current };
       if (conflict.error === 'duel_already_open') throw new DuelAlreadyOpenError();
-      if (conflict.error === 'seat_taken') throw new DuelInviteError('Место в поединке уже занято');
-      if (conflict.error === 'return_expired') throw new DuelInviteError('Время переподключения истекло.');
+      if (conflict.error === 'seat_taken') throw new InvalidDuelInviteError('Место в поединке уже занято');
+      if (conflict.error === 'return_expired') throw new InvalidDuelInviteError('Время переподключения истекло.');
     }
     if (response.status === 404 && 'code' in entry) {
       throw new DuelInviteError('Сервер пока не поддерживает прямые приглашения.');
@@ -82,19 +83,26 @@ export class DuelInvites {
     if (response.status === 410 && 'id' in entry) {
       const problem = await response.text();
       if (problem && (JSON.parse(problem) as { error?: string }).error === 'return_expired') {
-        throw new DuelInviteError('Время переподключения истекло.');
+        throw new InvalidDuelInviteError('Время переподключения истекло.');
       }
     }
-    if (response.status === 400 || response.status === 410) throw new DuelInviteError(invalidDuelInvite);
-    if (response.status === 403 && 'id' in entry) throw new DuelInviteError('Нет доступа к этому поединку.');
+    if (response.status === 400 || response.status === 410) throw new InvalidDuelInviteError(invalidDuelInvite);
+    if (response.status === 403 && 'id' in entry) throw new InvalidDuelInviteError('Нет доступа к этому поединку.');
     this.checkResponse(response, 'Не удалось открыть дуэль.');
 
     const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string; kind?: string };
-    if (data.kind === interruptedDuel) return { kind: interruptedDuel };
-    if (typeof data.outcome === 'string') return { outcome: data.outcome };
+    if (data.kind === interruptedDuel) {
+      confirmed?.();
+      return { kind: interruptedDuel };
+    }
+    if (typeof data.outcome === 'string') {
+      confirmed?.();
+      return { outcome: data.outcome };
+    }
     const battleId = 'id' in entry ? entry.id : 'battle_id' in data ? data.battle_id : undefined;
     const seat = 'roomId' in data ? data : data.seat;
     if (!battleId || !duelIdPattern.test(battleId) || !seat) throw new DuelInviteError('Не удалось получить место в поединке.');
+    confirmed?.(battleId);
     const { connectCreatorDuel } = await import('./battle-client');
     return { battleId, network: await connectCreatorDuel(this.apiUrl, seat, signal) };
   }

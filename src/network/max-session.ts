@@ -42,13 +42,26 @@ export function clearMaxToken() {
   write(sessionKey, null);
 }
 
-export function restoreMaxInvitation(scope: string) {
-  const saved = read(invitationKey) as { scope?: unknown; start?: unknown; handled?: unknown } | null;
-  if (saved?.scope === scope && typeof saved.start === 'string' && typeof saved.handled === 'boolean') {
-    return { start: saved.start, handled: saved.handled };
+export type MaxInvitation =
+  | { start: string; state: 'pending' | 'opening' | 'invalid' }
+  | { start: string; state: 'handled'; battleId?: string };
+
+export function restoreMaxInvitation(scope: string, start?: string): MaxInvitation | undefined {
+  const saved = read(start ? `${invitationKey}:${scope}:${start}` : invitationKey) as
+    { scope?: unknown; start?: unknown; state?: unknown; battleId?: unknown; handled?: unknown } | null;
+  if (saved?.scope !== scope || typeof saved.start !== 'string') return;
+  if (saved.state === 'handled') {
+    return { start: saved.start, state: 'handled', battleId: typeof saved.battleId === 'string' ? saved.battleId : undefined };
+  }
+  if (saved.state === 'invalid') return { start: saved.start, state: 'invalid' };
+  if (saved.state === 'pending' || saved.state === 'opening' || typeof saved.handled === 'boolean') {
+    // An interrupted request or a record written by the previous client needs confirmation.
+    return { start: saved.start, state: 'pending' };
   }
 }
 
-export function saveMaxInvitation(scope: string, start: string, handled: boolean) {
-  write(invitationKey, { scope, start, handled });
+export function saveMaxInvitation(scope: string, invitation: MaxInvitation, latest: boolean) {
+  const saved = { scope, ...invitation };
+  write(`${invitationKey}:${scope}:${invitation.start}`, saved);
+  if (latest) write(invitationKey, saved);
 }

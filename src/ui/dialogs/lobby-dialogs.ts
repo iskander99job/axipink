@@ -60,6 +60,12 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       acknowledge.textContent = 'В главное меню';
       onDismiss = () => { hide(false); close(); };
     },
+    retryDuel(message: string, retry: () => void) {
+      this.error(message);
+      openDuel.textContent = 'Повторить';
+      openDuel.hidden = false;
+      openDuel.onclick = () => { hide(false); retry(); };
+    },
     busyDuel(open: () => void) {
       this.error('У вас уже идёт бой.', 'Дуэль');
       openDuel.textContent = 'Вернуться в текущий бой';

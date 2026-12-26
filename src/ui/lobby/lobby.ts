@@ -1,6 +1,6 @@
-import { DuelInvites, DuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
+import { DuelInvites, DuelInviteError, InvalidDuelInviteError, type DuelEntry, type PlayerProgress } from '../../network/duel-invites';
 import {
-  clearMaxToken, maxSessionScope, restoreMaxInvitation, restoreMaxToken, saveMaxInvitation, saveMaxToken,
+  clearMaxToken, maxSessionScope, restoreMaxInvitation, restoreMaxToken, saveMaxInvitation, saveMaxToken, type MaxInvitation,
 } from '../../network/max-session';
 import type { BattleClient } from '../../network/battle-client';
 import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
@@ -336,10 +336,12 @@ function resetProfile() {
   progressStale = false;
   inviteScreenRevision++;
   pending?.abort();
-  queuedStart = undefined;
+  pending = undefined;
+  launchInvitation = undefined;
   observedStart = [];
   invitationScope = undefined;
-  handledStart = undefined;
+  resuming = undefined;
+  attemptedStart = undefined;
   alreadyOpenDialog = false;
   dialogs.hide(false);
   closeModes(false);
@@ -429,17 +431,27 @@ function showProgress(player: PlayerProgress) {
   showCoinBalance(player.coins);
 }
 
-async function openCreatorDuel(entry: DuelEntry) {
-  if (pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
+async function openCreatorDuel(entry: DuelEntry, start?: string) {
+  if (resuming || pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
   const attempt = pending = new AbortController();
   const sessionRevision = profileSessionRevision;
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
   inviteScreenRevision++;
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
+  const invitesForAttempt = duelInvites;
+  let confirmed = false;
+  const setState = (state: MaxInvitation) => {
+    if (sessionRevision === profileSessionRevision) updateInvitation(state);
+  };
+  const opening = start !== undefined && launchInvitation?.state === 'pending';
+  if (opening) setState({ start, state: 'opening' });
   try {
-    const invites = duelInvites;
-    const opened = await invites.open(entry, signal);
+    const invites = invitesForAttempt;
+    const opened = await invites.open(entry, signal, start ? battleId => {
+      confirmed = true;
+      setState({ start, state: 'handled', battleId });
+    } : undefined);
     if ('network' in opened) network = opened.network;
     signal.throwIfAborted();
     if ('kind' in opened) {
@@ -457,6 +469,7 @@ async function openCreatorDuel(entry: DuelEntry) {
       return;
     }
     if ('current' in opened) {
+      if (opening) setState({ start, state: 'pending' });
       dialogs.busyDuel(() => void openCreatorDuel({ id: opened.current }));
       return;
     }
@@ -465,6 +478,7 @@ async function openCreatorDuel(entry: DuelEntry) {
     const { startOnlineBattle } = await import('../../main');
     await startOnlineBattle(orientation, battle, signal, reopenDuel => {
       if (battle.latest?.result) {
+        if (start) setState({ start, state: 'handled' });
         invites.rememberBattle();
         void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(() => {
           if (invites === duelInvites) dialogs.error('Не удалось обновить профиль.');
@@ -483,21 +497,32 @@ async function openCreatorDuel(entry: DuelEntry) {
   } catch (error) {
     network?.dispose();
     if (sessionRevision !== profileSessionRevision) return;
+    if (start) {
+      if (error instanceof InvalidDuelInviteError) setState({ start, state: 'invalid' });
+      else if (!confirmed && opening) setState({ start, state: 'pending' });
+    }
     if (attempt.signal.aborted) dialogs.hide();
-    else if (error instanceof DuelAlreadyOpenError) {
+    else if (error instanceof DuelAlreadyOpenError && !start) {
       alreadyOpenDialog = true;
       closeModes(false);
       showLobby();
       dialogs.duelAlreadyOpen(error.message, () => {
-        queuedStart = undefined;
-        observedStart = duelLaunchParams();
         alreadyOpenDialog = false;
         showLobby();
       });
-    } else dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.'));
+    } else {
+      const message = duelErrorText(error, 'Не удалось открыть дуэль. Откройте игру ещё раз.');
+      if (start && !(error instanceof InvalidDuelInviteError)) {
+        dialogs.retryDuel(message, () => {
+          if (launchInvitation?.start === start && invitesForAttempt === duelInvites) openLaunchInvitation();
+        });
+      } else dialogs.error(message);
+    }
   } finally {
-    pending = undefined;
-    queueMicrotask(handleDuelLaunch);
+    if (pending === attempt) {
+      pending = undefined;
+      if (start !== launchInvitation?.start) queueMicrotask(handleDuelLaunch);
+    }
   }
 }
 
@@ -505,9 +530,10 @@ const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
 const registeringInvites = new Set<string>();
 let inviteScreenRevision = 0;
 let observedStart: (string | null | undefined)[] = [];
-let queuedStart: string | undefined;
+let launchInvitation: MaxInvitation | undefined;
 let invitationScope: string | undefined;
-let handledStart: string | undefined;
+let resuming: DuelInvites | undefined;
+let attemptedStart: string | undefined;
 let alreadyOpenDialog = false;
 
 function duelErrorText(error: unknown, fallback: string) {
@@ -524,47 +550,79 @@ function duelLaunchParams() {
   ];
 }
 
+function updateInvitation(invitation: MaxInvitation) {
+  const latest = invitation.start === launchInvitation?.start;
+  if (latest) launchInvitation = invitation;
+  if (invitationScope) saveMaxInvitation(invitationScope, invitation, latest);
+}
+
 function readDuelLaunch() {
   const values = duelLaunchParams();
   const changed = values.find((value, index) => value && value !== observedStart[index]);
-  if (changed) {
-    queuedStart = changed === handledStart ? undefined : changed;
-    if (queuedStart && invitationScope) saveMaxInvitation(invitationScope, queuedStart, false);
+  if (changed && changed !== launchInvitation?.start) {
+    const saved = invitationScope ? restoreMaxInvitation(invitationScope, changed) : undefined;
+    launchInvitation = saved ?? { start: changed, state: 'pending' };
+    updateInvitation(launchInvitation);
   }
   observedStart = values;
+  return launchInvitation;
+}
+
+function openLaunchInvitation() {
+  const invitation = launchInvitation;
+  if (!invitation || invitation.state === 'invalid' || invitation.state === 'opening' ||
+    !duelInvites || menu.hidden || pending || resuming || alreadyOpenDialog || inviteFriend.disabled) return;
+  const { start } = invitation;
+  if (invitation.state === 'handled') {
+    if (invitation.battleId) {
+      attemptedStart = start;
+      void openCreatorDuel({ id: invitation.battleId }, start);
+    }
+    return;
+  }
+  attemptedStart = start;
+  const code = start.startsWith('accept_') ? start.slice(7) : start;
+  const id = start.startsWith('play_') ? start.slice(5) : undefined;
+  if (duelInviteCodePattern.test(code)) void openCreatorDuel({ code }, start);
+  else if (id && duelIdPattern.test(id)) void openCreatorDuel({ id }, start);
+  else {
+    updateInvitation({ start, state: 'invalid' });
+    dialogs.error(invalidDuelInvite);
+  }
 }
 
 function handleDuelLaunch() {
-  if (!duelInvites || alreadyOpenDialog) return;
+  if (!duelInvites) return;
   readDuelLaunch();
-  if (!queuedStart || menu.hidden || pending || inviteFriend.disabled) return;
-  const start = queuedStart;
-  queuedStart = undefined;
-  handledStart = start;
-  if (invitationScope) saveMaxInvitation(invitationScope, start, true);
-  const code = start.startsWith('accept_') ? start.slice(7) : start;
-  const id = start.startsWith('play_') ? start.slice(5) : undefined;
-  if (duelInviteCodePattern.test(code)) void openCreatorDuel({ code });
-  else if (id && duelIdPattern.test(id)) void openCreatorDuel({ id });
-  else dialogs.error(invalidDuelInvite);
+  if (launchInvitation?.state === 'pending' && launchInvitation.start !== attemptedStart) openLaunchInvitation();
 }
 
 async function continueDuelLaunch() {
   const invites = duelInvites;
-  if (!invites) return;
-  readDuelLaunch();
-  if (queuedStart) {
-    handleDuelLaunch();
-    return;
-  }
-  if (handledStart || observedStart.some(Boolean)) return;
+  if (!invites || pending || resuming) return;
+  handleDuelLaunch();
+  if (pending || launchInvitation?.state === 'pending' || attemptedStart) return;
+
+  resuming = invites;
+  let id: string | null = null;
   try {
-    const id = await invites.resume();
-    if (id && invites === duelInvites && !handledStart && !observedStart.some(Boolean)) {
-      await openCreatorDuel({ id });
-    }
+    id = await invites.resume();
   } catch (error) {
-    if (invites === duelInvites) dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
+    if (invites === duelInvites && !launchInvitation?.start) {
+      dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
+    }
+  } finally {
+    if (resuming === invites) resuming = undefined;
+  }
+  if (invites !== duelInvites) return;
+  const invitation = readDuelLaunch();
+  if (invitation?.state === 'pending') {
+    handleDuelLaunch();
+  } else if (invitation?.state === 'handled' && invitation.battleId) {
+    // The usual resume lookup only sees started duels. A confirmed seat may still be waiting.
+    openLaunchInvitation();
+  } else if (id) {
+    await openCreatorDuel({ id });
   }
 }
 
@@ -640,9 +698,7 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
     const scope = await maxSessionScope(initData, endpoint.origin);
     sessionSignal.throwIfAborted();
     invitationScope = scope;
-    const savedInvitation = scope ? restoreMaxInvitation(scope) : undefined;
-    if (savedInvitation?.handled) handledStart = savedInvitation.start;
-    else if (savedInvitation) queuedStart = savedInvitation.start;
+    launchInvitation = scope ? restoreMaxInvitation(scope) : undefined;
     readDuelLaunch();
 
     const headers = new Headers();
