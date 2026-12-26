@@ -151,18 +151,27 @@ export class CharacterController {
       const minimum = requested * config.walkMinProgressRatio;
       const tolerance = config.walkAnimationMinSpeed * dt / scale;
       const pos = this.body.translation();
-      let best = this.walkProgress(movement, pos, tangentX, tangentY);
-      if (best < minimum) {
+      let best = this.walkProgress(movement, pos, tangentX, tangentY, minimum);
+      const along = movement.x * tangentX + movement.y * tangentY;
+      if (best >= minimum && along > requested + tolerance) {
+        // Ground snapping can add tangential travel near the climb limit.
+        // Prefer a new collision sweep without the contact bias in that case.
         const retry = this.computeMovement(tangentX * config.walkSpeed, tangentY * config.walkSpeed,
           dt, this.retryMovement);
-        const retryProgress = this.walkProgress(retry, pos, tangentX, tangentY);
+        const retryAlong = retry.x * tangentX + retry.y * tangentY;
+        if (Math.abs(retryAlong - requested) < along - requested &&
+          this.walkProgress(retry, pos, tangentX, tangentY, minimum) >= minimum) movement = retry;
+      } else if (best < minimum) {
+        const retry = this.computeMovement(tangentX * config.walkSpeed, tangentY * config.walkSpeed,
+          dt, this.retryMovement);
+        const retryProgress = this.walkProgress(retry, pos, tangentX, tangentY, minimum);
         if (retryProgress > best + tolerance) {
           movement = retry;
           best = retryProgress;
         }
         if (best < minimum && tangentY !== 0) {
           const fallback = this.computeMovement(this.vx, 0, dt, this.fallbackMovement);
-          const fallbackProgress = this.walkProgress(fallback, pos, tangentX, tangentY);
+          const fallbackProgress = this.walkProgress(fallback, pos, tangentX, tangentY, minimum);
           if (fallbackProgress > best + tolerance) {
             movement = fallback;
             best = fallbackProgress;
@@ -170,7 +179,7 @@ export class CharacterController {
         }
         // Keep the current contact if every sweep only moves us around the
         // obstacle without making useful progress along the supporting face.
-        if (best < minimum) movement = stationary;
+        if (best < minimum) movement = this.retryAutostep(pos, dt, minimum) ?? stationary;
       }
     } else if (blastDirection &&
       movement.x * blastDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
@@ -189,21 +198,60 @@ export class CharacterController {
     }
   }
 
-  private walkProgress(delta: Rapier.Vector, pos: Rapier.Vector, tangentX: number, tangentY: number) {
-    // A lateral nudge or a vertical correction by itself is not a step.
-    const progress = Math.min(delta.x / tangentX, delta.x * tangentX + delta.y * tangentY);
-    if (progress <= 0 || delta.y >= 0) return progress;
+  private walkProgress(delta: Rapier.Vector, pos: Rapier.Vector, tangentX: number, tangentY: number, minimum: number) {
+    const direction = this.walkDirection;
+    const forward = delta.x * direction;
+    if (forward <= 0) return 0;
 
-    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
-      const normal = this.controller.computedCollision(i, this.collision)?.normal1;
-      if (normal && normal.x * tangentX < 0 && -normal.y < minGroundNormal) {
-        // A sweep can deflect uphill onto a face that the walking probe
-        // rejects. Keep our current support unless the endpoint is walkable.
-        const support = this.probeGround({ x: pos.x + delta.x, y: pos.y + delta.y });
-        return support && -support.y >= minGroundNormal ? progress : 0;
+    // Require both forward travel and progress along the supporting face.
+    const progress = Math.min(delta.x / tangentX, delta.x * tangentX + delta.y * tangentY);
+    let needsSupport = progress < minimum;
+    if (progress >= minimum && delta.y < 0) {
+      for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+        const normal = this.controller.computedCollision(i, this.collision)?.normal1;
+        if (normal && normal.x * direction < 0 && -normal.y < minGroundNormal) {
+          needsSupport = true;
+          break;
+        }
       }
     }
-    return progress;
+    if (!needsSupport) return progress;
+    // Even the steepest walkable face needs this much horizontal travel.
+    // Avoid probing on a stopped sweep or a numerical correction.
+    if (forward < minimum * minGroundNormal) return 0;
+
+    return this.walkEndpointProgress(delta, pos, forward);
+  }
+
+  private walkEndpointProgress(delta: Rapier.Vector, pos: Rapier.Vector, forward: number) {
+    const support = this.probeGround({ x: pos.x + delta.x, y: pos.y + delta.y });
+    if (!support || -support.y < minGroundNormal) return 0;
+    return Math.min(forward / -support.y,
+      this.walkDirection * (support.x * delta.y - support.y * delta.x));
+  }
+
+  private retryAutostep(pos: Rapier.Vector, dt: number, minimum: number) {
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const normal = this.controller.computedCollision(i, this.collision)?.normal1;
+      if (!normal || normal.x * this.walkDirection >= 0 || -normal.y >= minGroundNormal) continue;
+
+      // A contact within Rapier's clearance band can suppress its step-up.
+      // Retry the stock autostep with a small tolerance on that margin alone.
+      const offset = this.controller.offset();
+      this.controller.setOffset(offset * 0.92);
+      let step: Rapier.Vector;
+      try {
+        step = this.computeMovement(this.vx, 0, dt, this.fallbackMovement);
+      } finally {
+        this.controller.setOffset(offset);
+      }
+      const lift = -step.y * scale;
+      const forward = step.x * this.walkDirection;
+      if (forward < minimum * minGroundNormal ||
+        lift <= config.walkSpeed * dt || lift > config.stepHeight) return;
+      if (this.walkEndpointProgress(step, pos, forward) >= minimum) return step;
+      return;
+    }
   }
 
   private resolveAirborneWall(vx: number, vy: number, dt: number, movement: Rapier.Vector, blasted: boolean) {
