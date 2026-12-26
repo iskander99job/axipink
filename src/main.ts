@@ -80,9 +80,10 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
   async function prepareOnlineWeapons(network: BattleClient) {
     const loading = new AbortController();
     const art = acquire(createWeaponArt(AbortSignal.any([signal, loading.signal])), value => value.dispose());
-    let version = 0;
-    let pending: Promise<void> | undefined;
+    let version: number | undefined;
+    let preparation: Promise<void> | undefined;
     let timeout: number | undefined;
+    let observedOffer = false;
     function observeOffer() {
       if (!network.connected) {
         window.clearTimeout(timeout);
@@ -90,22 +91,25 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
         return;
       }
       const offer = network.weaponOffer;
-      if (!offer || offer.version <= version || signal.aborted) return;
-      const offeredVersion = version = offer.version;
+      if (offer?.version === version || signal.aborted) return;
       window.clearTimeout(timeout);
+      version = offer?.version;
+      preparation = undefined;
+      if (!offer) return;
+
+      observedOffer = true;
+      const isCurrent = () => !signal.aborted && network.connected && network.weaponOffer?.version === offer.version;
       timeout = window.setTimeout(() => {
-        if (!signal.aborted && version === offeredVersion) {
-          network.failWeaponAssets(Error('Истекло время загрузки моделей оружия.'));
-        }
+        if (isCurrent()) network.failWeaponAssets(Error('Истекло время загрузки моделей оружия.'));
       }, 30_000);
       const job = art.prepare(availableWeaponConfigs(offer.loadouts, offer.teleportStock));
-      pending = job;
+      preparation = job;
       void job.then(() => {
-        if (signal.aborted || version !== offeredVersion) return;
+        if (!isCurrent()) return;
         window.clearTimeout(timeout);
-        network.prepareWeaponVersion(offeredVersion);
+        network.prepareWeaponVersion(offer.version);
       }, error => {
-        if (signal.aborted || version !== offeredVersion) return;
+        if (!isCurrent()) return;
         window.clearTimeout(timeout);
         network.failWeaponAssets(error);
       });
@@ -117,13 +121,14 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     });
     observeOffer();
     const preview = network.info.weaponPreview;
-    if (pending) await pending;
+    // Only a frozen arsenal received when reconnecting can delay opening the scene.
+    if (network.info.weaponOffer) await preparation;
     else if (preview) {
       try {
         await art.prepare(availableWeaponConfigs(preview.loadouts, preview.teleportStock));
       } catch (error) {
-        if (!pending) throw error;
-        await pending;
+        // Once a final offer arrives, its own preparation determines which errors matter.
+        if (!observedOffer) throw error;
       }
     }
     signal.throwIfAborted();

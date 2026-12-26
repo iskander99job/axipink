@@ -3,7 +3,7 @@ import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsVersion,
+  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
 import type { BattleSnapshot, Control, DuelArsenal, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -101,6 +101,7 @@ export class BattleClient {
   private closeError?: Error;
   private renderedTick = 0;
   private offer?: WeaponAssetOffer;
+  private latestOfferVersion = 0;
   private preparedVersion?: number;
   private confirmedVersion?: number;
   private scenePresented = false;
@@ -112,6 +113,7 @@ export class BattleClient {
           (info.weaponOffer && (!Number.isSafeInteger(info.weaponOffer.version) || info.weaponOffer.version < 1 ||
             !supportedArsenal(info.weaponOffer)))) throw Error(unsupportedWeapons);
       this.offer = info.weaponOffer;
+      this.latestOfferVersion = this.offer?.version ?? 0;
     }
     this.unsubscribers = [
       room.onMessage('snapshot', (state: BattleSnapshot) => {
@@ -149,12 +151,20 @@ export class BattleClient {
       }),
       room.onMessage('weapon-assets', (offer: WeaponAssetOffer) => {
         if (!this.selectiveWeaponAssets || this.closed || !Number.isSafeInteger(offer?.version) ||
-            offer.version <= (this.offer?.version ?? 0)) return;
+            offer.version <= this.latestOfferVersion) return;
         if (!supportedArsenal(offer)) {
           this.failWeaponAssets(Error(unsupportedWeapons));
           return;
         }
         this.offer = offer;
+        this.latestOfferVersion = offer.version;
+        this.preparedVersion = this.confirmedVersion = undefined;
+        this.events.dispatchEvent(new Event('change'));
+      }),
+      room.onMessage(weaponAssetsInvalidated, (version: unknown) => {
+        if (!this.selectiveWeaponAssets || this.closed || !this.offer || version !== this.offer.version) return;
+        this.offer = undefined;
+        this.preparedVersion = this.confirmedVersion = undefined;
         this.events.dispatchEvent(new Event('change'));
       }),
       room.onMessage('terrain', (update: TerrainUpdate) => this.updateTerrain(update)),

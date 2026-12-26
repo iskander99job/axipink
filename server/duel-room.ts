@@ -17,12 +17,12 @@ import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
-  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsVersion,
+  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from '../src/network/protocol';
 import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
-import { inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, readDuelArsenal, releaseCreatorRoom, type DuelProfile } from './creator-duel';
+import { inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, readDuelArsenal, releaseCreatorRoom, type DuelProfile } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -250,7 +250,16 @@ export class CreatorRoom extends Room {
     const seat = this.seatFor(client);
     if (!seat) return;
     this.seats.delete(client.sessionId);
-    if (!this.started) this.weaponOffer = undefined;
+    if (!this.started && this.weaponOffer) {
+      const { version } = this.weaponOffer;
+      this.weaponOffer = undefined;
+      for (const remaining of this.seats.values()) {
+        remaining.assetVersion = undefined;
+        if (remaining.selectiveAssets && remaining.info === 'sent') {
+          remaining.client.send(weaponAssetsInvalidated, version);
+        }
+      }
+    }
     this.markAway(seat);
   }
 
@@ -282,7 +291,7 @@ export class CreatorRoom extends Room {
       const info = this.matchInfo(seat.slot);
       if (seat.selectiveAssets) {
         info.weaponAssetsVersion = weaponAssetsVersion;
-        info.weaponOffer = this.weaponOffer;
+        if (this.started) info.weaponOffer = this.weaponOffer;
         if (!info.weaponOffer) info.weaponPreview = preview;
       }
       client.send('info', info);
@@ -367,27 +376,33 @@ export class CreatorRoom extends Room {
     }
   }
 
+  private sendBusyStatus(busy?: readonly (string | null | undefined)[]) {
+    for (const seat of this.seats.values()) {
+      if (seat.info !== 'sent') continue;
+      seat.client.send('duel-busy', { current: busy?.[seat.slot] ?? null, opponent: !!busy?.[1 - seat.slot] });
+    }
+  }
+
   private async tryStart() {
-    if (this.started || this.markingStart) return;
+    if (this.started || this.markingStart || !this.seats.size) return;
     const pair = [...this.seats.values()];
     const current = () => pair.length === 2 && pair.every(seat =>
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
-    if (!current()) return;
     const selective = pair.some(seat => seat.selectiveAssets);
     const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
-    if ((this.weaponOffer || !selective) && !bothReady()) return;
     this.markingStart = true;
     try {
+      if (!current() || ((this.weaponOffer || !selective) && !bothReady())) {
+        const status = await inspectDuelBusy(this.pool, this.inviteId);
+        if (status.expired) await this.disconnect(inviteExpiredCloseCode);
+        else this.sendBusyStatus(status.busy);
+        return;
+      }
       const status = await inspectDuelStart(this.pool, this.inviteId, current,
         arsenal => bothReady() && (!selective || this.sameArsenal(arsenal) === true));
-      if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
       if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
-      for (const client of this.clients) {
-        const slot = this.seatFor(client)?.slot;
-        if (slot !== undefined) client.send('duel-busy', {
-          current: status.busy?.[slot] ?? null, opponent: !!status.busy?.[1 - slot],
-        });
-      }
+      if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
+      this.sendBusyStatus(status.busy);
       const { arsenal, fighterMaxHp } = status;
       if (!arsenal) return;
       if (!fighterMaxHp) {

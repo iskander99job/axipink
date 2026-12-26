@@ -101,6 +101,24 @@ export async function readDuelArsenal(pool: Pool, id: string) {
   return readArsenal(pool, invite);
 }
 
+export async function inspectDuelBusy(db: Pool | PoolClient, id: string) {
+  const { rows } = await db.query<DuelParticipants & { battle_id: string | null;
+    busy_creator: string | null; busy_opponent: string | null }>(`
+    SELECT i.creator_id, i.opponent_id, active.battle_id,
+      active.creator_id AS busy_creator, active.opponent_id AS busy_opponent
+    FROM duel_invites i
+    LEFT JOIN duel_invites active ON active.battle_id <> i.battle_id
+      AND active.started_at IS NOT NULL AND active.battle_result IS NULL
+      AND (active.creator_id IN (i.creator_id, i.opponent_id) OR active.opponent_id IN (i.creator_id, i.opponent_id))
+    WHERE i.battle_id=$1 AND i.started_at IS NULL AND i.battle_result IS NULL
+      AND i.expires_at>clock_timestamp()`, [id]);
+  const invite = rows[0];
+  if (!invite) return { expired: true } as const;
+  const busy = [invite.creator_id, invite.opponent_id].map(player => player && rows.find(row =>
+    player === row.busy_creator || player === row.busy_opponent)?.battle_id);
+  return { busy };
+}
+
 export async function inspectDuelStart(pool: Pool, id: string, current: () => boolean,
   confirmed: (arsenal: DuelArsenal) => boolean) {
   const db = await pool.connect();
@@ -114,12 +132,9 @@ export async function inspectDuelStart(pool: Pool, id: string, current: () => bo
     const participants = [invite.creator_id, invite.opponent_id];
     // Shared participants serialize starts regardless of their slot in either duel.
     await db.query('SELECT id FROM players WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [participants]);
-    const { rows } = await db.query<{ battle_id: string; creator_id: string; opponent_id: string | null }>(`
-      SELECT battle_id, creator_id, opponent_id FROM duel_invites
-      WHERE battle_id<>$1 AND started_at IS NOT NULL AND battle_result IS NULL
-      AND (creator_id=ANY($2::uuid[]) OR opponent_id=ANY($2::uuid[]))`, [id, participants]);
-    const busy = participants.map(player => player && rows.find(row =>
-      row.creator_id === player || row.opponent_id === player)?.battle_id);
+    const occupancy = await inspectDuelBusy(db, id);
+    if (occupancy.expired) return occupancy;
+    const { busy } = occupancy;
     if (!invite.opponent_id || busy.some(Boolean) || !current()) return { busy };
     const arsenal = await readArsenal(db, invite);
     if (!current()) return { busy };

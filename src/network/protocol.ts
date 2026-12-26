@@ -11,7 +11,9 @@ export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
 export const unsupportedWeaponLevelCloseCode = 4103;
 export const snapshotIntervalMs = 50;
-export const weaponAssetsVersion = 1;
+// Version 2 also supports explicit invalidation of weapon-asset offers.
+export const weaponAssetsVersion = 2;
+export const weaponAssetsInvalidated = 'weapon-assets-invalidated';
 export const inputSequenceVersion = 1;
 export const movementPredictionVersion = 6;
 export const movementInputLifetimeTicks = 15;
