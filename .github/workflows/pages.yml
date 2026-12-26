@@ -31,7 +31,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/walk')
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -39,6 +39,7 @@ export class CharacterController {
   private readonly collision: Rapier.CharacterCollision;
   private readonly movement = { x: 0, y: 0 };
   private readonly retryMovement = { x: 0, y: 0 };
+  private readonly fallbackMovement = { x: 0, y: 0 };
   private previous = { x: 0, y: 0 };
   private current = { x: 0, y: 0 };
   private vx = 0;
@@ -110,7 +111,8 @@ export class CharacterController {
         this.walkDirection = input.direction;
         this.vx = input.direction * config.walkSpeed;
       }
-      this.vy = config.groundStickSpeed;
+      // A confirmed idle contact needs no sweep into the slope.
+      this.vy = !blasted && !input.direction && this.supportNormal ? 0 : config.groundStickSpeed;
     } else {
       if (!blasted && input.direction) {
         // Let the player reverse immediately down a steep face.
@@ -126,22 +128,37 @@ export class CharacterController {
     const normal = this.supportNormal;
     let vx = this.vx;
     let vy = this.vy;
-    const groundDirection = this.walkDirection || (blasted && normal ? Math.sign(vx) : 0);
-    if (groundDirection && normal) {
-      // Follow the downhill tangent. For uphill motion, let Rapier project
-      // horizontal intent onto the face it actually hits at this position.
+    const walking = this.walkDirection !== 0 && normal;
+    const tangentX = walking ? -normal.y * this.walkDirection : 0;
+    const tangentY = walking && normal.x ? normal.x * this.walkDirection : 0;
+    const blastDirection = blasted && normal ? Math.sign(vx) : 0;
+    if (walking) {
+      vx = tangentX * config.walkSpeed - normal.x * config.walkGroundBias;
+      vy = tangentY * config.walkSpeed - normal.y * config.walkGroundBias;
+    } else if (blastDirection && normal) {
       const downhill = normal.x * vx;
       if (downhill > 0) vx *= -normal.y;
       vy = Math.max(0, downhill) + config.walkGroundBias;
     }
 
     let movement = this.computeMovement(vx, vy, dt, this.movement);
-    if (groundDirection &&
-      movement.x * groundDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
-      // Remove the downward bias when it pins the capsule in a corner.
-      // Both candidates are swept from the same position with all obstacles enabled.
+    if (walking) {
+      const requestedX = Math.abs(tangentX) * config.walkSpeed * dt / scale;
+      const minimumX = requestedX * config.walkMinProgressRatio;
+      if (movement.x * this.walkDirection < minimumX) {
+        const retry = this.computeMovement(tangentX * config.walkSpeed, tangentY * config.walkSpeed,
+          dt, this.retryMovement);
+        if ((retry.x - movement.x) * this.walkDirection > 0) movement = retry;
+        if (movement.x * this.walkDirection < minimumX && tangentY !== 0) {
+          // Let Rapier resolve horizontal intent if the old tangent is blocked.
+          const fallback = this.computeMovement(this.vx, 0, dt, this.fallbackMovement);
+          if ((fallback.x - movement.x) * this.walkDirection > 0) movement = fallback;
+        }
+      }
+    } else if (blastDirection &&
+      movement.x * blastDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
       const retry = this.computeMovement(this.vx, 0, dt, this.retryMovement);
-      if ((retry.x - movement.x) * groundDirection > 0) movement = retry;
+      if ((retry.x - movement.x) * blastDirection > 0) movement = retry;
     }
     const pos = this.body.translation();
     this.body.setNextKinematicTranslation({ x: pos.x + movement.x, y: pos.y + movement.y });
@@ -219,8 +236,11 @@ export class CharacterController {
       this.blastTime = remaining;
     }
     this.previousWalkDistance = this.walkDistance;
-    if (this.grounded && this.walkDirection) {
-      this.walkDistance += Math.max(0, (x - this.previous.x) * this.walkDirection);
+    if (this.grounded && this.walkDirection && this.supportNormal) {
+      const normal = this.supportNormal;
+      const tangentSpeed = (this.motionY * normal.x - this.motionX * normal.y) * this.walkDirection;
+      if (this.motionX * this.walkDirection > config.walkAnimationMinSpeed * -normal.y &&
+        tangentSpeed > config.walkAnimationMinSpeed) this.walkDistance += tangentSpeed * dt;
     }
     this.dustCooldown = Math.max(0, this.dustCooldown - dt);
     if (this.grounded) {
@@ -326,10 +346,12 @@ export class CharacterController {
   }
 
   private pose(alpha: number, step: number, active: boolean, walkDelta: number) {
+    const walking = active && this.grounded && this.walkDistance > this.previousWalkDistance;
     return {
       grounded: this.grounded,
       facing: this.direction,
-      walking: active && this.grounded && this.walkDirection * this.motionX > config.walkAnimationMinSpeed,
+      walking,
+      walkNormal: walking ? this.supportNormal : undefined,
       walkDistance: active ? walkDelta : 0,
       rising: this.vy < 0,
       flipProgress: this.airborne === 'backflip'
