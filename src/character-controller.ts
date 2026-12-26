@@ -13,6 +13,7 @@ export interface CharacterCommand {
 }
 
 // The ground ray resolves the actual foot height after terrain destruction.
+const stationary = { x: 0, y: 0 };
 const up = { x: 0, y: -1 };
 const down = { x: 0, y: 1 };
 const height = config.halfSegment + config.radius;
@@ -146,17 +147,30 @@ export class CharacterController {
       movement = this.resolveAirborneWall(vx, vy, dt, movement, blasted);
     }
     if (walking) {
-      const requestedX = Math.abs(tangentX) * config.walkSpeed * dt / scale;
-      const minimumX = requestedX * config.walkMinProgressRatio;
-      if (movement.x * this.walkDirection < minimumX) {
+      const requested = config.walkSpeed * dt / scale;
+      const minimum = requested * config.walkMinProgressRatio;
+      const tolerance = config.walkAnimationMinSpeed * dt / scale;
+      const pos = this.body.translation();
+      let best = this.walkProgress(movement, pos, tangentX, tangentY);
+      if (best < minimum) {
         const retry = this.computeMovement(tangentX * config.walkSpeed, tangentY * config.walkSpeed,
           dt, this.retryMovement);
-        if ((retry.x - movement.x) * this.walkDirection > 0) movement = retry;
-        if (movement.x * this.walkDirection < minimumX && tangentY !== 0) {
-          // Let Rapier resolve horizontal intent if the old tangent is blocked.
-          const fallback = this.computeMovement(this.vx, 0, dt, this.fallbackMovement);
-          if ((fallback.x - movement.x) * this.walkDirection > 0) movement = fallback;
+        const retryProgress = this.walkProgress(retry, pos, tangentX, tangentY);
+        if (retryProgress > best + tolerance) {
+          movement = retry;
+          best = retryProgress;
         }
+        if (best < minimum && tangentY !== 0) {
+          const fallback = this.computeMovement(this.vx, 0, dt, this.fallbackMovement);
+          const fallbackProgress = this.walkProgress(fallback, pos, tangentX, tangentY);
+          if (fallbackProgress > best + tolerance) {
+            movement = fallback;
+            best = fallbackProgress;
+          }
+        }
+        // Keep the current contact if every sweep only moves us around the
+        // obstacle without making useful progress along the supporting face.
+        if (best < minimum) movement = stationary;
       }
     } else if (blastDirection &&
       movement.x * blastDirection * scale < Math.abs(vx) * dt * config.walkMinProgressRatio) {
@@ -173,6 +187,23 @@ export class CharacterController {
         }
       }
     }
+  }
+
+  private walkProgress(delta: Rapier.Vector, pos: Rapier.Vector, tangentX: number, tangentY: number) {
+    // A lateral nudge or a vertical correction by itself is not a step.
+    const progress = Math.min(delta.x / tangentX, delta.x * tangentX + delta.y * tangentY);
+    if (progress <= 0 || delta.y >= 0) return progress;
+
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const normal = this.controller.computedCollision(i, this.collision)?.normal1;
+      if (normal && normal.x * tangentX < 0 && -normal.y < minGroundNormal) {
+        // A sweep can deflect uphill onto a face that the walking probe
+        // rejects. Keep our current support unless the endpoint is walkable.
+        const support = this.probeGround({ x: pos.x + delta.x, y: pos.y + delta.y });
+        return support && -support.y >= minGroundNormal ? progress : 0;
+      }
+    }
+    return progress;
   }
 
   private resolveAirborneWall(vx: number, vy: number, dt: number, movement: Rapier.Vector, blasted: boolean) {
