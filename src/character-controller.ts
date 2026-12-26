@@ -131,7 +131,7 @@ export class CharacterController {
     const walking = this.walkDirection !== 0 && normal;
     const tangentX = walking ? -normal.y * this.walkDirection : 0;
     const tangentY = walking && normal.x ? normal.x * this.walkDirection : 0;
-    const blastDirection = blasted && normal ? Math.sign(vx) : 0;
+    const blastDirection = blasted && this.grounded && normal ? Math.sign(vx) : 0;
     if (walking) {
       vx = tangentX * config.walkSpeed - normal.x * config.walkGroundBias;
       vy = tangentY * config.walkSpeed - normal.y * config.walkGroundBias;
@@ -142,6 +142,9 @@ export class CharacterController {
     }
 
     let movement = this.computeMovement(vx, vy, dt, this.movement);
+    if (!this.grounded) {
+      movement = this.resolveAirborneWall(vx, vy, dt, movement, blasted);
+    }
     if (walking) {
       const requestedX = Math.abs(tangentX) * config.walkSpeed * dt / scale;
       const minimumX = requestedX * config.walkMinProgressRatio;
@@ -170,6 +173,47 @@ export class CharacterController {
         }
       }
     }
+  }
+
+  private resolveAirborneWall(vx: number, vy: number, dt: number, movement: Rapier.Vector, blasted: boolean) {
+    const direction = Math.sign(this.vx);
+    let remaining = Math.abs(this.vx);
+    let wall: Rapier.Vector | undefined;
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const normal = this.controller.computedCollision(i, this.collision)?.normal1;
+      if (!normal || Math.abs(normal.y) >= minGroundNormal) continue;
+      const inward = vx * normal.x + vy * normal.y;
+      if (inward >= 0) continue;
+      if (blasted && normal.x * direction < 0) {
+        remaining = Math.min(remaining, Math.max(0, Math.abs(this.vx) - inward * normal.x * direction));
+      }
+      if (!wall) wall = { ...normal };
+    }
+    if (blasted) this.vx = remaining * direction;
+    if (!wall) return movement;
+    const requestedY = vy * dt / scale;
+    const verticalError = Math.abs(movement.y - requestedY);
+    const verticalWall = Math.abs(wall.y) * config.radius < config.collisionOffset * 0.01;
+    if (verticalWall && verticalError * scale <= config.collisionOffset * 0.01) return movement;
+    if (!verticalWall && (vy <= 0 || movement.y >= requestedY * config.walkMinProgressRatio)) return movement;
+
+    // Recheck the tangential motion against every obstacle and keep gravity
+    // in the stored vertical velocity.
+    const approachX = Math.sign(vx) * Math.max(0, Math.sign(vx) * movement.x) * scale / dt;
+    const residualX = verticalWall ? approachX : blasted ? this.vx : vx;
+    const intoWall = verticalWall ? 0 : Math.min(0, residualX * wall.x + vy * wall.y);
+    const retryX = residualX - intoWall * wall.x;
+    const retryY = vy - intoWall * wall.y;
+    const retry = this.computeMovement(retryX, retryY, dt, this.retryMovement);
+    let best = Math.abs(retry.y - requestedY) < verticalError ? retry : movement;
+    if (vy > 0 && best.y < requestedY * config.walkMinProgressRatio) {
+      // At a segment endpoint Rapier can still block a tangent at time zero.
+      // Resolve the contact with a swept separation within the collision margin.
+      const separation = config.collisionOffset / dt;
+      const separated = this.computeMovement(retryX + wall.x * separation, retryY, dt, this.fallbackMovement);
+      if (Math.abs(separated.y - requestedY) < Math.abs(best.y - requestedY)) best = separated;
+    }
+    return best;
   }
 
   private computeMovement(vx: number, vy: number, dt: number, out: Rapier.Vector) {
