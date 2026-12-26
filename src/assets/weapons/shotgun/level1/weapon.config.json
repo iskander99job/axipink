@@ -9,7 +9,8 @@
     },
     "shotsPerTurn": {
       "name": "Выстрелов за ход",
-      "value": 2
+      "value": 2,
+      "hiddenInShop": true
     },
     "range": {
       "name": "Дальность",
