@@ -1,15 +1,47 @@
 import { Container } from 'pixi.js';
 import { createStencilMesh } from './map-mesh';
-import { TerrainPolygons } from './terrain-polygons';
+import { loadBattleAsset } from './battle-asset-cache';
+import { polygonScale, TerrainPolygons } from './terrain-polygons';
 import type { Ring } from './terrain-polygons';
 import { TerrainState } from './terrain-state';
 import type { Chunk, SolidSource } from './terrain-state';
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
-import type { MapId } from './maps';
+import { maps, type MapId } from './maps';
+import type { MainModule } from 'clipper2-wasm/dist/clipper2z';
 
 const sources = import.meta.glob<string>('./generated/maps/*/terrain-solid.json', {
   eager: true, query: '?url', import: 'default',
 });
+
+const decoder = new TextDecoder('utf-8', { fatal: true });
+let clipperReady: Promise<MainModule> | undefined;
+
+function parseSource(data: ArrayBuffer): SolidSource {
+  return JSON.parse(decoder.decode(data)) as SolidSource;
+}
+
+function validateSource(source: SolidSource, id: MapId) {
+  const { worldWidth, worldHeight } = maps[id];
+  if (source?.width !== worldWidth || source.height !== worldHeight ||
+      !Number.isSafeInteger(source.chunkSize) || source.chunkSize <= 0 || !Array.isArray(source.chunks)) {
+    throw Error('Некорректная геометрия грунта.');
+  }
+  const columns = Math.ceil(worldWidth / source.chunkSize);
+  const rows = Math.ceil(worldHeight / source.chunkSize);
+  const occupied = new Set<number>();
+  for (const chunk of source.chunks) {
+    if (!chunk || !Number.isSafeInteger(chunk.column) || chunk.column < 0 || chunk.column >= columns ||
+        !Number.isSafeInteger(chunk.row) || chunk.row < 0 || chunk.row >= rows ||
+        !Array.isArray(chunk.rings) || !chunk.rings.every(ring => Array.isArray(ring) &&
+          ring.length >= 6 && ring.length % 2 === 0 &&
+          ring.every(coordinate => Number.isFinite(coordinate) && Number.isSafeInteger(Math.round(coordinate * polygonScale))))) {
+      throw Error('Некорректный чанк исходной геометрии грунта.');
+    }
+    const key = chunk.row * columns + chunk.column;
+    if (occupied.has(key)) throw Error('Повторяющийся чанк исходной геометрии грунта.');
+    occupied.add(key);
+  }
+}
 
 type StencilMesh = ReturnType<typeof createStencilMesh>;
 
@@ -32,15 +64,27 @@ export class DestructibleTerrain extends TerrainState {
   static async loadSource(id: MapId, signal: AbortSignal) {
     const solidUrl = sources[`./generated/maps/${id}/terrain-solid.json`];
     if (!solidUrl) throw Error(`Геометрия грунта карты ${id} недоступна.`);
-    const response = await fetch(solidUrl, { signal });
-    if (!response.ok) throw Error(`Геометрия грунта недоступна: HTTP ${response.status}`);
-    return await response.json() as SolidSource;
+    let source: SolidSource | undefined;
+    const data = await loadBattleAsset(solidUrl, signal, 'Геометрия грунта недоступна', bytes => {
+      source = parseSource(bytes);
+      validateSource(source, id);
+    });
+    signal.throwIfAborted();
+    return source ?? parseSource(data);
   }
 
   static async loadClipper(signal: AbortSignal) {
-    const { default: createClipper } = await import('clipper2-wasm/dist/es/clipper2z.js');
     signal.throwIfAborted();
-    return new TerrainPolygons(await createClipper({ locateFile: () => wasmUrl }));
+    // Only the module is shared. Each operation allocates and frees its own WASM paths.
+    clipperReady ??= import('clipper2-wasm/dist/es/clipper2z.js')
+      .then(({ default: createClipper }) => createClipper({ locateFile: () => wasmUrl }))
+      .catch((error: unknown) => {
+        clipperReady = undefined;
+        throw error;
+      });
+    const clipper = await clipperReady;
+    signal.throwIfAborted();
+    return new TerrainPolygons(clipper);
   }
 
   static create(world: Container, visual: Container, width: number, height: number,

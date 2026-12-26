@@ -1,7 +1,8 @@
 import { Container, WebGLRenderer } from 'pixi.js';
 import { maps } from './maps';
 import type { MapConfig, MapId } from './maps';
-import { decodeVectorLayer, fetchVectorLayer } from './map-mesh';
+import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
+import { loadBattleAsset } from './battle-asset-cache';
 import { createWaterView } from './water-view';
 
 const layers = import.meta.glob<string>('./generated/maps/*/*.bin', {
@@ -38,8 +39,10 @@ export async function createMap(id: MapId, signal: AbortSignal) {
   const terrainUrl = layers[`./generated/maps/${id}/terrain.bin`];
   if (!backgroundUrl || !terrainUrl) throw Error(`Векторные слои карты ${id} недоступны.`);
   const [backgroundData, terrainData] = await Promise.all([
-    fetchVectorLayer(backgroundUrl, 'background', signal),
-    fetchVectorLayer(terrainUrl, 'terrain', signal),
+    loadBattleAsset(backgroundUrl, signal, 'Ошибка загрузки фона карты', data =>
+      validateVectorLayer(data, 0, data.byteLength, { width: mapConfig.svgWidth, height: mapConfig.svgHeight })),
+    loadBattleAsset(terrainUrl, signal, 'Ошибка загрузки визуального грунта', data =>
+      validateVectorLayer(data, 0, data.byteLength, { width: mapConfig.worldWidth, height: mapConfig.worldHeight })),
   ]);
   signal.throwIfAborted();
 

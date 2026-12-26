@@ -98,10 +98,45 @@ function radialShader(uniforms: Float32Array, opacity: boolean) {
   });
 }
 
-export async function fetchVectorLayer(url: string, label: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`Ошибка загрузки слоя ${label}: HTTP ${response.status}`);
-  return response.arrayBuffer();
+function readVectorBatch(view: DataView, start: number) {
+  const vertexCount = view.getUint32(start, true);
+  const indexCount = view.getUint32(start + 4, true);
+  const paintMode = view.getUint32(start + 8, true);
+  if (paintMode > 1 || indexCount % 3 !== 0) throw Error('Некорректный векторный слой.');
+  let offset = start + 12;
+  const uniforms = paintMode ? new Float32Array(view.buffer, offset, 16) : undefined;
+  if (uniforms) offset += uniforms.byteLength;
+  const positions = new Float32Array(view.buffer, offset, vertexCount * 2);
+  offset += positions.byteLength;
+  const paint = uniforms ? new Float32Array(view.buffer, offset, vertexCount * 2)
+    : new Uint8Array(view.buffer, offset, vertexCount * 4);
+  offset += paint.byteLength;
+  const indices = new Uint16Array(view.buffer, offset, indexCount);
+  offset += Math.ceil(indexCount / 2) * 4;
+  return { uniforms, positions, paint, indices, offset };
+}
+
+export function validateVectorLayer(data: ArrayBuffer, start = 0, end = data.byteLength,
+  dimensions?: { width: number; height: number }) {
+  const view = new DataView(data);
+  const width = view.getUint32(start, true);
+  const height = view.getUint32(start + 4, true);
+  const count = view.getUint32(start + 8, true);
+  if (dimensions && (width !== dimensions.width || height !== dimensions.height)) {
+    throw Error('Размеры векторных слоёв карты различаются.');
+  }
+  let offset = start + 12;
+  if (!width || !height || offset > end || end > data.byteLength) throw Error('Некорректный векторный слой.');
+  for (let i = 0; i < count; i++) {
+    const batch = readVectorBatch(view, offset);
+    offset = batch.offset;
+    if (offset > end || !batch.positions.every(Number.isFinite) ||
+        (batch.uniforms && (!batch.uniforms.every(Number.isFinite) || !batch.paint.every(Number.isFinite))) ||
+        batch.indices.some(index => index >= batch.positions.length / 2)) {
+      throw Error('Некорректная геометрия векторного слоя.');
+    }
+  }
+  if (offset !== end) throw Error('Некорректный размер векторного слоя.');
 }
 
 export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = false) {
@@ -123,18 +158,8 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
   try {
     let offset = byteOffset + 12;
     for (let i = 0; i < batchCount; i++) {
-      const vertexCount = view.getUint32(offset, true);
-      const indexCount = view.getUint32(offset + 4, true);
-      const radial = view.getUint32(offset + 8, true) === 1;
-      offset += 12;
-      const uniforms = radial ? new Float32Array(data, offset, 16) : undefined;
-      if (radial) offset += 64;
-      const positions = new Float32Array(data, offset, vertexCount * 2);
-      offset += positions.byteLength;
-      const paint = radial ? new Float32Array(data, offset, vertexCount * 2) : new Uint8Array(data, offset, vertexCount * 4);
-      offset += paint.byteLength;
-      const indices = new Uint16Array(data, offset, indexCount);
-      offset += Math.ceil(indexCount / 2) * 4;
+      const { uniforms, positions, paint, indices, offset: nextOffset } = readVectorBatch(view, offset);
+      offset = nextOffset;
 
       const geometry = new Geometry({
         attributes: {
@@ -142,9 +167,9 @@ export function decodeVectorLayer(data: ArrayBuffer, byteOffset = 0, opacity = f
             buffer: new Buffer({ data: positions, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
             format: 'float32x2',
           },
-          [radial ? 'aGradientPosition' : 'aColor']: {
+          [uniforms ? 'aGradientPosition' : 'aColor']: {
             buffer: new Buffer({ data: paint, usage: BufferUsage.VERTEX | BufferUsage.STATIC }),
-            format: radial ? 'float32x2' : 'unorm8x4',
+            format: uniforms ? 'float32x2' : 'unorm8x4',
           },
         },
         indexBuffer: new Buffer({ data: indices, usage: BufferUsage.INDEX | BufferUsage.STATIC }),

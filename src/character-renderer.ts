@@ -6,7 +6,8 @@ export { bearScale, nativeDirection, pivots } from './weapon-pose';
 export type { PartPose, Pose } from './weapon-pose';
 import type { WeaponArt } from './weapon-art';
 import type { Point, WeaponConfig } from './weapon-config';
-import { decodeVectorLayer } from './map-mesh';
+import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
+import { loadBattleAsset } from './battle-asset-cache';
 import rig from './assets/characters/bear/battle/rig.json';
 import walk from './assets/characters/bear/battle/animations/walk.config.json';
 import backflip from './assets/characters/bear/battle/animations/backflip.config.json';
@@ -18,12 +19,22 @@ const models = import.meta.glob<string>('./generated/characters/*/level*.bin', {
 
 type Part = keyof typeof rig.parts;
 const order = rig.draw_order as Part[];
+
+function validateCharacter(data: ArrayBuffer) {
+  const table = new DataView(data);
+  let offset = order.length * 4;
+  for (let i = 0; i < order.length; i++) {
+    const end = offset + table.getUint32(i * 4, true);
+    validateVectorLayer(data, offset, end);
+    offset = end;
+  }
+  if (offset !== data.byteLength) throw Error('Некорректный размер модели бойца.');
+}
+
 export async function loadCharacterArt({ fighterKey, skin }: FighterSelection, signal: AbortSignal) {
   const url = models[`./generated/characters/${fighterKey}/level${skin}.bin`];
   if (!url) throw Error(`Модель бойца ${fighterKey}, скин ${skin}, недоступна.`);
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw Error(`Векторная модель бойца недоступна: HTTP ${response.status}`);
-  const buffer = await response.arrayBuffer();
+  const buffer = await loadBattleAsset(url, signal, 'Векторная модель бойца недоступна', validateCharacter);
   signal.throwIfAborted();
   const table = new DataView(buffer);
   let offset = order.length * 4;
