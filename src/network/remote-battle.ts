@@ -93,7 +93,7 @@ class RemoteFighter {
     const y = teleported ? pose.y : mix(from.y, to.y, alpha);
     const flipProgress = from.flipProgress !== undefined && to.flipProgress !== undefined
       ? mix(from.flipProgress, to.flipProgress, alpha) : pose.flipProgress;
-    this.place(x, y, pose, pose.visible, pose.canAim, flipProgress, delta);
+    this.place(x, y, pose, pose.visible, pose.canAim, flipProgress, delta, teleported);
   }
 
   renderPrediction(prediction: NonNullable<BattleClient['predictedPose']>, canAim: boolean, delta: number) {
@@ -106,8 +106,14 @@ class RemoteFighter {
   }
 
   private place(x: number, y: number, pose: ReturnType<CharacterController['movementPose']>,
-    visible: boolean, canAim: boolean, flipProgress: number | undefined, delta: number) {
-    const walkDistance = this.view.visible && pose.walking ? Math.abs(x - this.view.x) : 0;
+    visible: boolean, canAim: boolean, flipProgress: number | undefined, delta: number, teleported = false) {
+    let walkDistance = 0;
+    if (this.view.visible && pose.walking && !teleported) {
+      const dx = x - this.view.x;
+      const dy = y - this.view.y;
+      const normal = pose.walkNormal;
+      walkDistance = normal ? Math.max(0, (dy * normal.x - dx * normal.y) * pose.facing) : Math.abs(dx);
+    }
     this.view.visible = visible;
     this.view.position.set(x, y);
     this.facing = pose.facing;
