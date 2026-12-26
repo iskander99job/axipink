@@ -341,6 +341,7 @@ function resetProfile() {
   observedStart = [];
   invitationScope = undefined;
   resuming = undefined;
+  deferredDuel = undefined;
   attemptedStart = undefined;
   alreadyOpenDialog = false;
   dialogs.hide(false);
@@ -432,7 +433,11 @@ function showProgress(player: PlayerProgress) {
 }
 
 async function openCreatorDuel(entry: DuelEntry, start?: string) {
-  if (resuming || pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
+  if (pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
+  if (resuming) {
+    deferredDuel ??= { entry, start };
+    return;
+  }
   const attempt = pending = new AbortController();
   const sessionRevision = profileSessionRevision;
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
@@ -533,6 +538,7 @@ let observedStart: (string | null | undefined)[] = [];
 let launchInvitation: MaxInvitation | undefined;
 let invitationScope: string | undefined;
 let resuming: DuelInvites | undefined;
+let deferredDuel: { entry: DuelEntry; start?: string } | undefined;
 let attemptedStart: string | undefined;
 let alreadyOpenDialog = false;
 
@@ -591,9 +597,20 @@ function openLaunchInvitation() {
   }
 }
 
+function openDeferredDuel() {
+  const request = deferredDuel;
+  if (!request || resuming || pending || missionLoad || alreadyOpenDialog || !duelInvites || menu.hidden) return;
+  deferredDuel = undefined;
+  void openCreatorDuel(request.entry, request.start);
+}
+
 function handleDuelLaunch() {
   if (!duelInvites) return;
   readDuelLaunch();
+  if (deferredDuel) {
+    openDeferredDuel();
+    return;
+  }
   if (launchInvitation?.state === 'pending' && launchInvitation.start !== attemptedStart) openLaunchInvitation();
 }
 
@@ -605,17 +622,20 @@ async function continueDuelLaunch() {
 
   resuming = invites;
   let id: string | null = null;
+  let resumeError: string | undefined;
   try {
     id = await invites.resume();
   } catch (error) {
-    if (invites === duelInvites && !launchInvitation?.start) {
-      dialogs.error(duelErrorText(error, 'Не удалось открыть дуэль.'));
-    }
+    resumeError = duelErrorText(error, 'Не удалось открыть дуэль.');
   } finally {
     if (resuming === invites) resuming = undefined;
   }
   if (invites !== duelInvites) return;
   const invitation = readDuelLaunch();
+  if (deferredDuel) {
+    openDeferredDuel();
+    return;
+  }
   if (invitation?.state === 'pending') {
     handleDuelLaunch();
   } else if (invitation?.state === 'handled' && invitation.battleId) {
@@ -623,6 +643,8 @@ async function continueDuelLaunch() {
     openLaunchInvitation();
   } else if (id) {
     await openCreatorDuel({ id });
+  } else if (resumeError && !invitation) {
+    dialogs.error(resumeError);
   }
 }
 
@@ -868,6 +890,7 @@ async function playMission(difficulty: BotDifficulty) {
     missionLoad = undefined;
     close.disabled = false;
     for (const button of missions) button.disabled = false;
+    openDeferredDuel();
   }
 }
 
