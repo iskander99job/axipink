@@ -84,6 +84,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     let preparation: Promise<void> | undefined;
     let timeout: number | undefined;
     let observedOffer = false;
+    let stopWaitingForPreview: (() => void) | undefined;
     function observeOffer() {
       if (!network.connected) {
         window.clearTimeout(timeout);
@@ -98,6 +99,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       if (!offer) return;
 
       observedOffer = true;
+      stopWaitingForPreview?.();
       const isCurrent = () => !signal.aborted && network.connected && network.weaponOffer?.version === offer.version;
       timeout = window.setTimeout(() => {
         if (isCurrent()) network.failWeaponAssets(Error('Истекло время загрузки моделей оружия.'));
@@ -121,14 +123,20 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     });
     observeOffer();
     const preview = network.info.weaponPreview;
-    // Only a frozen arsenal received when reconnecting can delay opening the scene.
+    // The frozen arsenal must be ready before drawing a reconnected match.
     if (network.info.weaponOffer) await preparation;
-    else if (preview) {
+    else if (preview && !observedOffer) {
+      const superseded = new Promise<void>(resolve => { stopWaitingForPreview = resolve; });
       try {
-        await art.prepare(availableWeaponConfigs(preview.loadouts, preview.teleportStock));
+        // Stop waiting when the final offer arrives and let shared requests finish.
+        await Promise.race([
+          art.prepare(availableWeaponConfigs(preview.loadouts, preview.teleportStock)),
+          superseded,
+        ]);
       } catch (error) {
-        // Once a final offer arrives, its own preparation determines which errors matter.
         if (!observedOffer) throw error;
+      } finally {
+        stopWaitingForPreview = undefined;
       }
     }
     signal.throwIfAborted();
