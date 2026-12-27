@@ -1,5 +1,6 @@
 import { isBattleWeapon, type WeaponLevels } from '../src/weapon-config';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
@@ -17,12 +18,16 @@ import type { TerrainPolygons } from '../src/terrain-polygons';
 import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
-  movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
+  movementPredictionVersion, snapshotIntervalMs, unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode,
+  weaponAssetsInvalidated, weaponAssetsVersion,
 } from '../src/network/protocol';
 import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
-import { inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel, readDuelArsenal, releaseCreatorRoom, type DuelProfile } from './creator-duel';
+import {
+  inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel,
+  readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, type DuelProfile,
+} from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -75,6 +80,7 @@ export class CreatorRoom extends Room {
   private pool!: Pool;
   private profiles!: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
   private confirmedResult?: PlayedDuelResult;
+  private saving?: Promise<void>;
   private readonly seats = new Map<string, Seat>();
   private readonly reservations = new Map<number, { sessionId: string; reserving: boolean }>();
   private retiringBeforeStart = 0;
@@ -103,6 +109,8 @@ export class CreatorRoom extends Room {
     this.pool = pool;
     await this.setPrivate();
     const duel = await loadCreatorDuel(pool, inviteId);
+    // The lobby can address the owning room through Colyseus without creating a seat.
+    this.roomId = inviteId;
     this.inviteTimeout = this.clock.setTimeout(() => {
       if (!this.started) void this.disconnect(inviteExpiredCloseCode);
     }, Math.max(0, duel.expiresAt - Date.now()));
@@ -477,18 +485,28 @@ export class CreatorRoom extends Room {
   }
 
   private receiveSurrender(seat: Seat) {
+    return seat.ready && this.rules.core.turn.phase !== 'BATTLE_START' && this.surrenderSlot(seat.slot);
+  }
+
+  async surrenderFromLobby(slot: number) {
+    // The authenticated player can be away. Never replace a result being saved.
+    if (!this.saving) this.surrenderSlot(slot);
+    await this.saving;
+  }
+
+  private surrenderSlot(slot: number) {
     const { core } = this.rules;
-    if (!this.started || !seat.ready || this.rules.finished || core.turn.phase === 'BATTLE_START') return false;
+    if (!this.started || this.rules.finished) return false;
 
     const now = Date.now();
-    const opponentDeadline = returnDeadline(this.inviteId, 1 - seat.slot);
+    const opponentDeadline = returnDeadline(this.inviteId, 1 - slot);
     if (opponentDeadline !== undefined && opponentDeadline <= now) {
       // The disconnect wins this race. Let the current turn resolve under the usual pause rules.
       this.waitForOnlinePlayers(now);
       return true;
     }
 
-    if (!this.rules.surrender(core.participants.players[seat.slot].id)) return false;
+    if (!this.rules.surrender(core.participants.players[slot].id)) return false;
     this.tick++;
     this.finishBattle();
     return true;
@@ -595,10 +613,10 @@ export class CreatorRoom extends Room {
     const winnerSlot = 'winnerId' in result ? participants.players.findIndex(player => player.id === result.winnerId) : null;
     const rewards = winnerSlot === null ? undefined : participants.players.map((_, slot) => slot === winnerSlot
       ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
-    void this.saveBattleResult({ winnerSlot, rewards });
+    this.saving = this.saveBattleResult({ winnerSlot, rewards });
   }
 
-  private async saveBattleResult(summary: PlayedDuelResult, attempt: 1 | 2 = 1) {
+  private async saveBattleResult(summary: PlayedDuelResult, attempt: 1 | 2 = 1): Promise<void> {
     const [creator, opponent] = summary.rewards ?? [];
     let confirmed: boolean;
     try {
@@ -621,10 +639,12 @@ export class CreatorRoom extends Room {
     } catch (error) {
       console.error('Ошибка сохранения результата дуэли', { battle_id: this.inviteId, attempt, error });
       if (attempt === 1) {
-        this.clock.setTimeout(() => void this.saveBattleResult(summary, 2), 3000);
-      } else {
-        await this.disconnect();
+        await delay(3000);
+        return this.saveBattleResult(summary, 2);
       }
+      markFailedSave(this.inviteId);
+      void interruptFailedSaves(this.pool);
+      await this.disconnect(unconfirmedDuelCloseCode);
       return;
     }
     if (confirmed) {

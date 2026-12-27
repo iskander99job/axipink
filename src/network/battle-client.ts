@@ -3,7 +3,8 @@ import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
 import {
-  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
+  duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
+  unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
 import type { BattleSnapshot, Control, DuelArsenal, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -18,6 +19,7 @@ import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 const unsupportedWeapons = 'Уровни оружия не совпадают с версией игры. Обновите игру или попробуйте позже.';
 
 function connectionError(code?: number) {
+  if (code === unconfirmedDuelCloseCode) return Error('Не удалось подтвердить результат. Откройте поединок позже.');
   if (code === unsupportedWeaponLevelCloseCode) return Error(unsupportedWeapons);
   if (code === duelAlreadyOpenCloseCode) return new DuelAlreadyOpenError();
   return code === inviteExpiredCloseCode

@@ -12,6 +12,7 @@ const acknowledge = error.querySelector<HTMLButtonElement>('#popup-acknowledge')
 
 export function createLobbyDialogs(modes: HTMLDialogElement) {
   const openDuel = error.querySelector<HTMLButtonElement>('#popup-open-duel')!;
+  const switchDuel = error.querySelector<HTMLButtonElement>('#popup-switch-duel')!;
   let onDismiss: (() => void) | undefined;
   let previousFocus: HTMLElement | null = null;
 
@@ -29,6 +30,8 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
   function hide(restoreFocus = true) {
     if (layer.hidden) return;
     layer.hidden = true;
+    switchDuel.onclick = null;
+    openDuel.onclick = null;
     modes.inert = false;
     onDismiss = undefined;
     if (restoreFocus && modes.open) {
@@ -66,11 +69,17 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       openDuel.hidden = false;
       openDuel.onclick = () => { hide(false); retry(); };
     },
-    busyDuel(open: () => void) {
-      this.error('У вас уже идёт бой.', 'Дуэль');
-      openDuel.textContent = 'Вернуться в текущий бой';
+    busyDuel(open: () => void, surrender: () => void) {
+      this.error('Если вы сдадитесь, вам засчитают поражение в текущем бою.', 'У вас уже идёт бой');
+      openDuel.textContent = 'Вернуться в бой';
       openDuel.hidden = false;
       openDuel.onclick = () => { hide(false); open(); };
+      switchDuel.hidden = false;
+      switchDuel.onclick = () => { hide(false); surrender(); };
+      switchDuel.after(acknowledge);
+      acknowledge.textContent = 'Отмена';
+      acknowledge.classList.add('popup-cancel');
+      openDuel.focus({ preventScroll: true });
     },
     inviteReady(send: () => void, cancel: () => void) {
       this.error('Выберите друга в MAX, чтобы отправить ссылку на дуэль.', 'Приглашение готово');
@@ -106,6 +115,8 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       openDuel.before(acknowledge);
       openDuel.hidden = true;
       openDuel.onclick = null;
+      switchDuel.hidden = true;
+      switchDuel.onclick = null;
       errorMessage.textContent = message;
       show(error, acknowledge, () => hide());
     },

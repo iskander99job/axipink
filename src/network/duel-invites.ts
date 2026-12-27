@@ -107,6 +107,17 @@ export class DuelInvites {
     return { battleId, network: await connectCreatorDuel(this.apiUrl, seat, signal) };
   }
 
+  async surrender(id: string, signal: AbortSignal) {
+    if (!duelIdPattern.test(id)) throw new InvalidDuelInviteError(invalidDuelInvite);
+    const response = await this.request(`/api/duel-invites/${id}/surrender`, {
+      method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
+    });
+    const failure = 'Не удалось подтвердить завершение текущего боя. Проверьте поединок ещё раз.';
+    this.checkResponse(response, failure);
+    const saved = await response.json() as { battle_id?: string; outcome?: string };
+    if (saved.battle_id !== id || !saved.outcome) throw new DuelInviteError(failure);
+  }
+
   async progress(): Promise<PlayerProgress> {
     const response = await this.request('/api/player', { signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Не удалось обновить профиль.');

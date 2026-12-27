@@ -10,6 +10,7 @@ import type { MapId } from '../maps';
 export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
 export const unsupportedWeaponLevelCloseCode = 4103;
+export const unconfirmedDuelCloseCode = 4104;
 export const snapshotIntervalMs = 50;
 // Version 2 also supports explicit invalidation of weapon-asset offers.
 export const weaponAssetsVersion = 2;

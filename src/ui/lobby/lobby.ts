@@ -430,17 +430,23 @@ function showProgress(player: PlayerProgress) {
   showCoinBalance(player.coins);
 }
 
-async function openCreatorDuel(entry: DuelEntry, start?: string) {
+function showBusyDuel(current: string, entry: DuelEntry, start?: string) {
+  dialogs.busyDuel(
+    () => void openCreatorDuel({ id: current }),
+    () => void openCreatorDuel(entry, start, current),
+  );
+}
+
+async function openCreatorDuel(entry: DuelEntry, start?: string, surrenderId?: string) {
   if (pending || alreadyOpenDialog || !duelInvites || menu.hidden) return;
   if (resuming) {
-    deferredDuel ??= { entry, start };
+    deferredDuel ??= { entry, start, surrenderId };
     return;
   }
   const attempt = pending = new AbortController();
   const sessionRevision = profileSessionRevision;
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
   invalidateInviteScreen();
-  dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
   const invitesForAttempt = duelInvites;
   let confirmed = false;
@@ -451,6 +457,14 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
   if (opening) setState({ start, state: 'opening' });
   try {
     const invites = invitesForAttempt;
+    if (surrenderId) {
+      dialogs.loading('Завершение текущего боя…');
+      await invites.surrender(surrenderId, signal);
+      signal.throwIfAborted();
+      invites.rememberBattle();
+      void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(console.error);
+    }
+    dialogs.loading('Загрузка дуэли…', () => attempt.abort());
     const opened = await invites.open(entry, signal, start ? battleId => {
       confirmed = true;
       setState({ start, state: 'handled', battleId });
@@ -473,7 +487,7 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
     }
     if ('current' in opened) {
       if (opening) setState({ start, state: 'pending' });
-      dialogs.busyDuel(() => void openCreatorDuel({ id: opened.current }));
+      showBusyDuel(opened.current, entry, start);
       return;
     }
     const battle = opened.network;
@@ -494,7 +508,7 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
         return;
       }
       const current = battle.currentBattle;
-      if (current) dialogs.busyDuel(() => void openCreatorDuel({ id: current }));
+      if (current) showBusyDuel(current, { id: opened.battleId }, start);
     }, loadBattleInventory(signal));
     hideLobby();
   } catch (error) {
@@ -539,7 +553,7 @@ let observedStart: (string | null | undefined)[] = [];
 let launchInvitation: MaxInvitation | undefined;
 let invitationScope: string | undefined;
 let resuming: DuelInvites | undefined;
-let deferredDuel: { entry: DuelEntry; start?: string } | undefined;
+let deferredDuel: { entry: DuelEntry; start?: string; surrenderId?: string } | undefined;
 let attemptedStart: string | undefined;
 let alreadyOpenDialog = false;
 
@@ -602,7 +616,7 @@ function openDeferredDuel() {
   const request = deferredDuel;
   if (!request || resuming || pending || missionLoad || alreadyOpenDialog || !duelInvites || menu.hidden) return;
   deferredDuel = undefined;
-  void openCreatorDuel(request.entry, request.start);
+  void openCreatorDuel(request.entry, request.start, request.surrenderId);
 }
 
 function handleDuelLaunch() {

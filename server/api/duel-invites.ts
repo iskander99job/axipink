@@ -3,10 +3,12 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { mapIds } from '../../src/maps';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
-import { canReturn, reserveCreatorRoom, returnDeadline, type DuelProfile } from '../creator-duel';
+import {
+  canReturn, interruptFailedSaves, reserveCreatorRoom, returnDeadline, surrenderCreatorDuel, type DuelProfile,
+} from '../creator-duel';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };
-type Participant = DuelProfile & { slot: number; result: DuelResult | null };
+type Participant = DuelProfile & { slot: number; result: DuelResult | null; started: boolean };
 type InviteAccess = { id: string } | { status: 403 | 410 }
   | { status: 409; current: string } | { status: 409; error: 'seat_taken' };
 
@@ -44,6 +46,7 @@ function finishedDuel(id: string, result: DuelResult, slot: number) {
 
 export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   let timer: NodeJS.Timeout;
+  let interruptionTimer: NodeJS.Timeout;
   let running: Promise<void> | undefined;
   function cleanExpired() {
     running ??= pool.query('DELETE FROM duel_invites WHERE started_at IS NULL AND expires_at <= now()')
@@ -56,15 +59,19 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await cleanExpired();
     timer = setInterval(cleanExpired, 15 * 60_000);
     timer.unref();
+    interruptionTimer = setInterval(() => void interruptFailedSaves(pool), 30_000).unref();
   });
   api.addHook('onClose', async () => {
     clearInterval(timer);
+    clearInterval(interruptionTimer);
+    await interruptFailedSaves(pool);
     await running;
   });
 
   async function participant(id: string, player: string) {
     const { rows: [row] } = await pool.query<Participant>(
-      `SELECT i.battle_result AS result, CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot,
+      `SELECT i.battle_result AS result, i.started_at IS NOT NULL AS started,
+         CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot,
          p.nickname AS name, p.xp, p.avatar_url AS "avatarUrl",
          jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS appearance
        FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
@@ -110,12 +117,29 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     return { battle_id: rows.find(row => canReturn(row.battle_id, row.slot))?.battle_id ?? rows.find(row => row.result)?.battle_id ?? null };
   });
 
+  api.post<{ Params: { id: string } }>('/api/duel-invites/:id/surrender', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!api.jwt) return reply.code(503).send();
+    const { sub } = await request.jwtVerify<{ sub: string }>();
+    const id = request.params.id.toLowerCase();
+    if (!duelIdPattern.test(id)) return reply.code(400).send();
+    const duel = await participant(id, sub);
+    if (!duel?.started) return reply.code(403).send();
+    if (duel.result) return finishedDuel(id, duel.result, duel.slot);
+
+    await surrenderCreatorDuel(id, duel.slot);
+    await interruptFailedSaves(pool);
+    const saved = await participant(id, sub);
+    if (!saved?.result) return reply.code(409).send({ error: 'duel_not_finished' });
+    return finishedDuel(id, saved.result, duel.slot);
+  });
+
   api.post<{ Params: { id: string } }>('/api/duel-invites/:id/seat', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
     if (!duelIdPattern.test(request.params.id)) return reply.code(400).send();
-    return issueSeat(request.params.id, sub, reply);
+    return issueSeat(request.params.id.toLowerCase(), sub, reply);
   });
 
   api.post<{ Body: { code?: string } }>('/api/duel-invites/open', async (request, reply) => {

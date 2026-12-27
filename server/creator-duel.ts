@@ -25,11 +25,44 @@ export function returnDeadline(id: string, slot: number) { return returns.get(id
 export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
 export function clearReturn(id: string, slot: number) { returns.delete(id + ':' + slot); }
 
+const interruption = { kind: interruptedDuel, winnerSlot: null } satisfies DuelResult;
+const failedSaves = new Set<string>();
+
 export async function interruptUnfinishedDuels(pool: Pool) {
   await pool.query(`UPDATE duel_invites
     SET battle_result=$1
-    WHERE started_at IS NOT NULL AND battle_result IS NULL`,
-    [{ kind: interruptedDuel, winnerSlot: null } satisfies DuelResult]);
+    WHERE started_at IS NOT NULL AND battle_result IS NULL`, [interruption]);
+}
+
+// Only the room that exhausted both saves may flag its match. A missing local
+// room alone says nothing about a battle running on another server.
+export function markFailedSave(id: string) {
+  failedSaves.add(id);
+}
+
+let flushing: Promise<void> | undefined;
+export function interruptFailedSaves(pool: Pool) {
+  if (flushing || !failedSaves.size) return flushing;
+  const ids = [...failedSaves];
+  // A timed-out save may have committed the result and rewards already.
+  flushing = pool.query(`UPDATE duel_invites SET battle_result=$1
+    WHERE battle_id=ANY($2::uuid[]) AND started_at IS NOT NULL AND battle_result IS NULL`,
+    [interruption, ids])
+    .then(() => { for (const id of ids) failedSaves.delete(id); })
+    .catch(error => console.error('Ошибка технического завершения дуэлей', error))
+    .finally(() => { flushing = undefined; });
+  return flushing;
+}
+
+export async function surrenderCreatorDuel(id: string, slot: number) {
+  const listing = await matchMaker.getRoomById(id);
+  if (listing?.name !== creatorRoom) return;
+  try {
+    await matchMaker.remoteRoomCall<CreatorRoom>(id, 'surrenderFromLobby', [slot], 18_000);
+  } catch (error) {
+    // The room may have closed before replying. The API checks the stored result.
+    console.error('Нет подтверждения сдачи от комнаты', { battle_id: id, error });
+  }
 }
 
 export function releaseCreatorRoom(id: string) { rooms.delete(id); clearReturn(id, 0); clearReturn(id, 1); }

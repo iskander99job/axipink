@@ -55,7 +55,7 @@
 }
 
 .lobby-error-actions { flex-direction: column; }
-.lobby-error-actions:has(.popup-cancel) { flex-flow: row nowrap; }
+.lobby-error-actions:has(.popup-cancel):has(#popup-switch-duel[hidden]) { flex-flow: row nowrap; }
 
 .game-popup button,
 #main-menu .game-popup button {
@@ -71,6 +71,7 @@
 
 .game-popup button.popup-cancel,
 #main-menu .game-popup button.popup-cancel { background: #e8ebf3; color: #46516b; }
+#main-menu .game-popup #popup-switch-duel { background: #bd354b; }
 #battle-result-text { white-space: pre-line; }
 
 .game-popup-spinner {
