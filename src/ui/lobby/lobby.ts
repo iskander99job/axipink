@@ -13,10 +13,6 @@ import { OrientationManager } from '../../platform/orientation-manager';
 import type { UserProfile } from '../../platform/user-profile';
 import '../../style.css';
 import './lobby.css';
-import {
-  diagnosticErrorKind, mountSessionDiagnostics, recordInitScope, recordMaxBridge, recordSessionError,
-  recordSessionResponse, recordSessionToken,
-} from './session-diagnostics';
 import './game-modes.css';
 import { createLobbyDialogs } from '../dialogs/lobby-dialogs';
 import { fighterImage } from '../../fighter-assets';
@@ -32,18 +28,13 @@ const menu = document.querySelector<HTMLElement>('#main-menu')!;
 const startup = document.querySelector<HTMLElement>('#startup')!;
 const startupError = document.querySelector<HTMLElement>('#startup-error')!;
 const startupReload = document.querySelector<HTMLButtonElement>('#startup-reload')!;
+startupReload.addEventListener('click', () => window.location.reload());
 const startupTitle = document.querySelector<HTMLElement>('#startup-error-title')!;
 const startupDescription = document.querySelector<HTMLElement>('#startup-error-description')!;
 const defaultStartupTitle = startupTitle.textContent;
 const defaultStartupDescription = startupDescription.textContent;
 type StartupError = 'connection' | 'authorization' | 'banned';
 let startupReady = false;
-
-const sessionPageEvent = mountSessionDiagnostics(overlay, () => ({ lobby: !menu.hidden, ready: startupReady }));
-startupReload.addEventListener('click', () => {
-  sessionPageEvent('startup reload');
-  window.location.reload();
-});
 
 function finishStartup() {
   startupReady = true;
@@ -310,10 +301,7 @@ function showMaxHp(maxHp = battleConfig.maxHp) {
 
 async function refreshProgress(invites: DuelInvites, revision: number) {
   if (invites !== duelInvites || revision !== progressRevision) return;
-  const player = await invites.progress().catch(error => {
-    recordSessionError('refreshProgress', diagnosticErrorKind(error));
-    throw error;
-  });
+  const player = await invites.progress();
   if (invites !== duelInvites || revision !== progressRevision) return;
   showProgress(player);
   progressStale = false;
@@ -375,11 +363,9 @@ function resetProfile() {
 
 const orientation = new OrientationManager(
   shell, viewport, overlay, null, () => {}, (bridge) => {
-    const initData = bridge.status === 'connected' ? bridge.initData || undefined : undefined;
-    recordMaxBridge(bridge.status, initData);
     if (bridge.status === 'loading') return;
+    const initData = bridge.status === 'connected' ? bridge.initData || undefined : undefined;
     if (initData && requestedInitData === initData) return;
-    recordSessionToken('none');
     resetProfile();
     startupReady = false;
     menu.hidden = true;
@@ -391,12 +377,10 @@ const orientation = new OrientationManager(
       return;
     }
     if (bridge.status === 'unavailable') {
-      recordSessionError('MAX Bridge', 'unavailable');
       showStartupError();
       return;
     }
     if (!initData) {
-      recordSessionError('MAX Bridge', 'missing initData');
       clearMaxToken();
       showStartupError('authorization');
       return;
@@ -500,10 +484,7 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
         if (start) setState({ start, state: 'handled' });
         invites.rememberBattle();
         void trackProgress(invites, revision => refreshProgress(invites, revision)).catch(() => {
-          if (invites === duelInvites) {
-            recordSessionError('openCreatorDuel', 'Не удалось обновить профиль.');
-            dialogs.error('Не удалось обновить профиль.');
-          }
+          if (invites === duelInvites) dialogs.error('Не удалось обновить профиль.');
         });
       }
       showLobby();
@@ -741,7 +722,6 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
     const endpoint = new URL('/api/auth/max', apiUrl);
     const scope = await maxSessionScope(initData, endpoint.origin);
     sessionSignal.throwIfAborted();
-    recordInitScope(scope);
     invitationScope = scope;
     launchInvitation = scope ? restoreMaxInvitation(scope) : undefined;
     readDuelLaunch();
@@ -757,10 +737,8 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
     };
 
     const restored = restoreMaxToken(scope);
-    if (restored) recordSessionToken('sessionStorage', restored);
     let response = restored ? await getPlayer(restored) : undefined;
     sessionSignal.throwIfAborted();
-    if (response) recordSessionResponse('PLAYER', response);
     if (!response || response.status === 401) {
       if (response) clearMaxToken();
       headers.delete('Authorization');
@@ -768,7 +746,6 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
       const login = await fetch(endpoint, { method: 'POST', headers, body: initData, credentials: 'omit',
         signal: requestSignal() });
       sessionSignal.throwIfAborted();
-      recordSessionResponse('AUTH', login);
       if (!login.ok) {
         await rejected(login);
         return;
@@ -776,12 +753,10 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
       const session = await login.json() as { accessToken?: unknown };
       sessionSignal.throwIfAborted();
       if (typeof session?.accessToken !== 'string' || !session.accessToken) throw Error();
-      recordSessionToken('login', session.accessToken);
       saveMaxToken(scope, session.accessToken);
       headers.delete('Content-Type');
       response = await getPlayer(session.accessToken);
       sessionSignal.throwIfAborted();
-      recordSessionResponse('PLAYER', response);
     }
     if (!response.ok) {
       await rejected(response);
@@ -798,14 +773,12 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
 
     function authorizationLost(status: 401 | 403, blocked = false) {
       if (sessionSignal.aborted) return;
-      recordSessionError('authorizationLost', blocked ? 'banned' : `HTTP ${status}`);
       clearMaxToken();
       resetProfile();
       showStartupError(blocked ? 'banned' : status === 401 ? 'authorization' : 'connection');
     }
 
-    const invites = duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost, sessionSignal,
-      response => recordSessionResponse('PLAYER', response));
+    const invites = duelInvites = new DuelInvites(apiUrl, headers, player.id, authorizationLost, sessionSignal);
     missionPlayerProfile = { nickname: player.nickname, avatarUrl: player.avatarUrl };
     showProfile({ source: 'max-verified', firstName: player.nickname, photoUrl: player.avatarUrl ?? undefined });
     showProgress(player);
@@ -846,11 +819,8 @@ async function loadPlayer(initData: string, apiUrl: string | undefined, sessionR
         });
       },
     };
-  } catch (error) {
-    if (!sessionSignal.aborted) {
-      recordSessionError('loadPlayer', diagnosticErrorKind(error));
-      showStartupError();
-    }
+  } catch {
+    if (!sessionSignal.aborted) showStartupError();
   }
 }
 
