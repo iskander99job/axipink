@@ -1,6 +1,5 @@
 import { DuelAlreadyOpenError, duelIdPattern, interruptedDuel, invalidDuelInvite } from './duel-config';
 import type { BattleClient, connectCreatorDuel } from './battle-client';
-import type { GameApiRequest } from './game-api';
 
 type Seat = Parameters<typeof connectCreatorDuel>[1];
 export type DuelEntry = { code: string } | { id: string };
@@ -21,7 +20,9 @@ export class DuelInvites {
   private readonly lastBattleKey: string;
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
-    private readonly send: GameApiRequest) {
+    private readonly authorizationLost: (status: 401 | 403, blocked?: boolean) => void,
+    private readonly sessionSignal: AbortSignal,
+    private readonly onPlayerResponse?: (response: Response) => void) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -32,22 +33,37 @@ export class DuelInvites {
     } catch { /* Storage may be unavailable. */ }
   }
 
-  private request(path: string, options: { signal?: AbortSignal; method?: 'POST'; code?: string } = {}) {
+  private async request(path: string, options: { signal: AbortSignal; method?: 'POST'; code?: string }) {
+    this.sessionSignal.throwIfAborted();
     const headers = new Headers(this.headers);
     if (options.code) headers.set('Content-Type', 'application/json');
+    let response: Response;
+    try {
+      response = await fetch(new URL(path, this.apiUrl), {
+        method: options.method, signal: AbortSignal.any([options.signal, this.sessionSignal]), headers, cache: 'no-store',
+        body: options.code ? JSON.stringify({ code: options.code }) : undefined,
+      });
+    } catch {
+      throw new DuelInviteError('Не удалось связаться с сервером поединков. Проверьте соединение.');
+    }
     const accountChecked = path === '/api/player' ||
       (options.method === 'POST' && (path === '/api/duel-invites' || path === '/api/duel-invites/open'));
-    return this.send(path, {
-      method: options.method, signal: options.signal, timeoutMs: options.signal ? 60000 : undefined,
-      headers, cache: 'no-store', accountCheck: accountChecked ? 'duel-account' : undefined,
-      body: options.code ? JSON.stringify({ code: options.code }) : undefined,
-    });
+    this.sessionSignal.throwIfAborted();
+    if (path === '/api/player') this.onPlayerResponse?.(response);
+    if (response.status === 401) this.authorizationLost(401);
+    if (response.status === 403 && accountChecked) {
+      const problem = await response.clone().json().catch(() => null);
+      this.sessionSignal.throwIfAborted();
+      this.authorizationLost(403, problem?.error === 'banned');
+    }
+    return response;
   }
 
   private checkResponse(response: Response, fallback: string) {
     if (response.ok) return;
     if (response.status === 401) throw new DuelInviteError('Сессия MAX истекла. Откройте игру заново через MAX.');
     if (response.status === 403) throw new DuelInviteError('Аккаунту недоступны онлайн-поединки.');
+    if (response.status >= 500) throw new DuelInviteError('Сервис поединков временно недоступен.');
     throw new DuelInviteError(fallback);
   }
 
@@ -94,7 +110,7 @@ export class DuelInvites {
   }
 
   async progress(): Promise<PlayerProgress> {
-    const response = await this.request('/api/player');
+    const response = await this.request('/api/player', { signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Не удалось обновить профиль.');
     return response.json();
   }
@@ -102,13 +118,13 @@ export class DuelInvites {
   async resume(): Promise<string | null> {
     const query = new URLSearchParams();
     try { query.set('last', localStorage.getItem(this.lastBattleKey) ?? ''); } catch { /* Storage unavailable. */ }
-    const response = await this.request('/api/duel-invites/resume?' + query);
+    const response = await this.request('/api/duel-invites/resume?' + query, { signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Не удалось загрузить список дуэлей.');
     return (await response.json()).battle_id;
   }
 
   async registerShared(code: string): Promise<string> {
-    const response = await this.request('/api/duel-invites', { method: 'POST', code });
+    const response = await this.request('/api/duel-invites', { method: 'POST', code, signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Сервер отклонил регистрацию.');
     const { battle_id } = await response.json() as { battle_id?: string };
     if (!battle_id || !duelIdPattern.test(battle_id)) throw new DuelInviteError('Сервер не подтвердил регистрацию.');

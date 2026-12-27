@@ -1,4 +1,3 @@
-import type { GameApiStatus } from '../../network/game-api';
 import './session-diagnostics.css';
 
 const storageKey = 'max-session-diagnostics';
@@ -23,9 +22,6 @@ let initComparison = '—';
 let source: TokenSource = 'none';
 let lastEvent = '—';
 let lastError = '—';
-let lastRequest = '—';
-let lastStatus: GameApiStatus | '—' = '—';
-let screenReason: string | undefined;
 const statuses: Partial<Record<Endpoint, number>> = {};
 
 function record(label: string) {
@@ -40,23 +36,10 @@ export function recordSessionError(location: string, detail: string) {
   record(lastError);
 }
 
-export function recordGameApiResult(method: string, pathname: string, status: GameApiStatus) {
-  // Seat URLs contain a battle ID. Keep only the route template, without query parameters.
-  const path = pathname.replace(/^\/api\/duel-invites\/[^/]+\/seat$/, '/api/duel-invites/:id/seat');
-  lastRequest = `${method} ${path}`;
-  lastStatus = status;
-  const endpoint = pathname === '/api/auth/max' ? 'AUTH' : pathname === '/api/player' ? 'PLAYER' : undefined;
-  if (endpoint && typeof status === 'number') statuses[endpoint] = status;
-  if (typeof status !== 'number' || status >= 400) {
-    recordSessionError(lastRequest, typeof status === 'number' ? `HTTP ${status}` : status);
-  } else {
-    record(`${lastRequest} ${status}`);
-  }
-}
-
-export function recordStartupFailure(reason: string) {
-  screenReason = reason;
-  record(`STARTUP ERROR ${reason}`);
+export function recordSessionResponse(endpoint: Endpoint, response: Response) {
+  statuses[endpoint] = response.status;
+  if (response.ok) record(`${endpoint} ${response.status}`);
+  else recordSessionError(endpoint, `HTTP ${response.status}`);
 }
 
 function timestamp(value: unknown): number | undefined {
@@ -114,12 +97,11 @@ export function mountSessionDiagnostics(overlay: HTMLElement, state: () => { lob
   const init = document.createElement('div');
   const jwt = document.createElement('div');
   const requests = document.createElement('div');
-  const lastResult = document.createElement('div');
   const lobby = document.createElement('div');
   const lifecycle = document.createElement('div');
   const events = document.createElement('div');
   events.className = 'session-diagnostics-events';
-  panel.append(summary, init, jwt, requests, lastResult, lobby, lifecycle, events);
+  panel.append(summary, init, jwt, requests, lobby, lifecycle, events);
   overlay.append(panel);
   const build = import.meta.env.VITE_BUILD_COMMIT.slice(0, 7);
   const clock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -141,9 +123,8 @@ export function mountSessionDiagnostics(overlay: HTMLElement, state: () => { lob
     init.textContent += ` | ${initComparison}`;
     timing(jwt, 'JWT', now, issuedAt, expiresAt, expiresAt !== undefined && now >= expiresAt);
     requests.textContent = `TOKEN: ${source} | AUTH: ${statuses.AUTH ?? '—'} | PLAYER: ${statuses.PLAYER ?? '—'}`;
-    lastResult.textContent = `REQUEST: ${lastRequest} | STATUS: ${lastStatus}`;
     lobby.textContent = `LOBBY: ${visible ? 'visible' : 'hidden'} | READY: ${ready}`;
-    lifecycle.textContent = `EVENT: ${lastEvent} | ERROR: ${screenReason ? `${screenReason} · ` : ''}${lastError}`;
+    lifecycle.textContent = `EVENT: ${lastEvent} | ERROR: ${lastError}`;
     if (renderedHistory !== history) {
       events.textContent = history.map(({ time, label }) => `${clock.format(time)} ${label}`).join('\n');
       renderedHistory = history;
