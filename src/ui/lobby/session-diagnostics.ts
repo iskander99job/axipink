@@ -1,7 +1,7 @@
 import './session-diagnostics.css';
 
 const storageKey = 'max-session-diagnostics';
-const initTtl = 60;
+const initTtl = 3_600;
 type Endpoint = 'AUTH' | 'PLAYER';
 type TokenSource = 'sessionStorage' | 'login' | 'none';
 type DiagnosticEvent = { time: number; label: string };
