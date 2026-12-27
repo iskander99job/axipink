@@ -72,6 +72,17 @@ export function createLobbyDialogs(modes: HTMLDialogElement) {
       openDuel.hidden = false;
       openDuel.onclick = () => { hide(false); open(); };
     },
+    inviteReady(send: () => void, cancel: () => void) {
+      this.error('Выберите друга в MAX, чтобы отправить ссылку на дуэль.', 'Приглашение готово');
+      openDuel.textContent = 'Отправить в MAX';
+      openDuel.hidden = false;
+      acknowledge.textContent = 'Отмена';
+      acknowledge.classList.add('popup-cancel');
+      openDuel.after(acknowledge);
+      openDuel.onclick = () => { hide(false); send(); };
+      onDismiss = () => { hide(); cancel(); };
+      openDuel.focus({ preventScroll: true });
+    },
     inviteSent(open: () => void, close: () => void) {
       this.error('Нажмите «Играть», чтобы открыть дуэль сейчас и дождаться друга. Или вернитесь к дуэли позже по ссылке из мессенджера.', 'Приглашение отправлено');
       openDuel.textContent = 'Играть';

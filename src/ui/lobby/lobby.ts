@@ -191,21 +191,19 @@ function selectTab(tab: HTMLButtonElement) {
     candidate.tabIndex = active ? 0 : -1;
     document.getElementById(candidate.getAttribute('aria-controls')!)!.inert = !active;
   }
-  if (tab !== tabs[0]) inviteScreenRevision++;
+  if (tab !== tabs[0]) invalidateInviteScreen();
 }
 
 function openModes() {
   selectTab(tabs[0]);
   if (modes.open) return;
-  registeringInvites.clear();
-  inviteFriend.disabled = false;
   home.inert = true;
   modes.show();
 }
 
 function closeModes(restoreFocus = true) {
   if (!modes.open) return;
-  inviteScreenRevision++;
+  invalidateInviteScreen();
   modes.close();
   home.inert = false;
   if (restoreFocus) play.focus({ preventScroll: true });
@@ -346,7 +344,7 @@ function resetProfile() {
   playerSession = undefined;
   progressUpdate = undefined;
   progressStale = false;
-  inviteScreenRevision++;
+  invalidateInviteScreen();
   pending?.abort();
   pending = undefined;
   launchInvitation = undefined;
@@ -457,7 +455,7 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
   const attempt = pending = new AbortController();
   const sessionRevision = profileSessionRevision;
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(60000)]);
-  inviteScreenRevision++;
+  invalidateInviteScreen();
   dialogs.loading('Загрузка дуэли…', () => attempt.abort());
   let network: BattleClient | undefined;
   const invitesForAttempt = duelInvites;
@@ -551,8 +549,11 @@ async function openCreatorDuel(entry: DuelEntry, start?: string) {
 }
 
 const inviteFriend = modes.querySelector<HTMLButtonElement>('#duel-invite')!;
-const registeringInvites = new Set<string>();
 let inviteScreenRevision = 0;
+function invalidateInviteScreen() {
+  inviteScreenRevision++;
+  inviteFriend.disabled = false;
+}
 let observedStart: (string | null | undefined)[] = [];
 let launchInvitation: MaxInvitation | undefined;
 let invitationScope: string | undefined;
@@ -688,36 +689,38 @@ inviteFriend.addEventListener('click', async () => {
 
   const revision = inviteScreenRevision;
   const isCurrent = () => revision === inviteScreenRevision && invites === duelInvites && modes.open && !menu.hidden;
-  let sharedCode: string | undefined;
+  const finish = () => {
+    if (!isCurrent()) return;
+    inviteFriend.disabled = false;
+    handleDuelLaunch();
+  };
+  inviteFriend.disabled = true;
+  dialogs.loading('Создание приглашения…');
   try {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const code = 'duel_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-    // MAX checks the gesture. Call shareMaxContent before awaiting anything.
-    const share = orientation.bridge.shareDuelInvite(code);
-    if (!share) throw Error();
-    const { status } = await share;
-    if (status !== 'shared' || invites !== duelInvites) return;
-    sharedCode = code;
-    if (isCurrent()) {
-      registeringInvites.add(code);
-      inviteFriend.disabled = true;
-    }
-    const battleId = await invites.registerShared(code);
-    if (isCurrent()) dialogs.inviteSent(() => void openCreatorDuel({ id: battleId }), () => closeModes());
-  } catch (error) {
-    if (isCurrent()) {
-      if (sharedCode) {
-        const detail = duelErrorText(error, 'Сервер не подтвердил регистрацию.');
-        dialogs.error(`Не удалось зарегистрировать отправленное приглашение. ${detail}`);
-      } else {
-        dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+    const battleId = await invites.createInvite(code);
+    if (!isCurrent()) return;
+
+    // MAX requires a fresh user gesture after the network request.
+    dialogs.inviteReady(async () => {
+      if (!isCurrent()) return;
+      try {
+        const share = orientation.bridge.shareDuelInvite(code);
+        if (!share) throw Error();
+        const { status } = await share;
+        if (status === 'shared' && isCurrent()) {
+          dialogs.inviteSent(() => void openCreatorDuel({ id: battleId }), () => closeModes());
+        }
+      } catch {
+        if (isCurrent()) dialogs.error('Не удалось открыть окно приглашения MAX. Попробуйте ещё раз.');
+      } finally {
+        finish();
       }
-    }
-  } finally {
-    if (sharedCode && registeringInvites.delete(sharedCode)) {
-      inviteFriend.disabled = registeringInvites.size > 0;
-    }
-    if (isCurrent()) handleDuelLaunch();
+    }, finish);
+  } catch (error) {
+    if (isCurrent()) dialogs.error(duelErrorText(error, 'Не удалось создать приглашение.'));
+    finish();
   }
 });
 

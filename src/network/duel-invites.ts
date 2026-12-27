@@ -123,7 +123,7 @@ export class DuelInvites {
     return (await response.json()).battle_id;
   }
 
-  async registerShared(code: string): Promise<string> {
+  async createInvite(code: string): Promise<string> {
     const response = await this.request('/api/duel-invites', { method: 'POST', code, signal: AbortSignal.timeout(8000) });
     this.checkResponse(response, 'Сервер отклонил регистрацию.');
     const { battle_id } = await response.json() as { battle_id?: string };
