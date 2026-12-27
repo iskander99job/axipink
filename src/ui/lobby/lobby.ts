@@ -75,11 +75,11 @@ const dialogs = createLobbyDialogs(modes);
 const close = modes.querySelector<HTMLButtonElement>('.game-modes-close')!;
 const tabs = [...modes.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
-const coinBalances = menu.querySelectorAll<HTMLOutputElement>('#coin-balance, #fighters-coin-balance');
+const coinBalance = menu.querySelector<HTMLOutputElement>('#coin-balance')!;
 
 function showCoinBalance(coins?: number) {
   const value = coins?.toLocaleString('ru-RU');
-  for (const balance of coinBalances) balance.value = value ?? balance.defaultValue;
+  coinBalance.value = value ?? coinBalance.defaultValue;
 }
 
 const fightersTrigger = home.querySelector<HTMLButtonElement>('.fighters-link')!;

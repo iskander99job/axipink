@@ -26,6 +26,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
   const button = screen.querySelector<HTMLButtonElement>('#fighters-action')!;
   const label = screen.querySelector<HTMLElement>('#fighters-action-label')!;
   const price = screen.querySelector<HTMLElement>('#fighters-price')!;
+  const balance = screen.querySelector<HTMLOutputElement>('#fighters-coin-balance')!;
   const loadError = screen.querySelector<HTMLElement>('#fighters-load-error')!;
   const content = screen.querySelectorAll<HTMLElement>('[data-fighters-content]');
   let catalog: AbortController | undefined;
@@ -124,6 +125,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
   function apply(next: FightersState) {
     state = next;
     updateCardImages?.(next.fighters);
+    if (!content[0].hidden) balance.value = next.coins.toLocaleString('ru-RU');
     updateLobby(next.selected, next.coins);
   }
 
@@ -164,6 +166,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
 
   return {
     prepare() {
+      balance.value = balance.defaultValue;
       content.forEach((element) => { element.hidden = true; });
       loadError.hidden = true;
     },
@@ -187,6 +190,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
       request = send;
       apply(next);
       show(next.fighters, next.selected);
+      balance.value = next.coins.toLocaleString('ru-RU');
     },
     showError() { loadError.hidden = false; },
   };
