@@ -598,8 +598,9 @@ export class CreatorRoom extends Room {
     void this.saveBattleResult({ winnerSlot, rewards });
   }
 
-  private async saveBattleResult(summary: PlayedDuelResult) {
+  private async saveBattleResult(summary: PlayedDuelResult, attempt: 1 | 2 = 1) {
     const [creator, opponent] = summary.rewards ?? [];
+    let confirmed: boolean;
     try {
       const { rows: [result] } = await this.pool.query<{ confirmed: boolean }>(`WITH saved AS (
         UPDATE duel_invites SET battle_result=$2
@@ -616,14 +617,20 @@ export class CreatorRoom extends Room {
       ) AS confirmed`,
       [this.inviteId, summary, creator?.xp, creator?.coins, opponent?.xp, opponent?.coins]);
       // A retry after a lost response can confirm the same committed result without crediting again.
-      if (!result.confirmed) { await this.disconnect(); return; }
+      confirmed = result.confirmed;
     } catch (error) {
-      console.error('Ошибка сохранения результата дуэли', error);
-      this.clock.setTimeout(() => void this.saveBattleResult(summary), 1500);
+      console.error('Ошибка сохранения результата дуэли', { battle_id: this.inviteId, attempt, error });
+      if (attempt === 1) {
+        this.clock.setTimeout(() => void this.saveBattleResult(summary, 2), 3000);
+      } else {
+        await this.disconnect();
+      }
       return;
     }
-    this.confirmedResult = summary;
-    this.publish();
+    if (confirmed) {
+      this.confirmedResult = summary;
+      this.publish();
+    }
     await this.disconnect();
   }
 
