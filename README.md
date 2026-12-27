@@ -138,7 +138,7 @@ MAX Bridge загружается асинхронно. Во время неза
 
 ## Публикация
 
-Workflow `pages.yml` собирает клиент из ветки, в которую сделан push (`online` или `online-max-fix`), и публикует его по общему адресу [GitHub Pages](https://iskander99job.github.io/axipink/). Версию на сайте определяет последний успешный деплой. Workflow можно запустить вручную для любой из этих двух веток. Источник GitHub Pages — GitHub Actions. При сборке `MAIN_API_URL` передаётся Vite как `VITE_API_URL`. [Совместимость с API и сценарии проверки](ONLINE_MAX_DIRECT_LINKS.md)
+Workflow `pages.yml` собирает клиент из ветки, в которую сделан push (`main` или `ram`), и публикует его по общему адресу [GitHub Pages](https://iskander99job.github.io/axipink/). Версию на сайте определяет последний успешный деплой. Workflow можно запустить вручную для любой из этих двух веток. Источник GitHub Pages — GitHub Actions. При сборке `MAIN_API_URL` передаётся Vite как `VITE_API_URL`. Версию опубликованного клиента можно проверить в [build-commit.txt](https://iskander99job.github.io/axipink/build-commit.txt).
 
 ### Приглашения в чате MAX
 
