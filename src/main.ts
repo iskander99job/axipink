@@ -176,6 +176,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     async function prepareScene() {
       const [map, source, clipper, weapons, characters, api, remoteModule, arsenal] = await Promise.all([
         mapJob, sourceJob, clipperJob, weaponsJob, characterJob, rapierJob, remoteJob, arsenalJob,
+        online ? inventory : undefined,
       ]);
       signal.throwIfAborted();
       const { world, backgroundLayer, terrainLayer, mapWidth, mapHeight } = map;
