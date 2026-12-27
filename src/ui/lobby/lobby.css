@@ -1,6 +1,6 @@
 
 .menu-open #viewport,
-.menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error) { display: none; }
+.menu-open #ui-overlay > :not(#main-menu, #startup, #startup-error, #max-session-diagnostics) { display: none; }
 
 #main-menu:not([hidden]) {
   --play-label-color: #007f68;

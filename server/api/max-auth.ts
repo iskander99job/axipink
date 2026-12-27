@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { readMaxProfile } from '../../src/platform/user-profile';
 
-const maxAgeSeconds = 3600;
+const maxAgeSeconds = 60;
 const maxInitDataLength = 16_384;
 
 function verifiedProfile(initData: string, botToken: string) {

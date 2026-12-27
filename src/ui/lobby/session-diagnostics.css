@@ -1,0 +1,17 @@
+#max-session-diagnostics {
+  position: absolute;
+  left: calc(var(--safe-left) + 4px);
+  bottom: calc(var(--safe-bottom) + 4px);
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 8px);
+  box-sizing: border-box;
+  z-index: 20;
+  pointer-events: none;
+  padding: 3px 6px;
+  background: rgb(0 0 0 / 78%);
+  color: #fff;
+  font: 10px/1.15 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.session-diagnostics-events { white-space: pre-line; color: #ccc; }
+.session-diagnostics-expired { color: #ff6868; }

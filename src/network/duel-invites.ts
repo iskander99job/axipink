@@ -21,7 +21,8 @@ export class DuelInvites {
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
     private readonly authorizationLost: (status: 401 | 403, blocked?: boolean) => void,
-    private readonly sessionSignal: AbortSignal) {
+    private readonly sessionSignal: AbortSignal,
+    private readonly onPlayerResponse?: (response: Response) => void) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -48,6 +49,7 @@ export class DuelInvites {
     const accountChecked = path === '/api/player' ||
       (options.method === 'POST' && (path === '/api/duel-invites' || path === '/api/duel-invites/open'));
     this.sessionSignal.throwIfAborted();
+    if (path === '/api/player') this.onPlayerResponse?.(response);
     if (response.status === 401) this.authorizationLost(401);
     if (response.status === 403 && accountChecked) {
       const problem = await response.clone().json().catch(() => null);
