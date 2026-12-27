@@ -624,8 +624,7 @@ export class CreatorRoom extends Room {
     }
     this.confirmedResult = summary;
     this.publish();
-    this.autoDispose = true;
-    if (!this.clients.length) void this.disconnect();
+    await this.disconnect();
   }
 
   private withInputAck(snapshot: BattleSnapshot): BattleSnapshot {
