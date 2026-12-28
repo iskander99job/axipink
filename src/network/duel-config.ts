@@ -10,8 +10,10 @@ export class DuelAlreadyOpenError extends Error {
 
 export const duelConfig = {
   rewards: {
-    winner: { xp: 20, coins: 20 },
-    loser: { xp: 5, coins: 0 },
+    winner: { xp: 30, coins: 300 },
+    loser: { xp: 10, coins: 100 },
+    draw: { xp: 15, coins: 150 },
+    surrender: { xp: 0, coins: 0 },
   },
   reconnectSeconds: 30,
   liveTurnSeconds: 30,
