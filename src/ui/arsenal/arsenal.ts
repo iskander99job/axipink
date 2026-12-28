@@ -1,7 +1,12 @@
 import { readArsenal, type ArsenalPurchase, type ArsenalState, type RequestArsenal } from '../../network/arsenal-api';
 import { levelIcons, weaponNames } from '../../weapon-assets';
-import { catalogLevels, hasWeaponLevel } from '../../weapon-catalog';
+import { type CatalogWeaponLevel, catalogLevels, hasWeaponLevel } from '../../weapon-catalog';
 import { mountCatalog } from '../shared/catalog';
+
+function shopValue(props: CatalogWeaponLevel['props'], key: string, value: number) {
+  const count = props.shotsPerTurn?.value;
+  return key === 'maxDamage' && typeof count === 'number' ? value * count : value;
+}
 
 const inventory: readonly {
   id: string;
@@ -238,7 +243,9 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
       const row = (statTemplates.get(key) ?? defaultStat).cloneNode(true) as HTMLElement;
       row.querySelector('dt span')!.textContent = name;
       const previous = current?.[key]?.value;
-      renderStat(row.querySelector('dd')!, typeof previous === 'number' ? previous : value, value);
+      const displayed = shopValue(config.props, key, value);
+      const before = current && typeof previous === 'number' ? shopValue(current, key, previous) : displayed;
+      renderStat(row.querySelector('dd')!, before, displayed);
       return row;
     }));
   }
