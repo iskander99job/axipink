@@ -42,6 +42,6 @@ ALTER TABLE players ADD FOREIGN KEY (id, selected_fighter_key)
 INSERT INTO fighters VALUES ('bear', 'Гризли', 0, 1);
 INSERT INTO fighter_skins VALUES
   ('bear', 1, 'Бурый', 0, 1),
-  ('bear', 2, 'Северный', 120, 2),
-  ('bear', 3, 'Лесной дух', 300, 3),
-  ('bear', 4, 'Демон', 450, 4);
+  ('bear', 2, 'Северный', 1500, 2),
+  ('bear', 3, 'Лесной дух', 3500, 3),
+  ('bear', 4, 'Демон', 6000, 4);
