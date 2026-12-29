@@ -1,12 +1,20 @@
 import { schemaErrorDescription, withDatabaseMaintenance } from './database';
 import { createDrizzleClient } from './drizzle-client';
-import { syncCatalogs } from './seeds/sync';
+import { fighters, fighterSkins, ranks, weapons, weaponLevels } from './schema';
+import { fightersSeed, fighterSkinsSeed } from './seeds/fighters';
+import { ranksSeed } from './seeds/ranks';
+import { weaponsSeed, weaponLevelsSeed } from './seeds/weapons';
 
 try {
-  const changes = await withDatabaseMaintenance((client) => syncCatalogs(createDrizzleClient(client)));
-  const summary = Object.entries(changes).map(([table, count]) => `${table}: ${count}`).join(', ');
-  console.log(`[postgres] Каталоги синхронизированы. Вставлено или обновлено строк: ${summary}.`);
+  await withDatabaseMaintenance((client) => createDrizzleClient(client).transaction(async (tx) => {
+    await tx.insert(ranks).values(ranksSeed);
+    await tx.insert(weapons).values(weaponsSeed);
+    await tx.insert(weaponLevels).values(weaponLevelsSeed);
+    await tx.insert(fighters).values(fightersSeed);
+    await tx.insert(fighterSkins).values(fighterSkinsSeed);
+  }));
+  console.log('[postgres] Каталоги заполнены.');
 } catch (error) {
-  console.error(`[postgres] Не удалось синхронизировать каталоги. ${schemaErrorDescription(error)}`);
+  console.error(`[postgres] Не удалось заполнить каталоги. ${schemaErrorDescription(error)}`);
   process.exitCode = 1;
 }
