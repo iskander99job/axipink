@@ -66,7 +66,10 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
         const startingWeapons = weapons.map(weapon => ({ playerId, ...weapon }));
         if (startingWeapons.length) await tx.insert(playerWeapons).values(startingWeapons);
         await tx.insert(playerFighters).values({ playerId, fighterKey, isSelected: true });
-        await tx.insert(playerFighterSkins).values({ playerId, fighterKey, number: skin, isSelected: true });
+        const startingSkinNumbers = skin === 1 ? [1] : [1, skin];
+        await tx.insert(playerFighterSkins).values(startingSkinNumbers.map(number => ({
+          playerId, fighterKey, number, isSelected: number === skin,
+        })));
         await assertPlayerSelection(tx, playerId);
         return playerId;
       }
