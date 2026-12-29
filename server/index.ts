@@ -8,18 +8,11 @@ import { creatorRoom, interruptUnfinishedDuels } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { createPool, schemaErrorDescription } from './db/database';
 import { createDrizzleClient } from './db/drizzle-client';
-import { assertStarterCatalogs } from './db/starter-catalogs';
 import { loadMapSources } from './map-sources';
 import { createApi } from './api/index';
 
 const pool = createPool();
 const db = createDrizzleClient(pool);
-try {
-  await assertStarterCatalogs(db);
-} catch (error) {
-  await pool.end();
-  throw Error(`Не удалось проверить готовность PostgreSQL. ${schemaErrorDescription(error)}`);
-}
 try {
   await interruptUnfinishedDuels(pool);
 } catch (error) {

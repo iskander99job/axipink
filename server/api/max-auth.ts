@@ -2,12 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { and, eq } from 'drizzle-orm';
-import { starterFighter } from '../../src/network/fighters-api';
 import { readMaxProfile } from '../../src/platform/user-profile';
 import { playerTransaction } from '../db/drizzle-client';
 import { assertPlayerSelection } from '../db/player-selection';
 import { playerFighters, playerFighterSkins, players, playerWeapons } from '../db/schema';
-import { starterWeapon } from '../db/starter-catalogs';
+import { playerConfig } from '../player-config';
 
 const maxAgeSeconds = 3_600;
 const maxInitDataLength = 16_384;
@@ -56,16 +55,18 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
     const providerUserId = String(profile.id);
     const details = { nickname, avatarUrl: profile.photoUrl ?? null };
     const id = await playerTransaction(pool, async (tx) => {
-      const [created] = await tx.insert(players).values({ provider, providerUserId, ...details })
+      const [created] = await tx.insert(players).values({
+        provider, providerUserId, ...details, xp: playerConfig.xp, coins: playerConfig.coins,
+      })
         .onConflictDoNothing({ target: [players.provider, players.providerUserId] })
         .returning({ id: players.id });
       if (created) {
         const { id: playerId } = created;
-        await tx.insert(playerWeapons).values({ playerId, ...starterWeapon });
-        await tx.insert(playerFighters).values({ playerId, fighterKey: starterFighter.fighterKey, isSelected: true });
-        await tx.insert(playerFighterSkins).values({
-          playerId, fighterKey: starterFighter.fighterKey, number: starterFighter.skin, isSelected: true,
-        });
+        const { fighterKey, skin, weapons } = playerConfig;
+        const startingWeapons = weapons.map(weapon => ({ playerId, ...weapon }));
+        if (startingWeapons.length) await tx.insert(playerWeapons).values(startingWeapons);
+        await tx.insert(playerFighters).values({ playerId, fighterKey, isSelected: true });
+        await tx.insert(playerFighterSkins).values({ playerId, fighterKey, number: skin, isSelected: true });
         await assertPlayerSelection(tx, playerId);
         return playerId;
       }

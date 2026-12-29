@@ -1,10 +1,9 @@
 import { sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { starterFighter } from '../../../src/network/fighters-api';
+import { playerConfig } from '../../player-config';
 import { SchemaError } from '../database';
 import type { Database } from '../drizzle-client';
 import { fighters, fighterSkins, ranks, weapons, weaponLevels } from '../schema';
-import { assertStarterCatalogs, starterWeapon } from '../starter-catalogs';
 import { fightersSeed, fighterSkinsSeed } from './fighters';
 import { ranksSeed } from './ranks';
 import { weaponsSeed, weaponLevelsSeed } from './weapons';
@@ -29,15 +28,46 @@ function validateSeeds() {
       [...weaponLevelsSeed, ...fightersSeed, ...fighterSkinsSeed].some((row) => !rankIds.has(row.minRankId))) {
     throw new SchemaError('В начальных каталогах найдена ссылка на отсутствующую запись.');
   }
-  if (!ranksSeed.some((row) => row.minXp === 0) ||
-      !weaponLevelsSeed.some((row) => row.weaponKey === starterWeapon.weaponKey && row.level === starterWeapon.level) ||
-      !fighterKeys.has(starterFighter.fighterKey)) {
-    throw new SchemaError('В начальных каталогах отсутствует стартовый ранг, оружие или раса.');
+  const { xp, fighterKey, skin, weapons: startingWeapons } = playerConfig;
+  uniqueKeys('player-config.weapons', startingWeapons.map((weapon) => weapon.weaponKey));
+  if (!ranksSeed.some((row) => row.minXp <= xp) ||
+      !startingWeapons.every((weapon) => weaponLevelsSeed.some((row) =>
+        row.weaponKey === weapon.weaponKey && row.level === weapon.level)) ||
+      !fighterKeys.has(fighterKey) ||
+      !fighterSkinsSeed.some((row) => row.fighterKey === fighterKey && row.number === skin)) {
+    throw new SchemaError('В начальных каталогах отсутствует стартовый ранг, оружие, раса или скин.');
   }
   const baseSkins = new Set(fighterSkinsSeed.filter((row) => row.number === 1 && row.priceCoins === 0
     && row.minRankId === 1).map((row) => row.fighterKey));
   if (fightersSeed.some((row) => !baseSkins.has(row.fighterKey))) {
     throw new SchemaError('Для каждой расы нужен бесплатный базовый скин №1.');
+  }
+}
+
+async function assertStarterCatalogs(db: Pick<Database, 'execute'>) {
+  const { xp, fighterKey, skin, weapons: startingWeapons } = playerConfig;
+  const weaponChecks = startingWeapons.map(({ weaponKey, level }) => sql`
+      AND EXISTS (
+        SELECT 1 FROM weapon_levels
+        WHERE weapon_key = ${weaponKey} AND level = ${level}
+      )
+  `);
+  const { rows: [catalogs] } = await db.execute<{ ready: boolean }>(sql`
+    SELECT
+      EXISTS (SELECT 1 FROM ranks WHERE min_xp <= ${xp})
+      ${sql.join(weaponChecks)}
+      AND EXISTS (
+        SELECT 1 FROM fighter_skins
+        WHERE fighter_key = ${fighterKey} AND number = ${skin}
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM fighters f WHERE NOT EXISTS (
+          SELECT 1 FROM fighter_skins s WHERE s.fighter_key = f.fighter_key AND s.number = 1
+        )
+      ) AS ready
+  `);
+  if (!catalogs.ready) {
+    throw new SchemaError('В базе не хватает стартовых данных каталогов.');
   }
 }
 
