@@ -15,6 +15,7 @@
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
+    "db:seed": "tsx server/db/seed.ts",
     "preserver": "node scripts/compile-map.mjs",
     "server": "tsx server/index.ts",
     "dev:server": "concurrently --kill-others --names server,client \"npm run server\" \"vite --host 0.0.0.0 --strictPort\""

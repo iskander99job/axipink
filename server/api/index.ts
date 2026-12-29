@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
+import type { Database } from '../db/drizzle-client';
 import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
 import { registerFighters } from './fighters';
@@ -10,7 +11,7 @@ import { registerMissions } from './missions';
 
 const issuer = 'axpkgameissuer';
 
-export async function createApi(pool: Pool) {
+export async function createApi(pool: Pool, db: Database) {
   const api = Fastify({ logger: false, bodyLimit: 16_384 });
   const jwtSecret = process.env.JWT_SECRET;
   const botToken = process.env.MAX_BOT_TOKEN;
@@ -33,7 +34,7 @@ export async function createApi(pool: Pool) {
 
   registerMaxAuth(api, pool, botToken);
   registerArsenal(api, pool);
-  registerFighters(api, pool);
+  registerFighters(api, pool, db);
   registerDuelInvites(api, pool);
   registerMissions(api, pool);
   api.get('/api/player', async (request, reply) => {
@@ -42,10 +43,11 @@ export async function createApi(pool: Pool) {
     const claims = await request.jwtVerify<{ sub: string }>();
     const { rows } = await pool.query(
       `SELECT p.id, p.nickname, p.avatar_url AS "avatarUrl", p.xp, p.coins, p.banned,
-         jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS fighter,
+         jsonb_build_object('fighterKey', pf.fighter_key, 'skin', ps.number) AS fighter,
          current_rank.id AS rank, current_rank.max_hp AS "maxHp", current_rank.min_xp AS "rankMinXp",
          (SELECT MIN(r.min_xp) FROM ranks r WHERE r.min_xp > p.xp) AS "nextRankXp"
-       FROM players p JOIN player_fighters pf ON pf.player_id = p.id AND pf.fighter_key = p.selected_fighter_key
+       FROM players p JOIN player_fighters pf ON pf.player_id = p.id AND pf.is_selected
+       JOIN player_fighter_skins ps ON ps.player_id = pf.player_id AND ps.fighter_key = pf.fighter_key AND ps.is_selected
        LEFT JOIN LATERAL (
          SELECT r.id, r.min_xp, r.max_hp FROM ranks r WHERE r.min_xp <= p.xp ORDER BY r.min_xp DESC LIMIT 1
        ) current_rank ON true

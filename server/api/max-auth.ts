@@ -1,7 +1,13 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
+import { and, eq } from 'drizzle-orm';
+import { starterFighter } from '../../src/network/fighters-api';
 import { readMaxProfile } from '../../src/platform/user-profile';
+import { playerTransaction } from '../db/drizzle-client';
+import { assertPlayerSelection } from '../db/player-selection';
+import { playerFighters, playerFighterSkins, players, playerWeapons } from '../db/schema';
+import { starterWeapon } from '../db/starter-catalogs';
 
 const maxAgeSeconds = 3_600;
 const maxInitDataLength = 16_384;
@@ -46,27 +52,33 @@ export function registerMaxAuth(api: FastifyInstance, pool: Pool, botToken: stri
     if (!profile) return reply.code(401).send({ error: 'invalid_init_data' });
 
     const nickname = profile.firstName?.split(/\s+/, 1)[0] || 'Пользователь MAX';
-    const { rows } = await pool.query<{ id: string }>(
-      `WITH player AS (
-         INSERT INTO players AS existing (provider, provider_user_id, nickname, avatar_url)
-         VALUES ('max', $1, $2, $3)
-         ON CONFLICT (provider, provider_user_id)
-         DO UPDATE SET nickname = EXCLUDED.nickname, avatar_url = EXCLUDED.avatar_url
-         WHERE NOT existing.banned
-         RETURNING id
-       ), starter AS (
-         INSERT INTO player_weapons (player_id, weapon_key, level)
-         SELECT id, 'bazooka', 1 FROM player
-         ON CONFLICT (player_id, weapon_key) DO NOTHING
-       ), fighter AS (
-         INSERT INTO player_fighters (player_id, fighter_key)
-         SELECT id, 'bear' FROM player
-         ON CONFLICT (player_id, fighter_key) DO NOTHING
-       )
-       SELECT id FROM player`,
-      [String(profile.id), nickname, profile.photoUrl ?? null],
-    );
-    if (!rows.length) return reply.code(403).send({ error: 'banned' });
-    return { accessToken: await reply.jwtSign({ sub: rows[0].id }) };
+    const provider = 'max';
+    const providerUserId = String(profile.id);
+    const details = { nickname, avatarUrl: profile.photoUrl ?? null };
+    const id = await playerTransaction(pool, async (tx) => {
+      const [created] = await tx.insert(players).values({ provider, providerUserId, ...details })
+        .onConflictDoNothing({ target: [players.provider, players.providerUserId] })
+        .returning({ id: players.id });
+      if (created) {
+        const { id: playerId } = created;
+        await tx.insert(playerWeapons).values({ playerId, ...starterWeapon });
+        await tx.insert(playerFighters).values({ playerId, fighterKey: starterFighter.fighterKey, isSelected: true });
+        await tx.insert(playerFighterSkins).values({
+          playerId, fighterKey: starterFighter.fighterKey, number: starterFighter.skin, isSelected: true,
+        });
+        await assertPlayerSelection(tx, playerId);
+        return playerId;
+      }
+
+      // A new statement sees the committed profile if another login inserted it concurrently.
+      const [existing] = await tx.update(players).set(details)
+        .where(and(eq(players.provider, provider), eq(players.providerUserId, providerUserId), eq(players.banned, false)))
+        .returning({ id: players.id });
+      if (!existing) return;
+      await assertPlayerSelection(tx, existing.id);
+      return existing.id;
+    });
+    if (!id) return reply.code(403).send({ error: 'banned' });
+    return { accessToken: await reply.jwtSign({ sub: id }) };
   });
 }

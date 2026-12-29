@@ -6,17 +6,21 @@ import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../src/terrain-polygons';
 import { creatorRoom, interruptUnfinishedDuels } from './creator-duel';
 import { CreatorRoom } from './duel-room';
-import { assertSchema, createPool, schemaErrorDescription } from './db/database';
+import { createPool, schemaErrorDescription } from './db/database';
 import { createDrizzleClient } from './db/drizzle-client';
+import { checkMigrationHistory } from './db/migration-history';
+import { assertStarterCatalogs } from './db/starter-catalogs';
 import { loadMapSources } from './map-sources';
 import { createApi } from './api/index';
 
-const { $client: pool } = createDrizzleClient(createPool());
+const pool = createPool();
+const db = createDrizzleClient(pool);
 try {
-  await assertSchema(pool);
+  await checkMigrationHistory(pool);
+  await assertStarterCatalogs(db);
 } catch (error) {
   await pool.end();
-  throw Error(`PostgreSQL недоступен или схема не актуальна. ${schemaErrorDescription(error)} Проверьте подключение и выполните npm run db:migrate.`);
+  throw Error(`Не удалось проверить готовность PostgreSQL. ${schemaErrorDescription(error)}`);
 }
 try {
   await interruptUnfinishedDuels(pool);
@@ -32,7 +36,7 @@ const [sources, clipper] = await Promise.all([
   await pool.end();
   throw error;
 });
-const api = await createApi(pool).catch(async (error: unknown) => {
+const api = await createApi(pool, db).catch(async (error: unknown) => {
   await pool.end();
   throw error;
 });

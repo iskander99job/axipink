@@ -73,9 +73,10 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
       `SELECT i.battle_result AS result, i.started_at IS NOT NULL AS started,
          CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot,
          p.nickname AS name, p.xp, p.avatar_url AS "avatarUrl",
-         jsonb_build_object('fighterKey', p.selected_fighter_key, 'skin', pf.selected_skin) AS appearance
+         jsonb_build_object('fighterKey', pf.fighter_key, 'skin', ps.number) AS appearance
        FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
-       JOIN player_fighters pf ON pf.player_id = p.id AND pf.fighter_key = p.selected_fighter_key
+       JOIN player_fighters pf ON pf.player_id = p.id AND pf.is_selected
+       JOIN player_fighter_skins ps ON ps.player_id = pf.player_id AND ps.fighter_key = pf.fighter_key AND ps.is_selected
        WHERE i.battle_id=$1 AND p.id=$2 AND p.provider='max' AND NOT p.banned
          AND (i.started_at IS NOT NULL OR i.expires_at>clock_timestamp())`, [id, player]);
     return row;

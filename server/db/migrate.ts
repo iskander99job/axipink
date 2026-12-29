@@ -1,13 +1,16 @@
-import { assertSchema, createPool, migrate, schemaErrorDescription } from './database';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { schemaErrorDescription, withDatabaseMaintenance } from './database';
+import { createDrizzleClient } from './drizzle-client';
+import { checkMigrationHistory, migrationConfig } from './migration-history';
 
-const pool = createPool('migration');
 try {
-  await migrate(pool);
-  await assertSchema(pool);
+  await withDatabaseMaintenance(async (client) => {
+    if (await checkMigrationHistory(client, false)) return;
+    await migrate(createDrizzleClient(client), migrationConfig);
+    await checkMigrationHistory(client);
+  });
   console.log('[postgres] Схема актуальна.');
 } catch (error) {
   console.error(`[postgres] Не удалось применить или проверить миграции. ${schemaErrorDescription(error)}`);
   process.exitCode = 1;
-} finally {
-  await pool.end();
 }
