@@ -156,7 +156,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     const clipperJob = DestructibleTerrain.loadClipper(signal);
     const arsenalJob = mission ? Promise.resolve(inventory).then(items => {
       signal.throwIfAborted();
-      return prepareMissionArsenal(items ?? []);
+      return prepareMissionArsenal(items ?? [], mission.difficulty);
     }) : undefined;
     const weaponsJob = online?.network.selectiveWeaponAssets
       ? prepareOnlineWeapons(online.network)

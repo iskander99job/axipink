@@ -69,6 +69,11 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
   },
 };
 
+export function botBazookaLevel(difficulty: BotDifficulty, playerLevel = 1) {
+  if (difficulty === 'easy') return 1;
+  return difficulty === 'hard' ? Math.min(playerLevel + 1, 3) : playerLevel;
+}
+
 export function rollBotMaxHp(playerMaxHp: number, difficulty: BotDifficulty) {
   const [minPercent, maxPercent] = botProfiles[difficulty].healthPercent;
   const hpStep = 10;
