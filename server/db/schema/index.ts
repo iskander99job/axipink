@@ -1,3 +1,4 @@
+export { activeBattles, battleHistory } from './battles';
 export { duelInvites } from './duel-invites';
 export { fighters, fighterSkins, playerFighters, playerFighterSkins } from './fighters';
 export { players } from './players';

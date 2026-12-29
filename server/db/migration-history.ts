@@ -47,7 +47,7 @@ export async function checkMigrationHistory(db: Pool | PoolClient, requireComple
         SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname IN ('public', current_schema())
           AND c.relname IN ('schema_migrations', 'network_battles', 'network_battle_participants',
-            'duel_invites', 'fighter_skins', 'fighters', 'player_fighter_skins', 'player_fighters',
+            'active_battles', 'battle_history', 'duel_invites', 'fighter_skins', 'fighters', 'player_fighter_skins', 'player_fighters',
             'player_weapons', 'players', 'ranks', 'weapon_levels', 'weapons')
       ) AS present`);
     if (existing.present) {

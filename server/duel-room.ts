@@ -24,6 +24,9 @@ import {
 import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
 import type { Pool } from 'pg';
+import { saveDuelResult } from './db/duel-storage';
+import { databaseErrorCode } from './db/database';
+import type { BattleFinishReason } from './db/schema/battles';
 import {
   inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel,
   readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, type DuelProfile,
@@ -67,6 +70,8 @@ const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
 type PlayedDuelResult = Exclude<DuelResult, { kind: string }>;
+type ForfeitReason = 'surrender' | 'reconnect_timeout' | 'both_reconnect_timeout';
+type PlayedFinishReason = Exclude<BattleFinishReason, 'legacy_unknown' | 'technical_interruption'>;
 
 export class CreatorRoom extends Room {
   // Only the authenticated HTTP endpoint can issue a seat.
@@ -111,9 +116,7 @@ export class CreatorRoom extends Room {
     const duel = await loadCreatorDuel(pool, inviteId);
     // The lobby can address the owning room through Colyseus without creating a seat.
     this.roomId = inviteId;
-    this.inviteTimeout = this.clock.setTimeout(() => {
-      if (!this.started) void this.disconnect(inviteExpiredCloseCode);
-    }, Math.max(0, duel.expiresAt - Date.now()));
+    this.inviteTimeout = this.clock.setTimeout(() => this.expireInvite(), Math.max(0, duel.expiresAt - Date.now()));
     this.profiles = duel.profiles;
 
     // Keep the spawn draw deterministic for an invitation on the same map.
@@ -180,7 +183,18 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
+  private expireInvite() {
+    if (this.started) return;
+    if (this.markingStart) {
+      // The INSERT may precede the deadline even if its COMMIT reply follows it.
+      this.inviteTimeout = this.clock.setTimeout(() => this.expireInvite(), 1000);
+      return;
+    }
+    void this.disconnect(inviteExpiredCloseCode);
+  }
+
   async reserveParticipant(listing: Awaited<ReturnType<typeof matchMaker.createRoom>>, slot: number, profile: DuelProfile) {
+    if (this.rules.finished) return;
     const pending = this.reservations.get(slot);
     if (pending && (pending.reserving || this.hasReservedSeat(pending.sessionId))) return;
     const previous = [...this.seats.values()].find(seat => seat.slot === slot);
@@ -197,6 +211,10 @@ export class CreatorRoom extends Room {
     }
     try {
       if (previous) await this.retireSeat(previous);
+      if (this.rules.finished) {
+        this.reservations.delete(slot);
+        return;
+      }
       const deadline = returnDeadline(this.inviteId, slot);
       if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
       const ticket = await matchMaker.reserveSeatFor(listing, {}, { sessionId, slot, profile });
@@ -208,7 +226,7 @@ export class CreatorRoom extends Room {
     } finally {
       if (keepRoom) {
         this.retiringBeforeStart--;
-        if (!this.retiringBeforeStart && !this.started) this.autoDispose = true;
+        if (!this.retiringBeforeStart && !this.started && !this.markingStart) this.autoDispose = true;
       }
     }
   }
@@ -406,6 +424,7 @@ export class CreatorRoom extends Room {
         else this.sendBusyStatus(status.busy);
         return;
       }
+      this.autoDispose = false;
       const status = await inspectDuelStart(this.pool, this.inviteId, current,
         arsenal => bothReady() && (!selective || this.sameArsenal(arsenal) === true));
       if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
@@ -425,21 +444,23 @@ export class CreatorRoom extends Room {
       this.physics.setLoadouts(loadouts, teleportStock);
       this.broadcast('duel-health', fighterMaxHp);
       this.inviteTimeout?.clear();
+
+      // A client can leave while PostgreSQL is committing the start.
+      for (const slot of [0, 1]) {
+        const seat = [...this.seats.values()].find(entry => entry.slot === slot);
+        if (!seat?.ready || !this.assetsReady(seat) || seat.client.readyState !== 1) {
+          if (seat) seat.ready = false;
+          rememberDisconnect(this.inviteId, slot);
+        }
+      }
+      this.started = true;
+      this.publish();
     } catch {
       void this.disconnect();
-      return;
-    } finally { this.markingStart = false; }
-    // A client can leave while PostgreSQL is committing the start.
-    for (const slot of [0, 1]) {
-      const seat = [...this.seats.values()].find(entry => entry.slot === slot);
-      if (!seat?.ready || !this.assetsReady(seat)) {
-        if (seat) seat.ready = false;
-        rememberDisconnect(this.inviteId, slot);
-      }
+    } finally {
+      this.markingStart = false;
+      if (!this.started && !this.retiringBeforeStart) this.autoDispose = true;
     }
-    this.started = true;
-    this.autoDispose = false;
-    this.publish();
   }
 
   private receive(client: Client, payload: unknown) {
@@ -508,7 +529,7 @@ export class CreatorRoom extends Room {
 
     if (!this.rules.surrender(core.participants.players[slot].id)) return false;
     this.tick++;
-    this.finishBattle(true);
+    this.finishBattle('surrender');
     return true;
   }
 
@@ -602,11 +623,11 @@ export class CreatorRoom extends Room {
       this.rules.surrender(this.rules.core.participants.players[expired[0]].id);
     } else return true;
     this.tick++;
-    this.finishBattle(true);
+    this.finishBattle(expired.length === 2 ? 'both_reconnect_timeout' : 'reconnect_timeout');
     return true;
   }
 
-  private finishBattle(forfeit = false) {
+  private finishBattle(forfeit?: ForfeitReason) {
     const { result, participants } = this.rules.core;
     if (!result) return;
     this.discardMovement();
@@ -619,34 +640,21 @@ export class CreatorRoom extends Room {
           if (slot === winnerSlot) return payout.winner;
           return forfeit ? payout.surrender : payout.loser;
         });
-    this.saving = this.saveBattleResult({ winnerSlot, rewards });
+    const reason = forfeit ?? (winnerSlot === null ? 'draw' : 'victory');
+    this.saving = this.saveBattleResult({ winnerSlot, rewards }, reason);
   }
 
-  private async saveBattleResult(summary: PlayedDuelResult, attempt: 1 | 2 = 1): Promise<void> {
-    const [creator, opponent] = summary.rewards ?? [];
+  private async saveBattleResult(summary: PlayedDuelResult, reason: PlayedFinishReason, attempt: 1 | 2 = 1): Promise<void> {
     let confirmed: boolean;
     try {
-      const { rows: [result] } = await this.pool.query<{ confirmed: boolean }>(`WITH saved AS (
-        UPDATE duel_invites SET battle_result=$2
-        WHERE battle_id=$1 AND started_at IS NOT NULL AND battle_result IS NULL
-        RETURNING creator_id, opponent_id
-      ), credited AS (
-        UPDATE players p SET
-          xp=p.xp+CASE WHEN p.id=s.creator_id THEN $3::int ELSE $5::int END,
-          coins=p.coins+CASE WHEN p.id=s.creator_id THEN $4::int ELSE $6::int END
-        FROM saved s WHERE $3::int IS NOT NULL AND p.id IN (s.creator_id,s.opponent_id)
-      )
-      SELECT EXISTS (SELECT 1 FROM saved) OR EXISTS (
-        SELECT 1 FROM duel_invites WHERE battle_id=$1 AND battle_result=$2
-      ) AS confirmed`,
-      [this.inviteId, summary, creator?.xp, creator?.coins, opponent?.xp, opponent?.coins]);
-      // A retry after a lost response can confirm the same committed result without crediting again.
-      confirmed = result.confirmed;
+      confirmed = await saveDuelResult(this.pool, this.inviteId, reason, summary) === 'confirmed';
     } catch (error) {
-      console.error('Ошибка сохранения результата дуэли', { battle_id: this.inviteId, attempt, error });
+      console.error('Ошибка сохранения результата дуэли', {
+        battle_id: this.inviteId, attempt, code: databaseErrorCode(error),
+      });
       if (attempt === 1) {
         await delay(3000);
-        return this.saveBattleResult(summary, 2);
+        return this.saveBattleResult(summary, reason, 2);
       }
       markFailedSave(this.inviteId);
       void interruptFailedSaves(this.pool);

@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
+import { duelTransaction } from '../db/duel-storage';
 import { mapIds } from '../../src/maps';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
 import {
@@ -12,26 +13,9 @@ type Participant = DuelProfile & { slot: number; result: DuelResult | null; star
 type InviteAccess = { id: string } | { status: 403 | 410 }
   | { status: 409; current: string } | { status: 409; error: 'seat_taken' };
 
-async function inviteTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
-  const db = await pool.connect();
-  let discard = false;
-  try {
-    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    const result = await action(db);
-    await db.query('COMMIT');
-    return result;
-  } catch (error) {
-    try { await db.query('ROLLBACK'); } catch { discard = true; }
-    throw error;
-  } finally {
-    db.release(discard);
-  }
-}
-
 async function currentBattle(db: Pool | PoolClient, id: string, player: string): Promise<string | undefined> {
   const { rows: [active] } = await db.query<{ battle_id: string }>(
-    `SELECT battle_id FROM duel_invites WHERE battle_id<>$1 AND $2 IN (creator_id,opponent_id)
-     AND started_at IS NOT NULL AND battle_result IS NULL LIMIT 1`, [id, player]);
+    `SELECT battle_id FROM active_battles WHERE battle_id<>$1 AND $2 IN (player_1_id,player_2_id) LIMIT 1`, [id, player]);
   return active?.battle_id;
 }
 
@@ -49,8 +33,19 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
   let interruptionTimer: NodeJS.Timeout;
   let running: Promise<void> | undefined;
   function cleanExpired() {
-    running ??= pool.query('DELETE FROM duel_invites WHERE started_at IS NULL AND expires_at <= now()')
-      .then(() => {})
+    running ??= duelTransaction(pool, async db => {
+      const { rows } = await db.query<{ battle_id: string }>(`
+        SELECT i.battle_id FROM duel_invites i WHERE i.expires_at<=clock_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+          AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)
+        ORDER BY i.battle_id FOR UPDATE OF i SKIP LOCKED`);
+      if (!rows.length) return;
+      // Use a fresh snapshot after locking the same invitations that start locks.
+      await db.query(`DELETE FROM duel_invites i
+        WHERE i.battle_id=ANY($1::uuid[]) AND i.expires_at<=clock_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+          AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [rows.map(row => row.battle_id)]);
+    })
       .catch(error => console.error('Ошибка очистки просроченных приглашений', error))
       .finally(() => { running = undefined; });
     return running;
@@ -70,28 +65,35 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
 
   async function participant(id: string, player: string) {
     const { rows: [row] } = await pool.query<Participant>(
-      `SELECT i.battle_result AS result, i.started_at IS NOT NULL AS started,
+      `SELECT h.battle_result AS result, (a.battle_id IS NOT NULL OR h.battle_id IS NOT NULL) AS started,
          CASE WHEN p.id=i.creator_id THEN 0 ELSE 1 END AS slot,
          p.nickname AS name, p.xp, p.avatar_url AS "avatarUrl",
          jsonb_build_object('fighterKey', pf.fighter_key, 'skin', ps.number) AS appearance
        FROM duel_invites i JOIN players p ON p.id IN (i.creator_id,i.opponent_id)
+       LEFT JOIN active_battles a ON a.battle_id=i.battle_id
+       LEFT JOIN battle_history h ON h.battle_id=i.battle_id
        JOIN player_fighters pf ON pf.player_id = p.id AND pf.is_selected
        JOIN player_fighter_skins ps ON ps.player_id = pf.player_id AND ps.fighter_key = pf.fighter_key AND ps.is_selected
        WHERE i.battle_id=$1 AND p.id=$2 AND p.provider='max' AND NOT p.banned
-         AND (i.started_at IS NOT NULL OR i.expires_at>clock_timestamp())`, [id, player]);
+         AND (a.battle_id IS NOT NULL OR h.battle_id IS NOT NULL OR i.expires_at>clock_timestamp())`, [id, player]);
     return row;
   }
 
   async function issueSeat(id: string, player: string, reply: FastifyReply, byCode = false) {
     const valid = await participant(id, player);
     if (!valid) return reply.code(410).send();
-    const { slot, result, name, xp, avatarUrl, appearance } = valid;
+    const { slot, result, started, name, xp, avatarUrl, appearance } = valid;
     if (result) return finishedDuel(id, result, slot);
     const current = await currentBattle(pool, id, player);
     if (current) return reply.code(409).send({ current });
     try {
-      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined, appearance });
-      if (!seat) return reply.code(409).send({ error: 'duel_already_open' });
+      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined, appearance }, started);
+      if (!seat) {
+        const latest = await participant(id, player);
+        if (!latest) return reply.code(410).send();
+        if (latest.result) return finishedDuel(id, latest.result, slot);
+        return reply.code(409).send({ error: 'duel_already_open' });
+      }
       return byCode ? { battle_id: id, seat } : seat;
     } catch (error) {
       // The room may expire or finish between reading PostgreSQL and reserving the seat.
@@ -110,12 +112,20 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     reply.header('Cache-Control', 'no-store');
     if (!api.jwt) return reply.code(503).send();
     const { sub } = await request.jwtVerify<{ sub: string }>();
-    const { rows } = await pool.query(
-      `SELECT battle_id, battle_result AS result, CASE WHEN creator_id=$1 THEN 0 ELSE 1 END AS slot FROM duel_invites
-       WHERE $1 IN (creator_id,opponent_id) AND started_at IS NOT NULL
-       AND (battle_result IS NULL OR battle_id::text=$2)
-       ORDER BY started_at DESC`, [sub, request.query.last ?? '']);
-    return { battle_id: rows.find(row => canReturn(row.battle_id, row.slot))?.battle_id ?? rows.find(row => row.result)?.battle_id ?? null };
+    const { last } = request.query;
+    const lastId = typeof last === 'string' && duelIdPattern.test(last) ? last : null;
+    const { rows } = await pool.query<{ battle_id: string; slot: number; active: boolean }>(
+      `SELECT battle_id, slot, active FROM (
+         SELECT battle_id, CASE WHEN player_1_id=$1 THEN 0 ELSE 1 END AS slot, true AS active, started_at
+         FROM active_battles WHERE $1 IN (player_1_id,player_2_id)
+         UNION ALL
+         SELECT battle_id, CASE WHEN player_1_id=$1 THEN 0 ELSE 1 END AS slot, false AS active, started_at
+         FROM battle_history WHERE battle_id=$2 AND $1 IN (player_1_id,player_2_id)
+       ) candidates
+       WHERE EXISTS (SELECT 1 FROM players WHERE id=$1 AND provider='max' AND NOT banned)
+       ORDER BY started_at DESC`, [sub, lastId]);
+    return { battle_id: rows.find(row => row.active && canReturn(row.battle_id, row.slot))?.battle_id
+      ?? rows.find(row => !row.active)?.battle_id ?? null };
   });
 
   api.post<{ Params: { id: string } }>('/api/duel-invites/:id/surrender', async (request, reply) => {
@@ -150,11 +160,17 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const code = request.body?.code;
     if (typeof code !== 'string' || !duelInviteCodePattern.test(code)) return reply.code(400).send();
 
-    const opened = await inviteTransaction<InviteAccess>(pool, async db => {
+    const opened = await duelTransaction<InviteAccess>(pool, async db => {
+      const { rows: [locked] } = await db.query<{ battle_id: string }>(
+        'SELECT battle_id FROM duel_invites WHERE code=$1 FOR UPDATE', [code]);
+      if (!locked) return { status: 410 };
       const { rows: [invite] } = await db.query<Invite>(
-        `SELECT battle_id, creator_id, opponent_id, started_at IS NOT NULL OR expires_at>clock_timestamp() AS valid,
-           battle_result IS NOT NULL AS finished
-         FROM duel_invites WHERE code=$1 FOR UPDATE`, [code]);
+        `SELECT i.battle_id, i.creator_id, i.opponent_id,
+           (a.battle_id IS NOT NULL OR h.battle_id IS NOT NULL OR i.expires_at>clock_timestamp()) AS valid,
+           h.battle_id IS NOT NULL AS finished
+         FROM duel_invites i LEFT JOIN active_battles a ON a.battle_id=i.battle_id
+         LEFT JOIN battle_history h ON h.battle_id=i.battle_id
+         WHERE i.battle_id=$1`, [locked.battle_id]);
       if (!invite?.valid) return { status: 410 };
 
       // Same lock order as inspectDuelStart: invite first, then the player.
@@ -168,9 +184,10 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
       const current = await currentBattle(db, invite.battle_id, sub);
       if (current) return { status: 409, current };
       const claimed = await db.query(
-        `UPDATE duel_invites SET opponent_id=$2
-         WHERE battle_id=$1 AND opponent_id IS NULL AND started_at IS NULL
-           AND battle_result IS NULL AND expires_at>clock_timestamp()`, [invite.battle_id, sub]);
+        `UPDATE duel_invites i SET opponent_id=$2
+         WHERE i.battle_id=$1 AND i.opponent_id IS NULL AND i.expires_at>clock_timestamp()
+           AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+           AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [invite.battle_id, sub]);
       return claimed.rowCount ? { id: invite.battle_id } : { status: 410 };
     });
 
@@ -190,14 +207,19 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const code = request.body?.code;
     if (typeof code !== 'string' || !duelInviteCodePattern.test(code)) return reply.code(400).send();
-    const created = await inviteTransaction(pool, async db => {
+    const created = await duelTransaction(pool, async db => {
       const { rowCount } = await db.query(
         "SELECT id FROM players WHERE id=$1 AND provider='max' AND NOT banned FOR UPDATE", [sub]);
       if (!rowCount) return { status: 403 } as const;
-      const { rows: [existing] } = await db.query<{ battle_id: string; expires_in_ms: number }>(
-        `SELECT battle_id, EXTRACT(epoch FROM expires_at-clock_timestamp())::float8 * 1000 AS expires_in_ms
-         FROM duel_invites WHERE creator_id=$1 AND code=$2`, [sub, code]);
-      if (existing) return existing.expires_in_ms > 0 ? { status: 200, invite: existing } as const : { status: 410 } as const;
+      const { rows: [existing] } = await db.query<{ battle_id: string; expires_in_ms: number; started: boolean }>(
+        `SELECT i.battle_id, EXTRACT(epoch FROM i.expires_at-clock_timestamp())::float8 * 1000 AS expires_in_ms,
+           EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+           OR EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id) AS started
+         FROM duel_invites i WHERE i.creator_id=$1 AND i.code=$2`, [sub, code]);
+      if (existing) {
+        const { started, ...invite } = existing;
+        return started || invite.expires_in_ms > 0 ? { status: 200, invite } as const : { status: 410 } as const;
+      }
       const mapId = mapIds[randomInt(mapIds.length)];
       const { rows: [invite] } = await db.query(
         `INSERT INTO duel_invites (creator_id, code, expires_at, map_id)

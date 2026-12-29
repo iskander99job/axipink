@@ -1,0 +1,1084 @@
+{
+  "id": "24d3194e-c6ab-4940-8b76-1e0036fda24e",
+  "prevId": "0ac77e6e-00bb-4602-bcae-0697b7ddcf07",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.active_battles": {
+      "name": "active_battles",
+      "schema": "",
+      "columns": {
+        "battle_id": {
+          "name": "battle_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_1_id": {
+          "name": "player_1_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_2_id": {
+          "name": "player_2_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "active_battles_battle_id_duel_invites_battle_id_fk": {
+          "name": "active_battles_battle_id_duel_invites_battle_id_fk",
+          "tableFrom": "active_battles",
+          "tableTo": "duel_invites",
+          "columnsFrom": [
+            "battle_id"
+          ],
+          "columnsTo": [
+            "battle_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "active_battles_player_1_id_players_id_fk": {
+          "name": "active_battles_player_1_id_players_id_fk",
+          "tableFrom": "active_battles",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_1_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "active_battles_player_2_id_players_id_fk": {
+          "name": "active_battles_player_2_id_players_id_fk",
+          "tableFrom": "active_battles",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "active_battles_mode_check": {
+          "name": "active_battles_mode_check",
+          "value": "\"active_battles\".\"mode\" = 'friend'"
+        },
+        "active_battles_distinct_players": {
+          "name": "active_battles_distinct_players",
+          "value": "\"active_battles\".\"player_1_id\" <> \"active_battles\".\"player_2_id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.battle_history": {
+      "name": "battle_history",
+      "schema": "",
+      "columns": {
+        "battle_id": {
+          "name": "battle_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_1_id": {
+          "name": "player_1_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_2_id": {
+          "name": "player_2_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "winner_id": {
+          "name": "winner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finish_reason": {
+          "name": "finish_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "battle_result": {
+          "name": "battle_result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "battle_history_battle_id_duel_invites_battle_id_fk": {
+          "name": "battle_history_battle_id_duel_invites_battle_id_fk",
+          "tableFrom": "battle_history",
+          "tableTo": "duel_invites",
+          "columnsFrom": [
+            "battle_id"
+          ],
+          "columnsTo": [
+            "battle_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "battle_history_player_1_id_players_id_fk": {
+          "name": "battle_history_player_1_id_players_id_fk",
+          "tableFrom": "battle_history",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_1_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "battle_history_player_2_id_players_id_fk": {
+          "name": "battle_history_player_2_id_players_id_fk",
+          "tableFrom": "battle_history",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "battle_history_mode_check": {
+          "name": "battle_history_mode_check",
+          "value": "\"battle_history\".\"mode\" = 'friend'"
+        },
+        "battle_history_distinct_players": {
+          "name": "battle_history_distinct_players",
+          "value": "\"battle_history\".\"player_1_id\" <> \"battle_history\".\"player_2_id\""
+        },
+        "battle_history_winner_check": {
+          "name": "battle_history_winner_check",
+          "value": "\"battle_history\".\"winner_id\" IN (\"battle_history\".\"player_1_id\", \"battle_history\".\"player_2_id\")"
+        },
+        "battle_history_reason_check": {
+          "name": "battle_history_reason_check",
+          "value": "\"battle_history\".\"finish_reason\" IN (\n    'victory', 'draw', 'surrender', 'reconnect_timeout', 'both_reconnect_timeout', 'technical_interruption', 'legacy_unknown'\n  )"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.duel_invites": {
+      "name": "duel_invites",
+      "schema": "",
+      "columns": {
+        "battle_id": {
+          "name": "battle_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creator_id": {
+          "name": "creator_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opponent_id": {
+          "name": "opponent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "duel_invites_creator_expiry": {
+          "name": "duel_invites_creator_expiry",
+          "columns": [
+            {
+              "expression": "creator_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "duel_invites_creator_id_players_id_fk": {
+          "name": "duel_invites_creator_id_players_id_fk",
+          "tableFrom": "duel_invites",
+          "tableTo": "players",
+          "columnsFrom": [
+            "creator_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "duel_invites_opponent_id_players_id_fk": {
+          "name": "duel_invites_opponent_id_players_id_fk",
+          "tableFrom": "duel_invites",
+          "tableTo": "players",
+          "columnsFrom": [
+            "opponent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "duel_invites_code_key": {
+          "name": "duel_invites_code_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "duel_invites_opponent_id_check": {
+          "name": "duel_invites_opponent_id_check",
+          "value": "\"duel_invites\".\"opponent_id\" <> \"duel_invites\".\"creator_id\""
+        },
+        "duel_invites_code_check": {
+          "name": "duel_invites_code_check",
+          "value": "\"duel_invites\".\"code\" ~ '^duel_[0-9a-f]{32}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.fighter_skins": {
+      "name": "fighter_skins",
+      "schema": "",
+      "columns": {
+        "fighter_key": {
+          "name": "fighter_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_coins": {
+          "name": "price_coins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_rank_id": {
+          "name": "min_rank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fighter_skins_fighter_key_fighters_fighter_key_fk": {
+          "name": "fighter_skins_fighter_key_fighters_fighter_key_fk",
+          "tableFrom": "fighter_skins",
+          "tableTo": "fighters",
+          "columnsFrom": [
+            "fighter_key"
+          ],
+          "columnsTo": [
+            "fighter_key"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fighter_skins_min_rank_id_ranks_id_fk": {
+          "name": "fighter_skins_min_rank_id_ranks_id_fk",
+          "tableFrom": "fighter_skins",
+          "tableTo": "ranks",
+          "columnsFrom": [
+            "min_rank_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fighter_skins_pkey": {
+          "name": "fighter_skins_pkey",
+          "columns": [
+            "fighter_key",
+            "number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fighter_skins_number_check": {
+          "name": "fighter_skins_number_check",
+          "value": "\"fighter_skins\".\"number\" > 0"
+        },
+        "fighter_skins_price_coins_check": {
+          "name": "fighter_skins_price_coins_check",
+          "value": "\"fighter_skins\".\"price_coins\" >= 0"
+        },
+        "fighter_skins_check": {
+          "name": "fighter_skins_check",
+          "value": "\"fighter_skins\".\"number\" <> 1 OR (\"fighter_skins\".\"price_coins\" = 0 AND \"fighter_skins\".\"min_rank_id\" = 1)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.fighters": {
+      "name": "fighters",
+      "schema": "",
+      "columns": {
+        "fighter_key": {
+          "name": "fighter_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_coins": {
+          "name": "price_coins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_rank_id": {
+          "name": "min_rank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fighters_min_rank_id_ranks_id_fk": {
+          "name": "fighters_min_rank_id_ranks_id_fk",
+          "tableFrom": "fighters",
+          "tableTo": "ranks",
+          "columnsFrom": [
+            "min_rank_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fighters_price_coins_check": {
+          "name": "fighters_price_coins_check",
+          "value": "\"fighters\".\"price_coins\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.player_fighter_skins": {
+      "name": "player_fighter_skins",
+      "schema": "",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fighter_key": {
+          "name": "fighter_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_selected": {
+          "name": "is_selected",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "player_fighter_skins_selected_uidx": {
+          "name": "player_fighter_skins_selected_uidx",
+          "columns": [
+            {
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fighter_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"player_fighter_skins\".\"is_selected\" = true",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "player_fighter_skins_player_id_fighter_key_fkey": {
+          "name": "player_fighter_skins_player_id_fighter_key_fkey",
+          "tableFrom": "player_fighter_skins",
+          "tableTo": "player_fighters",
+          "columnsFrom": [
+            "player_id",
+            "fighter_key"
+          ],
+          "columnsTo": [
+            "player_id",
+            "fighter_key"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_fighter_skins_fighter_key_number_fkey": {
+          "name": "player_fighter_skins_fighter_key_number_fkey",
+          "tableFrom": "player_fighter_skins",
+          "tableTo": "fighter_skins",
+          "columnsFrom": [
+            "fighter_key",
+            "number"
+          ],
+          "columnsTo": [
+            "fighter_key",
+            "number"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "player_fighter_skins_pkey": {
+          "name": "player_fighter_skins_pkey",
+          "columns": [
+            "player_id",
+            "fighter_key",
+            "number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "player_fighter_skins_number_check": {
+          "name": "player_fighter_skins_number_check",
+          "value": "\"player_fighter_skins\".\"number\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.player_fighters": {
+      "name": "player_fighters",
+      "schema": "",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fighter_key": {
+          "name": "fighter_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_selected": {
+          "name": "is_selected",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "player_fighters_selected_uidx": {
+          "name": "player_fighters_selected_uidx",
+          "columns": [
+            {
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"player_fighters\".\"is_selected\" = true",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "player_fighters_player_id_players_id_fk": {
+          "name": "player_fighters_player_id_players_id_fk",
+          "tableFrom": "player_fighters",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_fighters_fighter_key_fighters_fighter_key_fk": {
+          "name": "player_fighters_fighter_key_fighters_fighter_key_fk",
+          "tableFrom": "player_fighters",
+          "tableTo": "fighters",
+          "columnsFrom": [
+            "fighter_key"
+          ],
+          "columnsTo": [
+            "fighter_key"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "player_fighters_pkey": {
+          "name": "player_fighters_pkey",
+          "columns": [
+            "player_id",
+            "fighter_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.player_weapons": {
+      "name": "player_weapons",
+      "schema": "",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "weapon_key": {
+          "name": "weapon_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extra_uses": {
+          "name": "extra_uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "player_weapons_player_id_players_id_fk": {
+          "name": "player_weapons_player_id_players_id_fk",
+          "tableFrom": "player_weapons",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_weapons_weapon_key_level_fkey": {
+          "name": "player_weapons_weapon_key_level_fkey",
+          "tableFrom": "player_weapons",
+          "tableTo": "weapon_levels",
+          "columnsFrom": [
+            "weapon_key",
+            "level"
+          ],
+          "columnsTo": [
+            "weapon_key",
+            "level"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "player_weapons_pkey": {
+          "name": "player_weapons_pkey",
+          "columns": [
+            "player_id",
+            "weapon_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "player_weapons_extra_uses_check": {
+          "name": "player_weapons_extra_uses_check",
+          "value": "\"player_weapons\".\"extra_uses\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.players": {
+      "name": "players",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_user_id": {
+          "name": "provider_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nickname": {
+          "name": "nickname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "avatar_url": {
+          "name": "avatar_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "xp": {
+          "name": "xp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "coins": {
+          "name": "coins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "banned": {
+          "name": "banned",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "players_provider_provider_user_id_key": {
+          "name": "players_provider_provider_user_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "provider",
+            "provider_user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "players_xp_check": {
+          "name": "players_xp_check",
+          "value": "\"players\".\"xp\" >= 0"
+        },
+        "players_coins_check": {
+          "name": "players_coins_check",
+          "value": "\"players\".\"coins\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ranks": {
+      "name": "ranks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_en": {
+          "name": "name_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_ru": {
+          "name": "name_ru",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_xp": {
+          "name": "min_xp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_hp": {
+          "name": "max_hp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "icon": {
+          "name": "icon",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ranks_code_key": {
+          "name": "ranks_code_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        },
+        "ranks_min_xp_key": {
+          "name": "ranks_min_xp_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "min_xp"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ranks_min_xp_check": {
+          "name": "ranks_min_xp_check",
+          "value": "\"ranks\".\"min_xp\" >= 0"
+        },
+        "ranks_max_hp_check": {
+          "name": "ranks_max_hp_check",
+          "value": "\"ranks\".\"max_hp\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.weapon_levels": {
+      "name": "weapon_levels",
+      "schema": "",
+      "columns": {
+        "weapon_key": {
+          "name": "weapon_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_coins": {
+          "name": "price_coins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_rank_id": {
+          "name": "min_rank_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "weapon_levels_weapon_key_weapons_weapon_key_fk": {
+          "name": "weapon_levels_weapon_key_weapons_weapon_key_fk",
+          "tableFrom": "weapon_levels",
+          "tableTo": "weapons",
+          "columnsFrom": [
+            "weapon_key"
+          ],
+          "columnsTo": [
+            "weapon_key"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "weapon_levels_min_rank_id_ranks_id_fk": {
+          "name": "weapon_levels_min_rank_id_ranks_id_fk",
+          "tableFrom": "weapon_levels",
+          "tableTo": "ranks",
+          "columnsFrom": [
+            "min_rank_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "weapon_levels_pkey": {
+          "name": "weapon_levels_pkey",
+          "columns": [
+            "weapon_key",
+            "level"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "weapon_levels_level_check": {
+          "name": "weapon_levels_level_check",
+          "value": "\"weapon_levels\".\"level\" >= 1"
+        },
+        "weapon_levels_price_coins_check": {
+          "name": "weapon_levels_price_coins_check",
+          "value": "\"weapon_levels\".\"price_coins\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.weapons": {
+      "name": "weapons",
+      "schema": "",
+      "columns": {
+        "weapon_key": {
+          "name": "weapon_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "base_uses": {
+          "name": "base_uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_uses": {
+          "name": "max_uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extra_use_price_coins": {
+          "name": "extra_use_price_coins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "weapons_base_uses_check": {
+          "name": "weapons_base_uses_check",
+          "value": "\"weapons\".\"base_uses\" = 1"
+        },
+        "weapons_check": {
+          "name": "weapons_check",
+          "value": "\n    (\"weapons\".\"base_uses\" IS NULL AND \"weapons\".\"max_uses\" IS NULL AND \"weapons\".\"extra_use_price_coins\" IS NULL) OR\n    (\"weapons\".\"base_uses\" IS NOT NULL AND \"weapons\".\"max_uses\" IS NOT NULL AND \"weapons\".\"max_uses\" > \"weapons\".\"base_uses\"\n      AND \"weapons\".\"extra_use_price_coins\" IS NOT NULL AND \"weapons\".\"extra_use_price_coins\" > 0)\n  "
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

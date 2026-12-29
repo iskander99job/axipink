@@ -2,6 +2,8 @@ import { hasWeaponLevel } from '../src/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
 import type { Pool, PoolClient } from 'pg';
+import { lockDuelPlayers, saveDuelResult } from './db/duel-storage';
+import { databaseErrorCode } from './db/database';
 import type { CreatorRoom } from './duel-room';
 import type { DuelArsenal, MatchInfo } from '../src/network/protocol';
 
@@ -28,10 +30,18 @@ export function clearReturn(id: string, slot: number) { returns.delete(id + ':' 
 const interruption = { kind: interruptedDuel, winnerSlot: null } satisfies DuelResult;
 const failedSaves = new Set<string>();
 
-export async function interruptUnfinishedDuels(pool: Pool) {
-  await pool.query(`UPDATE duel_invites
-    SET battle_result=$1
-    WHERE started_at IS NOT NULL AND battle_result IS NULL`, [interruption]);
+async function interruptActiveDuels(pool: Pool, ids?: readonly string[]) {
+  const { rows } = await pool.query<{ battle_id: string }>(
+    'SELECT battle_id FROM active_battles WHERE $1::uuid[] IS NULL OR battle_id=ANY($1::uuid[]) ORDER BY battle_id',
+    [ids ?? null],
+  );
+  for (const { battle_id } of rows) {
+    await saveDuelResult(pool, battle_id, interruptedDuel, interruption);
+  }
+}
+
+export function interruptUnfinishedDuels(pool: Pool) {
+  return interruptActiveDuels(pool);
 }
 
 // Only the room that exhausted both saves may flag its match. A missing local
@@ -45,11 +55,9 @@ export function interruptFailedSaves(pool: Pool) {
   if (flushing || !failedSaves.size) return flushing;
   const ids = [...failedSaves];
   // A timed-out save may have committed the result and rewards already.
-  flushing = pool.query(`UPDATE duel_invites SET battle_result=$1
-    WHERE battle_id=ANY($2::uuid[]) AND started_at IS NOT NULL AND battle_result IS NULL`,
-    [interruption, ids])
+  flushing = interruptActiveDuels(pool, ids)
     .then(() => { for (const id of ids) failedSaves.delete(id); })
-    .catch(error => console.error('Ошибка технического завершения дуэлей', error))
+    .catch(error => console.error(`Ошибка технического завершения дуэлей (${databaseErrorCode(error)}).`))
     .finally(() => { flushing = undefined; });
   return flushing;
 }
@@ -79,10 +87,11 @@ function getRoom(id: string) {
   return room;
 }
 
-export async function reserveCreatorRoom(id: string, slot: number, profile: DuelProfile) {
+export async function reserveCreatorRoom(id: string, slot: number, profile: DuelProfile, started: boolean) {
   const deadline = returnDeadline(id, slot);
   if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
-  const listing = await getRoom(id);
+  const listing = await (started ? rooms.get(id) : getRoom(id));
+  if (!listing) throw Error('Матч уже недействителен.');
   const room = matchMaker.getLocalRoomById(listing.roomId) as CreatorRoom | undefined;
   if (!room) throw Error('Матч уже недействителен.');
   return room.reserveParticipant(listing, slot, profile);
@@ -95,8 +104,10 @@ export async function loadCreatorDuel(pool: Pool, id: string): Promise<{
     `SELECT i.expires_at, i.map_id, p.nickname, p.xp, p.avatar_url, r.nickname AS rival,
       r.xp AS rival_xp, r.avatar_url AS rival_avatar
      FROM duel_invites i JOIN players p ON p.id=i.creator_id
-     LEFT JOIN players r ON r.id=i.opponent_id WHERE i.battle_id=$1 AND i.battle_result IS NULL
-     AND i.started_at IS NULL AND i.expires_at>now()`, [id]);
+     LEFT JOIN players r ON r.id=i.opponent_id
+     WHERE i.battle_id=$1 AND i.expires_at>clock_timestamp()
+       AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+       AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [id]);
   if (!row) throw Error('Матч уже недействителен.');
   return {
     expiresAt: Number(row.expires_at),
@@ -128,7 +139,11 @@ async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: D
 
 export async function readDuelArsenal(pool: Pool, id: string) {
   const { rows: [invite] } = await pool.query<DuelParticipants>(
-    'SELECT creator_id, opponent_id FROM duel_invites WHERE battle_id=$1', [id],
+    `SELECT COALESCE(a.player_1_id, i.creator_id) AS creator_id,
+       COALESCE(a.player_2_id, i.opponent_id) AS opponent_id
+     FROM duel_invites i LEFT JOIN active_battles a USING (battle_id)
+     WHERE i.battle_id=$1 AND (a.battle_id IS NOT NULL OR i.expires_at>clock_timestamp())
+       AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [id],
   );
   if (!invite) throw Error('Матч уже недействителен.');
   return readArsenal(pool, invite);
@@ -138,13 +153,13 @@ export async function inspectDuelBusy(db: Pool | PoolClient, id: string) {
   const { rows } = await db.query<DuelParticipants & { battle_id: string | null;
     busy_creator: string | null; busy_opponent: string | null }>(`
     SELECT i.creator_id, i.opponent_id, active.battle_id,
-      active.creator_id AS busy_creator, active.opponent_id AS busy_opponent
+      active.player_1_id AS busy_creator, active.player_2_id AS busy_opponent
     FROM duel_invites i
-    LEFT JOIN duel_invites active ON active.battle_id <> i.battle_id
-      AND active.started_at IS NOT NULL AND active.battle_result IS NULL
-      AND (active.creator_id IN (i.creator_id, i.opponent_id) OR active.opponent_id IN (i.creator_id, i.opponent_id))
-    WHERE i.battle_id=$1 AND i.started_at IS NULL AND i.battle_result IS NULL
-      AND i.expires_at>clock_timestamp()`, [id]);
+    LEFT JOIN active_battles active ON active.battle_id <> i.battle_id
+      AND (active.player_1_id IN (i.creator_id, i.opponent_id) OR active.player_2_id IN (i.creator_id, i.opponent_id))
+    WHERE i.battle_id=$1 AND i.expires_at>clock_timestamp()
+      AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
+      AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [id]);
   const invite = rows[0];
   if (!invite) return { expired: true } as const;
   const busy = [invite.creator_id, invite.opponent_id].map(player => player && rows.find(row =>
@@ -156,15 +171,19 @@ export async function inspectDuelStart(pool: Pool, id: string, current: () => bo
   confirmed: (arsenal: DuelArsenal) => boolean) {
   const db = await pool.connect();
   let committed = false;
+  let discard = false;
   try {
     await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const { rows: [invite] } = await db.query<DuelParticipants>(`
       SELECT creator_id, opponent_id FROM duel_invites
-      WHERE battle_id=$1 AND started_at IS NULL AND battle_result IS NULL AND expires_at>clock_timestamp() FOR UPDATE`, [id]);
+      WHERE battle_id=$1 FOR UPDATE`, [id]);
     if (!invite) return { expired: true };
     const participants = [invite.creator_id, invite.opponent_id];
-    // Shared participants serialize starts regardless of their slot in either duel.
-    await db.query('SELECT id FROM players WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [participants]);
+    if (invite.opponent_id) {
+      // Shared participants serialize starts regardless of their slot in either duel.
+      const profiles = await lockDuelPlayers(db, [invite.creator_id, invite.opponent_id]);
+      if (profiles.some(profile => profile.banned || profile.provider !== 'max')) return { expired: true };
+    }
     const occupancy = await inspectDuelBusy(db, id);
     if (occupancy.expired) return occupancy;
     const { busy } = occupancy;
@@ -185,14 +204,18 @@ export async function inspectDuelStart(pool: Pool, id: string, current: () => bo
     const opponentHealth = health.find(player => player.id === invite.opponent_id);
     if (!creatorHealth || !opponentHealth) throw Error('Ранг участника дуэли недоступен.');
     const fighterMaxHp = [creatorHealth.max_hp, opponentHealth.max_hp] as const;
-    const updated = await db.query('UPDATE duel_invites SET started_at=now() WHERE battle_id=$1 AND expires_at>clock_timestamp()', [id]);
-    if (!updated.rowCount) return { expired: true };
+    const started = await db.query(`
+      INSERT INTO active_battles (battle_id, mode, map_id, player_1_id, player_2_id, started_at)
+      SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp()
+      FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id]);
+    if (started.rowCount !== 1) return { expired: true };
     if (!current() || !confirmed(arsenal)) return { busy, arsenal };
     await db.query('COMMIT');
     committed = true;
     return { busy, arsenal, fighterMaxHp };
   } finally {
     try { if (!committed) await db.query('ROLLBACK'); }
-    finally { db.release(); }
+    catch (error) { discard = true; throw error; }
+    finally { db.release(discard); }
   }
 }

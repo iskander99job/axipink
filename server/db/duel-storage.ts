@@ -1,0 +1,71 @@
+import type { Pool, PoolClient } from 'pg';
+import type { DuelResult } from '../../src/network/duel-config';
+import type { BattleFinishReason } from './schema/battles';
+
+export async function duelTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
+  const db = await pool.connect();
+  let discard = false;
+  try {
+    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    const result = await action(db);
+    await db.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await db.query('ROLLBACK'); } catch { discard = true; }
+    throw error;
+  } finally {
+    db.release(discard);
+  }
+}
+
+// Start and finish lock the invitation first. Finish then locks the active
+// row, and both paths lock the player profiles in UUID order before writes.
+export async function lockDuelPlayers(db: PoolClient, ids: readonly string[]) {
+  const { rows } = await db.query<{ provider: string; banned: boolean }>(
+    'SELECT provider, banned FROM players WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids],
+  );
+  if (rows.length !== 2) throw Error('Не найдены оба профиля участников дуэли.');
+  return rows;
+}
+
+export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFinishReason, 'legacy_unknown'>, result: DuelResult) {
+  return duelTransaction(pool, async db => {
+    await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
+    const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string }>(
+      'SELECT player_1_id, player_2_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id],
+    );
+    if (!active) {
+      // Read after acquiring the lock, so a concurrent commit is visible.
+      const { rows: [saved] } = await db.query<{ matches: boolean }>(
+        'SELECT battle_result=$2::jsonb AND finish_reason=$3 AS matches FROM battle_history WHERE battle_id=$1',
+        [id, result, reason],
+      );
+      return saved ? (saved.matches ? 'confirmed' : 'different') : 'missing';
+    }
+
+    const players = [active.player_1_id, active.player_2_id] as const;
+    const winner = result.winnerSlot === null ? null : players[result.winnerSlot];
+    if (winner === undefined) throw Error('Недопустимый слот победителя.');
+    const rewards = result.kind ? undefined : result.rewards;
+    if (rewards && rewards.length !== 2) throw Error('Не указаны награды для обоих слотов дуэли.');
+    await lockDuelPlayers(db, players);
+
+    const saved = await db.query(`
+      INSERT INTO battle_history (battle_id, mode, map_id, player_1_id, player_2_id, started_at,
+        winner_id, finish_reason, battle_result)
+      SELECT battle_id, mode, map_id, player_1_id, player_2_id, started_at, $2, $3, $4
+      FROM active_battles WHERE battle_id=$1`, [id, winner, reason, result]);
+    if (saved.rowCount !== 1) throw Error('Не удалось записать историю дуэли.');
+    if (rewards) {
+      const [first, second] = rewards;
+      const credited = await db.query(`
+        UPDATE players p SET xp=p.xp+reward.xp, coins=p.coins+reward.coins
+        FROM (VALUES ($1::uuid, $3::int, $4::int), ($2::uuid, $5::int, $6::int)) AS reward(id, xp, coins)
+        WHERE p.id=reward.id`, [...players, first.xp, first.coins, second.xp, second.coins]);
+      if (credited.rowCount !== 2) throw Error('Не удалось начислить награды обоим участникам.');
+    }
+    const removed = await db.query('DELETE FROM active_battles WHERE battle_id=$1', [id]);
+    if (removed.rowCount !== 1) throw Error('Не удалось закрыть активный бой.');
+    return 'confirmed';
+  });
+}
