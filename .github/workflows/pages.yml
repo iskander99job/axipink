@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, ram]
+    branches: [main, balance]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ram'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/balance'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
