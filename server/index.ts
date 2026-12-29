@@ -8,7 +8,6 @@ import { creatorRoom, interruptUnfinishedDuels } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { createPool, schemaErrorDescription } from './db/database';
 import { createDrizzleClient } from './db/drizzle-client';
-import { checkMigrationHistory } from './db/migration-history';
 import { assertStarterCatalogs } from './db/starter-catalogs';
 import { loadMapSources } from './map-sources';
 import { createApi } from './api/index';
@@ -16,7 +15,6 @@ import { createApi } from './api/index';
 const pool = createPool();
 const db = createDrizzleClient(pool);
 try {
-  await checkMigrationHistory(pool);
   await assertStarterCatalogs(db);
 } catch (error) {
   await pool.end();

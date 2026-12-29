@@ -1,16 +1,14 @@
+import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { schemaErrorDescription, withDatabaseMaintenance } from './database';
 import { createDrizzleClient } from './drizzle-client';
-import { checkMigrationHistory, migrationConfig } from './migration-history';
+
+const migrationsFolder = fileURLToPath(new URL('./drizzle/', import.meta.url));
 
 try {
-  await withDatabaseMaintenance(async (client) => {
-    if (await checkMigrationHistory(client, false)) return;
-    await migrate(createDrizzleClient(client), migrationConfig);
-    await checkMigrationHistory(client);
-  });
-  console.log('[postgres] Схема актуальна.');
+  await withDatabaseMaintenance((client) => migrate(createDrizzleClient(client), { migrationsFolder }));
+  console.log('[postgres] Миграции Drizzle завершены.');
 } catch (error) {
-  console.error(`[postgres] Не удалось применить или проверить миграции. ${schemaErrorDescription(error)}`);
+  console.error(`[postgres] Не удалось применить миграции Drizzle. ${schemaErrorDescription(error)}`);
   process.exitCode = 1;
 }
