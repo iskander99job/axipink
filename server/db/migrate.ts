@@ -1,6 +1,6 @@
 import { assertSchema, createPool, migrate, schemaErrorDescription } from './database';
 
-const pool = createPool();
+const pool = createPool('migration');
 try {
   await migrate(pool);
   await assertSchema(pool);

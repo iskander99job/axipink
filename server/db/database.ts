@@ -9,17 +9,31 @@ const rewrittenPlayersChecksum = '3d0ed75da2a6ddcadaa1035e01170a778b9d50265a638a
 
 class SchemaError extends Error {}
 
-export function createPool() {
+function positiveIntegerEnv(name: string, fallback: number) {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+
+  const number = Number(value);
+  // PostgreSQL statement_timeout and Node.js timers use signed 32-bit milliseconds.
+  if (!/^\d+$/.test(value) || !Number.isInteger(number) || number < 1 || number > 2_147_483_647) {
+    throw new Error(`${name} должен быть целым числом от 1 до 2147483647.`);
+  }
+  return number;
+}
+
+export function createPool(mode: 'app' | 'migration' = 'app') {
   try {
     loadEnvFile();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  const migration = mode === 'migration';
+  const prefix = migration ? 'PG_MIGRATION' : 'PG_APP';
   const pool = new pg.Pool({
-    max: 2,
-    connectionTimeoutMillis: 2000,
-    statement_timeout: 3000,
-    query_timeout: 4000,
+    max: positiveIntegerEnv(`${prefix}_POOL_MAX`, migration ? 1 : 2),
+    connectionTimeoutMillis: positiveIntegerEnv(`${prefix}_CONNECT_TIMEOUT_MS`, migration ? 10_000 : 2_000),
+    statement_timeout: positiveIntegerEnv(`${prefix}_STATEMENT_TIMEOUT_MS`, migration ? 120_000 : 3_000),
+    query_timeout: positiveIntegerEnv(`${prefix}_QUERY_TIMEOUT_MS`, migration ? 130_000 : 4_000),
   });
   pool.on('error', (error) => console.error(`[postgres] Ошибка свободного подключения (${databaseErrorCode(error)}).`));
   return pool;

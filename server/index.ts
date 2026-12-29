@@ -7,10 +7,11 @@ import { TerrainPolygons } from '../src/terrain-polygons';
 import { creatorRoom, interruptUnfinishedDuels } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { assertSchema, createPool, schemaErrorDescription } from './db/database';
+import { createDrizzleClient } from './db/drizzle-client';
 import { loadMapSources } from './map-sources';
 import { createApi } from './api/index';
 
-const pool = createPool();
+const { $client: pool } = createDrizzleClient(createPool());
 try {
   await assertSchema(pool);
 } catch (error) {
