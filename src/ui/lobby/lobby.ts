@@ -3,7 +3,7 @@ import {
   clearMaxToken, maxSessionScope, restoreMaxInvitation, restoreMaxToken, saveMaxInvitation, saveMaxToken, type MaxInvitation,
 } from '../../network/max-session';
 import type { BattleClient } from '../../network/battle-client';
-import { DuelAlreadyOpenError, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
+import { DuelAlreadyOpenError, duelConfig, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
 import { duelConfig as battleConfig } from '../../battle/battle-config';
 import type { MissionPlayerProfile } from '../../battle-session';
 import type { BotDifficulty } from '../../battle/bot-config';
@@ -910,6 +910,10 @@ async function playMission(difficulty: BotDifficulty) {
     openDeferredDuel();
   }
 }
+
+const victory = duelConfig.rewards.winner;
+modes.querySelector('[data-duel-reward="coins"]')!.textContent = `+${victory.coins}`;
+modes.querySelector('[data-duel-reward="xp"]')!.textContent = `+${victory.xp} XP`;
 
 for (const button of missions) {
   const difficulty = button.dataset.difficulty as BotDifficulty;

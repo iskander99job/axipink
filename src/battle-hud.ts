@@ -447,7 +447,7 @@ export class BattleHud {
       this.winArt.hidden = this.resultText.textContent !== 'Победа';
       this.loseArt.hidden = this.resultText.textContent !== 'Поражение';
       const reward = state.rewards?.[players.findIndex(player => player.id === this.localPlayerId)];
-      if (reward) this.resultText.textContent += ' · ' + rewardText(reward);
+      if (reward && (reward.xp || reward.coins)) this.resultText.textContent += ' · ' + rewardText(reward);
       this.result.hidden = false;
       this.result.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
     }

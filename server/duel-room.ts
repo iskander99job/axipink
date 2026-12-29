@@ -508,7 +508,7 @@ export class CreatorRoom extends Room {
 
     if (!this.rules.surrender(core.participants.players[slot].id)) return false;
     this.tick++;
-    this.finishBattle();
+    this.finishBattle(true);
     return true;
   }
 
@@ -602,17 +602,23 @@ export class CreatorRoom extends Room {
       this.rules.surrender(this.rules.core.participants.players[expired[0]].id);
     } else return true;
     this.tick++;
-    this.finishBattle();
+    this.finishBattle(true);
     return true;
   }
 
-  private finishBattle() {
+  private finishBattle(forfeit = false) {
     const { result, participants } = this.rules.core;
     if (!result) return;
     this.discardMovement();
     const winnerSlot = 'winnerId' in result ? participants.players.findIndex(player => player.id === result.winnerId) : null;
-    const rewards = winnerSlot === null ? undefined : participants.players.map((_, slot) => slot === winnerSlot
-      ? onlineConfig.rewards.winner : onlineConfig.rewards.loser);
+    const payout = onlineConfig.rewards;
+    // A double reconnect timeout also ends in a draw, but earns no reward.
+    const rewards = winnerSlot === null
+      ? (forfeit ? undefined : participants.players.map(() => payout.draw))
+      : participants.players.map((_, slot) => {
+          if (slot === winnerSlot) return payout.winner;
+          return forfeit ? payout.surrender : payout.loser;
+        });
     this.saving = this.saveBattleResult({ winnerSlot, rewards });
   }
 

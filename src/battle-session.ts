@@ -8,7 +8,7 @@ import { DuelRules } from './duel-rules';
 import { BattleHud } from './battle-hud';
 import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
-import { botProfiles } from './battle/bot-config';
+import { botBazookaLevel, botProfiles } from './battle/bot-config';
 import type { BotDifficulty } from './battle/bot-config';
 import { availableWeaponConfigs, bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
 import { rocketWindAcceleration } from './battle/wind-config';
@@ -25,8 +25,9 @@ export interface MissionParameters {
   readonly bot: { readonly maxHp: number; readonly appearance: FighterSelection };
 }
 
-export function prepareMissionArsenal(inventory: readonly BattleInventoryItem[]) {
-  const loadouts = [ownedWeapons(inventory), { bazooka: 1 }] as const;
+export function prepareMissionArsenal(inventory: readonly BattleInventoryItem[], difficulty: BotDifficulty) {
+  const player = ownedWeapons(inventory);
+  const loadouts = [player, { bazooka: botBazookaLevel(difficulty, player.bazooka) }] as const;
   const teleportStock = [teleportUses(inventory), 0] as const;
   const configs = availableWeaponConfigs(loadouts, teleportStock);
   return { inventory, loadouts, teleportStock, configs };

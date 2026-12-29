@@ -11,7 +11,7 @@ export interface BotConfig {
 }
 
 export const easyBot: BotConfig = {
-  healthPercent: [85, 105],
+  healthPercent: [70, 90],
   delay: [0.55, 1.25],
   aimDegreesPerSecond: 55,
   angleError: 4,
@@ -41,7 +41,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
   easy: easyBot,
   medium: {
     ...easyBot,
-    healthPercent: [95, 115],
+    healthPercent: [90, 110],
     angleError: 2.4,
     powerError: 0.055,
     shotAngles: Array.from({ length: 23 }, (_, i) => 78 - i * 5),
@@ -54,7 +54,7 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
   },
   hard: {
     ...easyBot,
-    healthPercent: [105, 125],
+    healthPercent: [110, 125],
     delay: [0.4, 0.9],
     aimDegreesPerSecond: 65,
     angleError: 0.9,
@@ -68,6 +68,11 @@ export const botProfiles: Readonly<Record<BotDifficulty, BotConfig>> = {
     },
   },
 };
+
+export function botBazookaLevel(difficulty: BotDifficulty, playerLevel = 1) {
+  if (difficulty === 'easy') return 1;
+  return difficulty === 'hard' ? Math.min(playerLevel + 1, 3) : playerLevel;
+}
 
 export function rollBotMaxHp(playerMaxHp: number, difficulty: BotDifficulty) {
   const [minPercent, maxPercent] = botProfiles[difficulty].healthPercent;
