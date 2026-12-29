@@ -2,7 +2,7 @@ import { hasWeaponLevel } from '../src/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../src/weapon-config';
 import { matchMaker } from '@colyseus/core';
 import type { Pool, PoolClient } from 'pg';
-import { lockDuelPlayers, saveDuelResult } from './db/duel-storage';
+import { checkoutDuelClient, lockDuelPlayers, saveDuelResult } from './db/duel-storage';
 import { databaseErrorCode } from './db/database';
 import type { CreatorRoom } from './duel-room';
 import type { DuelArsenal, MatchInfo } from '../src/network/protocol';
@@ -60,6 +60,39 @@ export function interruptFailedSaves(pool: Pool) {
     .catch(error => console.error(`Ошибка технического завершения дуэлей (${databaseErrorCode(error)}).`))
     .finally(() => { flushing = undefined; });
   return flushing;
+}
+
+type FailedStart = { battleId: string; attemptId: string; running?: Promise<void> };
+const failedStarts = new Map<string, FailedStart>();
+
+function reconcileFailedStart(pool: Pool, key: string, job: FailedStart) {
+  if (failedStarts.get(key) !== job) return;
+  const { battleId, attemptId } = job;
+  const context = { battle_id: battleId, start_attempt_id: attemptId };
+  job.running ??= saveDuelResult(pool, battleId, interruptedDuel, interruption, attemptId)
+    .then(outcome => {
+      console.info('Сверка старта дуэли', { ...context, outcome: outcome === 'confirmed' ? 'interrupted' : outcome });
+      failedStarts.delete(key);
+    })
+    .catch(error => {
+      console.error('Сверка старта дуэли', { ...context, outcome: 'retry', code: databaseErrorCode(error) });
+    })
+    .finally(() => { job.running = undefined; });
+  return job.running;
+}
+
+export function queueFailedDuelStart(pool: Pool, battleId: string, attemptId: string) {
+  const key = battleId + ':' + attemptId;
+  if (failedStarts.has(key)) return;
+  const job = { battleId, attemptId };
+  failedStarts.set(key, job);
+  void reconcileFailedStart(pool, key, job);
+}
+
+export async function reconcileFailedDuelStarts(pool: Pool) {
+  for (const [key, job] of [...failedStarts]) {
+    await reconcileFailedStart(pool, key, job);
+  }
 }
 
 export async function surrenderCreatorDuel(id: string, slot: number) {
@@ -167,11 +200,14 @@ export async function inspectDuelBusy(db: Pool | PoolClient, id: string) {
   return { busy };
 }
 
-export async function inspectDuelStart(pool: Pool, id: string, current: () => boolean,
+export type DuelStartAttempt = {
+  readonly id: string;
+  phase: 'before_commit' | 'commit_pending' | 'committed';
+};
+
+export async function inspectDuelStart(pool: Pool, id: string, attempt: DuelStartAttempt, current: () => boolean,
   confirmed: (arsenal: DuelArsenal) => boolean) {
-  const db = await pool.connect();
-  let committed = false;
-  let discard = false;
+  const { db, release } = await checkoutDuelClient(pool);
   try {
     await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const { rows: [invite] } = await db.query<DuelParticipants>(`
@@ -205,17 +241,23 @@ export async function inspectDuelStart(pool: Pool, id: string, current: () => bo
     if (!creatorHealth || !opponentHealth) throw Error('Ранг участника дуэли недоступен.');
     const fighterMaxHp = [creatorHealth.max_hp, opponentHealth.max_hp] as const;
     const started = await db.query(`
-      INSERT INTO active_battles (battle_id, mode, map_id, player_1_id, player_2_id, started_at)
-      SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp()
-      FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id]);
+      INSERT INTO active_battles (battle_id, mode, map_id, player_1_id, player_2_id, started_at, start_attempt_id)
+      SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp(), $2
+      FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id, attempt.id]);
     if (started.rowCount !== 1) return { expired: true };
     if (!current() || !confirmed(arsenal)) return { busy, arsenal };
-    await db.query('COMMIT');
-    committed = true;
+    attempt.phase = 'commit_pending';
+    const commit = await db.query('COMMIT');
+    if (commit.command === 'ROLLBACK') attempt.phase = 'before_commit';
+    if (commit.command !== 'COMMIT') throw Error('Старт дуэли не зафиксирован.');
+    attempt.phase = 'committed';
     return { busy, arsenal, fighterMaxHp };
   } finally {
-    try { if (!committed) await db.query('ROLLBACK'); }
+    // When the COMMIT reply is lost, close the connection and let reconciliation
+    // determine the outcome after locking the invitation on another session.
+    let discard = attempt.phase === 'commit_pending';
+    try { if (attempt.phase === 'before_commit') await db.query('ROLLBACK'); }
     catch (error) { discard = true; throw error; }
-    finally { db.release(discard); }
+    finally { release(discard); }
   }
 }

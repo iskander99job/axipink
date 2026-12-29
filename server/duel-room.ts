@@ -29,7 +29,8 @@ import { databaseErrorCode } from './db/database';
 import type { BattleFinishReason } from './db/schema/battles';
 import {
   inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel,
-  readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, type DuelProfile,
+  readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, queueFailedDuelStart,
+  type DuelProfile, type DuelStartAttempt,
 } from './creator-duel';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
@@ -80,6 +81,7 @@ export class CreatorRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 80;
   private markingStart = false;
+  private closing = false;
   private inviteId!: string;
   private mapId!: MapId;
   private pool!: Pool;
@@ -168,6 +170,7 @@ export class CreatorRoom extends Room {
       else if (this.resumeSeat(seat)) this.syncSeat(seat);
     });
     this.clock.setInterval(() => {
+      if (this.closing) return;
       if (!this.started && this.clients.length) void this.tryStart();
       for (const seat of this.seats.values()) {
         if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= presenceTimeoutMs) {
@@ -183,8 +186,13 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
+  override disconnect(closeCode?: number) {
+    this.closing = true;
+    return super.disconnect(closeCode);
+  }
+
   private expireInvite() {
-    if (this.started) return;
+    if (this.started || this.closing) return;
     if (this.markingStart) {
       // The INSERT may precede the deadline even if its COMMIT reply follows it.
       this.inviteTimeout = this.clock.setTimeout(() => this.expireInvite(), 1000);
@@ -194,7 +202,7 @@ export class CreatorRoom extends Room {
   }
 
   async reserveParticipant(listing: Awaited<ReturnType<typeof matchMaker.createRoom>>, slot: number, profile: DuelProfile) {
-    if (this.rules.finished) return;
+    if (this.closing || this.rules.finished) return;
     const pending = this.reservations.get(slot);
     if (pending && (pending.reserving || this.hasReservedSeat(pending.sessionId))) return;
     const previous = [...this.seats.values()].find(seat => seat.slot === slot);
@@ -211,13 +219,17 @@ export class CreatorRoom extends Room {
     }
     try {
       if (previous) await this.retireSeat(previous);
-      if (this.rules.finished) {
+      if (this.closing || this.rules.finished) {
         this.reservations.delete(slot);
         return;
       }
       const deadline = returnDeadline(this.inviteId, slot);
       if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
       const ticket = await matchMaker.reserveSeatFor(listing, {}, { sessionId, slot, profile });
+      if (this.closing) {
+        this.reservations.delete(slot);
+        return;
+      }
       reservation.reserving = false;
       return ticket;
     } catch (error) {
@@ -226,7 +238,7 @@ export class CreatorRoom extends Room {
     } finally {
       if (keepRoom) {
         this.retiringBeforeStart--;
-        if (!this.retiringBeforeStart && !this.started && !this.markingStart) this.autoDispose = true;
+        if (!this.closing && !this.retiringBeforeStart && !this.started && !this.markingStart) this.autoDispose = true;
       }
     }
   }
@@ -244,7 +256,7 @@ export class CreatorRoom extends Room {
 
   onJoin(client: Client) {
     const auth = client.auth as { slot: number; profile: DuelProfile } | undefined;
-    if (!auth || !(client instanceof WebSocketClient) || this.reservations.get(auth.slot)?.sessionId !== client.sessionId ||
+    if (this.closing || !auth || !(client instanceof WebSocketClient) || this.reservations.get(auth.slot)?.sessionId !== client.sessionId ||
         [...this.seats.values()].some(entry => entry.slot === auth.slot)) {
       client.leave(duelAlreadyOpenCloseCode);
       return;
@@ -269,13 +281,14 @@ export class CreatorRoom extends Room {
 
   private seatFor(client: Client) {
     const seat = this.seats.get(client.sessionId);
-    return seat?.client === client ? seat : undefined;
+    return !this.closing && seat?.client === client ? seat : undefined;
   }
 
   private removeSeat(client: Client) {
-    const seat = this.seatFor(client);
-    if (!seat) return;
+    const seat = this.seats.get(client.sessionId);
+    if (seat?.client !== client) return;
     this.seats.delete(client.sessionId);
+    if (this.closing) return;
     if (!this.started && this.weaponOffer) {
       const { version } = this.weaponOffer;
       this.weaponOffer = undefined;
@@ -410,23 +423,28 @@ export class CreatorRoom extends Room {
   }
 
   private async tryStart() {
-    if (this.started || this.markingStart || !this.seats.size) return;
+    if (this.closing || this.started || this.markingStart || !this.seats.size) return;
     const pair = [...this.seats.values()];
     const current = () => pair.length === 2 && pair.every(seat =>
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
     const selective = pair.some(seat => seat.selectiveAssets);
     const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
     this.markingStart = true;
+    let attempt: DuelStartAttempt | undefined;
+    let failureCode: string | undefined;
     try {
       if (!current() || ((this.weaponOffer || !selective) && !bothReady())) {
         const status = await inspectDuelBusy(this.pool, this.inviteId);
+        if (this.closing) return;
         if (status.expired) await this.disconnect(inviteExpiredCloseCode);
         else this.sendBusyStatus(status.busy);
         return;
       }
       this.autoDispose = false;
-      const status = await inspectDuelStart(this.pool, this.inviteId, current,
+      attempt = { id: randomUUID(), phase: 'before_commit' };
+      const status = await inspectDuelStart(this.pool, this.inviteId, attempt, current,
         arsenal => bothReady() && (!selective || this.sameArsenal(arsenal) === true));
+      if (this.closing) return;
       if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
       if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
       this.sendBusyStatus(status.busy);
@@ -453,13 +471,24 @@ export class CreatorRoom extends Room {
           rememberDisconnect(this.inviteId, slot);
         }
       }
-      this.started = true;
       this.publish();
-    } catch {
-      void this.disconnect();
+      if (!this.closing) this.started = true;
+    } catch (error) {
+      failureCode = databaseErrorCode(error);
+      if (!this.closing) void this.disconnect();
     } finally {
       this.markingStart = false;
-      if (!this.started && !this.retiringBeforeStart) this.autoDispose = true;
+      if (!this.closing && !this.started && !this.retiringBeforeStart) this.autoDispose = true;
+
+      // The async start owns this context even if onDispose already ran.
+      // inspectDuelStart releases its connection before returning or throwing.
+      if (attempt && this.closing && !this.started && (failureCode || attempt.phase !== 'before_commit')) {
+        console.error('Старт дуэли прекращён', {
+          battle_id: this.inviteId, start_attempt_id: attempt.id,
+          stage: attempt.phase === 'committed' ? 'room_setup' : attempt.phase, code: failureCode ?? 'ROOM_CLOSED',
+        });
+        if (attempt.phase !== 'before_commit') queueFailedDuelStart(this.pool, this.inviteId, attempt.id);
+      }
     }
   }
 
@@ -517,7 +546,7 @@ export class CreatorRoom extends Room {
 
   private surrenderSlot(slot: number) {
     const { core } = this.rules;
-    if (!this.started || this.rules.finished) return false;
+    if (this.closing || !this.started || this.rules.finished) return false;
 
     const now = Date.now();
     const opponentDeadline = returnDeadline(this.inviteId, 1 - slot);
@@ -584,7 +613,7 @@ export class CreatorRoom extends Room {
   }
 
   private advance() {
-    if (!this.started || this.rules.finished || this.waitForOnlinePlayers()) return;
+    if (this.closing || !this.started || this.rules.finished || this.waitForOnlinePlayers()) return;
     this.tick++;
     const previous = this.rules.core.turn.playerId;
     let consumedInput = false;
@@ -728,6 +757,7 @@ export class CreatorRoom extends Room {
   }
 
   onDispose() {
+    this.closing = true;
     releaseCreatorRoom(this.inviteId);
     this.unsubscribeTerrain?.();
     this.physics?.dispose();

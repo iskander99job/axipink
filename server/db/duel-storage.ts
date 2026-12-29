@@ -2,19 +2,41 @@ import type { Pool, PoolClient } from 'pg';
 import type { DuelResult } from '../../src/network/duel-config';
 import type { BattleFinishReason } from './schema/battles';
 
-export async function duelTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
+export async function checkoutDuelClient(pool: Pool) {
   const db = await pool.connect();
+  let disconnected = false;
+  // pg removes its idle error listener while a client is checked out. A
+  // socket error rejects the query and also emits an error on the client.
+  const connectionLost = () => { disconnected = true; };
+  db.on('error', connectionLost);
+  return {
+    db,
+    release(discard: boolean) {
+      db.release(discard || disconnected);
+      db.off('error', connectionLost);
+    },
+  };
+}
+
+export async function duelTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
+  const { db, release } = await checkoutDuelClient(pool);
   let discard = false;
+  let commitSent = false;
   try {
     await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const result = await action(db);
-    await db.query('COMMIT');
+    commitSent = true;
+    const commit = await db.query('COMMIT');
+    if (commit.command !== 'COMMIT') throw Error('Транзакция дуэли не зафиксирована.');
     return result;
   } catch (error) {
-    try { await db.query('ROLLBACK'); } catch { discard = true; }
+    discard = commitSent;
+    if (!commitSent) {
+      try { await db.query('ROLLBACK'); } catch { discard = true; }
+    }
     throw error;
   } finally {
-    db.release(discard);
+    release(discard);
   }
 }
 
@@ -28,20 +50,26 @@ export async function lockDuelPlayers(db: PoolClient, ids: readonly string[]) {
   return rows;
 }
 
-export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFinishReason, 'legacy_unknown'>, result: DuelResult) {
+export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFinishReason, 'legacy_unknown'>,
+  result: DuelResult, expectedStartAttemptId?: string) {
   return duelTransaction(pool, async db => {
     await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
-    const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string }>(
-      'SELECT player_1_id, player_2_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id],
+    const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string; start_attempt_id: string }>(
+      'SELECT player_1_id, player_2_id, start_attempt_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id],
     );
-    if (!active) {
+    if (!active || expectedStartAttemptId !== undefined) {
       // Read after acquiring the lock, so a concurrent commit is visible.
       const { rows: [saved] } = await db.query<{ matches: boolean }>(
         'SELECT battle_result=$2::jsonb AND finish_reason=$3 AS matches FROM battle_history WHERE battle_id=$1',
         [id, result, reason],
       );
-      return saved ? (saved.matches ? 'confirmed' : 'different') : 'missing';
+      if (saved) {
+        if (expectedStartAttemptId !== undefined) return 'already_finished';
+        return saved.matches ? 'confirmed' : 'different';
+      }
     }
+    if (!active) return 'missing';
+    if (expectedStartAttemptId !== undefined && active.start_attempt_id !== expectedStartAttemptId) return 'other_attempt';
 
     const players = [active.player_1_id, active.player_2_id] as const;
     const winner = result.winnerSlot === null ? null : players[result.winnerSlot];
@@ -64,7 +92,9 @@ export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFin
         WHERE p.id=reward.id`, [...players, first.xp, first.coins, second.xp, second.coins]);
       if (credited.rowCount !== 2) throw Error('Не удалось начислить награды обоим участникам.');
     }
-    const removed = await db.query('DELETE FROM active_battles WHERE battle_id=$1', [id]);
+    const removed = await db.query(
+      'DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2', [id, active.start_attempt_id],
+    );
     if (removed.rowCount !== 1) throw Error('Не удалось закрыть активный бой.');
     return 'confirmed';
   });

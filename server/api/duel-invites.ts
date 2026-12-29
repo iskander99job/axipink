@@ -5,7 +5,7 @@ import { duelTransaction } from '../db/duel-storage';
 import { mapIds } from '../../src/maps';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
 import {
-  canReturn, interruptFailedSaves, reserveCreatorRoom, returnDeadline, surrenderCreatorDuel, type DuelProfile,
+  canReturn, interruptFailedSaves, reconcileFailedDuelStarts, reserveCreatorRoom, returnDeadline, surrenderCreatorDuel, type DuelProfile,
 } from '../creator-duel';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };
@@ -54,13 +54,15 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await cleanExpired();
     timer = setInterval(cleanExpired, 15 * 60_000);
     timer.unref();
-    interruptionTimer = setInterval(() => void interruptFailedSaves(pool), 30_000).unref();
+    interruptionTimer = setInterval(() => {
+      void interruptFailedSaves(pool);
+      void reconcileFailedDuelStarts(pool);
+    }, 30_000).unref();
   });
   api.addHook('onClose', async () => {
     clearInterval(timer);
     clearInterval(interruptionTimer);
-    await interruptFailedSaves(pool);
-    await running;
+    await Promise.all([interruptFailedSaves(pool), reconcileFailedDuelStarts(pool), running]);
   });
 
   async function participant(id: string, player: string) {

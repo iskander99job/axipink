@@ -15,6 +15,13 @@
       "when": 1798524414116,
       "tag": "0001_split_creator_duel",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798535680251,
+      "tag": "0002_duel_start_attempt",
+      "breakpoints": true
     }
   ]
 }

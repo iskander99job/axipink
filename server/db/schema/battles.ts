@@ -18,7 +18,10 @@ function battleColumns() {
   };
 }
 
-export const activeBattles = pgTable('active_battles', battleColumns(), (table) => [
+export const activeBattles = pgTable('active_battles', {
+  ...battleColumns(),
+  startAttemptId: uuid('start_attempt_id').notNull().defaultRandom(),
+}, (table) => [
   check('active_battles_mode_check', sql`${table.mode} = 'friend'`),
   check('active_battles_distinct_players', sql`${table.player1Id} <> ${table.player2Id}`),
 ]);
