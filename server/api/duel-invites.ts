@@ -133,7 +133,7 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool, game: Game
     });
     if (allowed) return { battle_id: id };
     if ((await participant(id, sub))?.result) return { battle_id: id };
-    if (previous || allowed === false) return { battle_id: previous };
+    if (allowed === false) return { battle_id: previous };
     return gameUnavailable(reply);
   });
 

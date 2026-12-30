@@ -30,6 +30,7 @@ export function createGameControl(pool: Pool, secret: string) {
   });
 
   control.post<{ Body: SeatRequest }>('/internal/duels/seat', {
+    bodyLimit: 32_768,
     schema: { body: {
       type: 'object', required: ['id', 'slot', 'started', 'profile'],
       properties: {
