@@ -1,4 +1,4 @@
-import { duelIdPattern } from '../../client/network/duel-config';
+import { duelIdPattern } from '../game/network/duel-config';
 
 export const uuidSchema = { type: 'string', pattern: duelIdPattern.source };
 export const attemptProperties = { id: uuidSchema, attemptId: uuidSchema };

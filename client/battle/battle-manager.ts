@@ -1,4 +1,4 @@
-import type { BattleConfig } from './battle-config';
+import type { BattleConfig } from '../../shared/game/battle/battle-config';
 import { PlayerManager } from './player-manager';
 import { TurnManager } from './turn-manager';
 import { HealthSystem } from './health-system';

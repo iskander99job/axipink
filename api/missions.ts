@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import type { BotDifficulty } from '../client/battle/bot-config';
-import { missionRewards } from '../client/battle/mission-rewards';
+import type { BotDifficulty } from '../shared/game/battle/bot-config';
+import { missionRewards } from '../shared/game/battle/mission-rewards';
 
 export function registerMissions(api: FastifyInstance, pool: Pool) {
   api.post<{ Body: { difficulty?: string } }>('/api/player/missions/reward', async (request, reply) => {

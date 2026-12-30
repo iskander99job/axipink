@@ -1,6 +1,6 @@
 import type { matchMaker } from '@colyseus/core';
 import type { DuelArsenal, MatchInfo } from '../../client/network/protocol';
-import type { DuelResult } from '../../client/network/duel-config';
+import type { DuelResult } from '../game/network/duel-config';
 
 export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl' | 'appearance'>;
 export type DuelOperation = { id: string; slot: number };

@@ -1,4 +1,4 @@
-import { duelIdPattern } from '../client/network/duel-config';
+import { duelIdPattern } from '../shared/game/network/duel-config';
 import { gameControlSecret, servicePort } from '../shared/backend/service-config';
 import { internalOrigin, postInternal } from '../shared/backend/internal-http';
 import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest, SeatResult } from '../shared/backend/game-control-types';

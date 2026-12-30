@@ -1,5 +1,5 @@
 import './dialogs.css';
-import { interruptedDuelMessage } from '../../network/duel-config';
+import { interruptedDuelMessage } from '../../../shared/game/network/duel-config';
 import { keepDialogFocus } from './focus';
 
 const layer = document.querySelector<HTMLElement>('#lobby-popup-layer')!;

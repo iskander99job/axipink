@@ -6,7 +6,7 @@ import { findCover, retreatMoveSeconds } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';
 import { BotShotSearch } from './bot-shot-search';
 import type { Shot, ShotWorld } from './bot-shot-search';
-import type { BotConfig } from './bot-config';
+import type { BotConfig } from '../../shared/game/battle/bot-config';
 
 interface Candidate { shot: Shot; score: number; obstacle: boolean }
 interface MoveShot { move: BotMove; shot: Shot; score: number }

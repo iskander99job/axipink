@@ -3,7 +3,7 @@ import type { BattlePhysics } from './battle-physics';
 import type { BattlePort } from './battle-port';
 import { BattleManager } from './battle/battle-manager';
 import type { BattleAction, BattleEvent, BattleCommand } from './battle/battle-manager';
-import type { BattleConfig } from './battle/battle-config';
+import type { BattleConfig } from '../shared/game/battle/battle-config';
 import type { Blast, DamagePoint, DamageProfile } from './battle/damage-system';
 import type { EmitCue } from './presentation-cue';
 import type { TurnPhase } from './battle/turn-manager';

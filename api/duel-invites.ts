@@ -2,8 +2,8 @@ import { randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { duelTransaction } from './db/duel-storage';
-import { mapIds } from '../client/map-ids';
-import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../client/network/duel-config';
+import { mapIds } from '../shared/game/maps/map-ids';
+import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../shared/game/network/duel-config';
 import type { DuelProfile } from '../shared/backend/game-control-types';
 import { GameUnavailableError, type GameClient } from './game-client';
 

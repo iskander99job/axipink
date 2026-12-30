@@ -2,7 +2,7 @@ import { defaultWeapon, isBattleWeapon, type WeaponId, type WeaponLevels } from 
 import { fighterImage } from './fighter-assets';
 import { capsuleHalfHeight } from './weapon-pose';
 import { starterFighter } from './network/fighters-api';
-import { rewardText, type DuelReward } from './network/duel-config';
+import { rewardText, type DuelReward } from '../shared/game/network/duel-config';
 import type { WeaponLevel } from './network/arsenal-api';
 import { catalogLevels } from './weapon-catalog';
 import { levelIcons, weaponNames } from './weapon-assets';

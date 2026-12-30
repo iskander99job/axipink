@@ -1,4 +1,4 @@
-import { DuelAlreadyOpenError, duelIdPattern, interruptedDuel, invalidDuelInvite } from './duel-config';
+import { DuelAlreadyOpenError, duelIdPattern, interruptedDuel, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { BattleClient, connectCreatorDuel } from './battle-client';
 
 type Seat = Parameters<typeof connectCreatorDuel>[1];

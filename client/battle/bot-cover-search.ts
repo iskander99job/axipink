@@ -4,7 +4,7 @@ import { rocketPosition } from './rocket-trajectory';
 import { rocketWindAcceleration, windConfig } from './wind-config';
 import { characterConfig } from '../character-config';
 import type { Point } from '../weapon-config';
-import type { BotConfig } from './bot-config';
+import type { BotConfig } from '../../shared/game/battle/bot-config';
 import type { ShotWorld } from './bot-shot-search';
 
 export type Facing = -1 | 1;

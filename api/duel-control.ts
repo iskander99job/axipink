@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { duelConfig, interruptedDuel } from '../client/network/duel-config';
+import { duelConfig, interruptedDuel } from '../shared/game/network/duel-config';
 import { saveDuelResult } from './db/duel-storage';
 import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
 import { createInternalListener } from '../shared/backend/internal-http';

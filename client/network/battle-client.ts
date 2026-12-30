@@ -1,6 +1,6 @@
 import { hasWeaponLevel } from '../weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
-import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
+import { DuelAlreadyOpenError, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
 import { DuelInviteError } from './duel-invites';
 import {

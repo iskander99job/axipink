@@ -74,7 +74,7 @@ export interface MovementPredictionSeed {
 }
 
 export interface BattleSnapshot {
-  rewards?: readonly import('./duel-config').DuelReward[];
+  rewards?: readonly import('../../shared/game/network/duel-config').DuelReward[];
   inputSequenceVersion?: typeof inputSequenceVersion;
   inputSessions?: readonly [string | null, string | null];
   lastProcessedInputSeq?: readonly [number, number];

@@ -3,12 +3,12 @@ import {
   clearMaxToken, maxSessionScope, restoreMaxInvitation, restoreMaxToken, saveMaxInvitation, saveMaxToken, type MaxInvitation,
 } from '../../network/max-session';
 import type { BattleClient } from '../../network/battle-client';
-import { DuelAlreadyOpenError, duelConfig, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../network/duel-config';
-import { duelConfig as battleConfig } from '../../battle/battle-config';
+import { DuelAlreadyOpenError, duelConfig, duelIdPattern, duelInviteCodePattern, invalidDuelInvite } from '../../../shared/game/network/duel-config';
+import { duelConfig as battleConfig } from '../../../shared/game/battle/battle-config';
 import type { MissionPlayerProfile } from '../../battle-session';
-import type { BotDifficulty } from '../../battle/bot-config';
-import type { DuelReward } from '../../network/duel-config';
-import { missionRewards } from '../../battle/mission-rewards';
+import type { BotDifficulty } from '../../../shared/game/battle/bot-config';
+import type { DuelReward } from '../../../shared/game/network/duel-config';
+import { missionRewards } from '../../../shared/game/battle/mission-rewards';
 import { OrientationManager } from '../../platform/orientation-manager';
 import type { UserProfile } from '../../platform/user-profile';
 import '../../style.css';

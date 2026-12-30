@@ -1,4 +1,4 @@
-import type { ClaimMissionReward } from './battle/mission-rewards';
+import type { ClaimMissionReward } from '../shared/game/battle/mission-rewards';
 import { availableWeaponConfigs, type BattleInventoryItem } from './weapon-config';
 import { starterFighter } from './network/fighters-api';
 import { BattleCharacterArt } from './character-renderer';
@@ -7,8 +7,8 @@ import { createWeaponArt, loadWeaponArt } from './weapon-art';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
 import type { EmitCue } from './presentation-cue';
-import { rollBotMaxHp, type BotDifficulty } from './battle/bot-config';
-import { duelConfig } from './battle/battle-config';
+import { rollBotMaxHp, type BotDifficulty } from '../shared/game/battle/bot-config';
+import { duelConfig } from '../shared/game/battle/battle-config';
 import { BattleSession, prepareMissionArsenal, type MissionParameters, type MissionPlayerProfile } from './battle-session';
 import { Camera } from './camera';
 import { bindCharacterInput } from './character-input';

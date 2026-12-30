@@ -6,7 +6,7 @@ import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import { mapIds, maps, type MapId } from '../client/maps';
 import { BattlePhysics, timestep } from '../client/battle-physics';
-import { duelConfig } from '../client/battle/battle-config';
+import { duelConfig } from '../shared/game/battle/battle-config';
 import { CharacterController } from '../client/character-controller';
 import type { CharacterCommand } from '../client/character-controller';
 import { DuelRules } from '../client/duel-rules';
@@ -29,7 +29,7 @@ import {
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
-import { duelConfig as onlineConfig } from '../client/network/duel-config';
+import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
   data: DuelDataClient;

@@ -1,5 +1,5 @@
-import { rewardText } from './network/duel-config';
-import type { ClaimMissionReward } from './battle/mission-rewards';
+import { rewardText } from '../shared/game/network/duel-config';
+import type { ClaimMissionReward } from '../shared/game/battle/mission-rewards';
 import type { FighterSelection } from './network/fighters-api';
 import type { EmitCue } from './presentation-cue';
 import type { Container } from 'pixi.js';
@@ -8,11 +8,11 @@ import { DuelRules } from './duel-rules';
 import { BattleHud } from './battle-hud';
 import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
-import { botBazookaLevel, botProfiles } from './battle/bot-config';
-import type { BotDifficulty } from './battle/bot-config';
+import { botBazookaLevel, botProfiles } from '../shared/game/battle/bot-config';
+import type { BotDifficulty } from '../shared/game/battle/bot-config';
 import { availableWeaponConfigs, bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
 import { rocketWindAcceleration } from './battle/wind-config';
-import { duelConfig } from './battle/battle-config';
+import { duelConfig } from '../shared/game/battle/battle-config';
 
 export interface MissionPlayerProfile {
   nickname: string;
