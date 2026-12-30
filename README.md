@@ -17,6 +17,8 @@ npm run build
 
 ## Сетевой поединок Creator Duel
 
+Клиент, Fastify и Colyseus используют общий тип профиля участника `DuelProfile` из `shared/game/network/duel-profile.ts`. Тип `Player` добавляет к профилю идентификатор игрока в матче. Выбор бойца и скина описан в `shared/game/fighters/fighter-selection.ts`.
+
 Общие идентификаторы оружия и типы уровней находятся в `shared/game/weapons/weapon-types.ts`, а сетевой тип инвентаря дуэли — в `shared/game/network/duel-arsenal.ts`. Импортируйте эти типы напрямую из соответствующих модулей.
 
 Контракты арсенала и бойцов для клиента и Fastify API находятся в `shared/api/`. Там же `user-profile.ts` нормализует данные профиля MAX. HTTP-запросы выполняет клиент, а подлинность `initData` проверяет Fastify API. Модули `shared/api/` независимы от приложений, `shared/backend/`, браузера и серверного окружения.

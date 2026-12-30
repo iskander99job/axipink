@@ -1,7 +1,6 @@
-export interface FighterSelection {
-  fighterKey: string;
-  skin: number;
-}
+import type { FighterSelection } from '../game/fighters/fighter-selection';
+
+export type { FighterSelection };
 
 export interface FighterOffer {
   name: string;

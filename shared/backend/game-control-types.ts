@@ -1,9 +1,8 @@
 import type { matchMaker } from '@colyseus/core';
-import type { MatchInfo } from '../../client/network/protocol';
 import type { DuelArsenal } from '../game/network/duel-arsenal';
 import type { DuelResult } from '../game/network/duel-config';
+import type { DuelProfile } from '../game/network/duel-profile';
 
-export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl' | 'appearance'>;
 export type DuelOperation = { id: string; slot: number };
 export type SeatRequest = DuelOperation & { profile: DuelProfile; started: boolean };
 export type DuelSeat = Awaited<ReturnType<typeof matchMaker.reserveSeatFor>>;

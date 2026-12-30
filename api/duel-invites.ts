@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { duelTransaction } from './db/duel-storage';
 import { mapIds } from '../shared/game/maps/map-ids';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../shared/game/network/duel-config';
-import type { DuelProfile } from '../shared/backend/game-control-types';
+import type { DuelProfile } from '../shared/game/network/duel-profile';
 import { GameUnavailableError, type GameClient } from './game-client';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };

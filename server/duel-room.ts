@@ -24,13 +24,14 @@ import {
 } from '../client/network/protocol';
 import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../client/network/protocol';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
+import type { DuelProfile } from '../shared/game/network/duel-profile';
 
 import {
   canStartBattleAttempt, clearReturn, releaseCreatorRoom, rememberDisconnect, ReturnExpiredError, returnDeadline, trackDuelStart,
 } from './creator-duel';
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
-import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
+import type { DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
