@@ -1,8 +1,8 @@
 import type { WeaponId, WeaponLevels } from '../../shared/game/weapons/weapon-types';
 import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
-import type { BattleResult } from '../battle/battle-manager';
-import type { Player, Fighter } from '../battle/player-manager';
-import type { TurnPhase } from '../battle/turn-manager';
+import type { BattleResult } from '../../shared/game/battle/battle-manager';
+import type { Player, Fighter } from '../../shared/game/battle/player-manager';
+import type { TurnPhase } from '../../shared/game/battle/turn-manager';
 import type { CharacterCommand, CharacterController, MovementState } from '../character-controller';
 import type { ProjectilePose } from '../projectile-manager';
 import type { PresentationCue } from '../presentation-cue';

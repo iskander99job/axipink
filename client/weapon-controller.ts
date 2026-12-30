@@ -1,4 +1,4 @@
-import type { BattleAction } from './battle/battle-manager';
+import type { BattleAction } from '../shared/game/battle/battle-manager';
 import type { CharacterController } from './character-controller';
 import { AimController, initialAimAngle } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';

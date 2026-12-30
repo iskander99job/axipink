@@ -6,7 +6,7 @@ import type { Container } from 'pixi.js';
 import type { PhysicsWorld } from './physics-world';
 import { DuelRules } from './duel-rules';
 import { BattleHud } from './battle-hud';
-import type { TurnPhase } from './battle/turn-manager';
+import type { TurnPhase } from '../shared/game/battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botBazookaLevel, botProfiles } from '../shared/game/battle/bot-config';
 import type { BotDifficulty } from '../shared/game/battle/bot-config';

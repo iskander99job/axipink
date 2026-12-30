@@ -1,5 +1,5 @@
-import { rollWind } from '../../shared/game/battle/wind-config';
-import type { BattleConfig } from '../../shared/game/battle/battle-config';
+import { rollWind } from './wind-config';
+import type { BattleConfig } from './battle-config';
 
 export type TurnPhase = 'BATTLE_START' | 'TURN_START' | 'PLAYER_CONTROL' | 'RETREAT' |
   'PROJECTILE_FLIGHT' | 'PHYSICS_SETTLING' | 'TURN_END' | 'BATTLE_END';

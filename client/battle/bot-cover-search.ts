@@ -1,5 +1,5 @@
-import { blastDamage } from './damage-system';
-import type { Blast } from './damage-system';
+import { blastDamage } from '../../shared/game/battle/damage-system';
+import type { Blast } from '../../shared/game/battle/damage-system';
 import { rocketPosition } from './rocket-trajectory';
 import { rocketWindAcceleration, windConfig } from '../../shared/game/battle/wind-config';
 import { characterConfig } from '../../shared/game/character/character-config';

@@ -10,9 +10,9 @@ import { catalogLevels, weaponNames } from '../shared/game/weapons/weapon-catalo
 import { levelIcons } from './weapon-assets';
 import { keepDialogFocus } from './ui/dialogs/focus';
 import { Point, type Container } from 'pixi.js';
-import type { Player, Fighter } from './battle/player-manager';
-import type { BattleResult } from './battle/battle-manager';
-import type { TurnPhase } from './battle/turn-manager';
+import type { Player, Fighter } from '../shared/game/battle/player-manager';
+import type { BattleResult } from '../shared/game/battle/battle-manager';
+import type { TurnPhase } from '../shared/game/battle/turn-manager';
 
 export interface HudState {
   rewards?: readonly DuelReward[];

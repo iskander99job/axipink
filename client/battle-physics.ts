@@ -1,8 +1,8 @@
 import type { EmitCue } from './presentation-cue';
-import type { BattleAction } from './battle/battle-manager';
+import type { BattleAction } from '../shared/game/battle/battle-manager';
 import type { BattlePort } from './battle-port';
-import { chooseDuelSpawns } from './battle/duel-spawn';
-import type { SpawnPosition } from './battle/duel-spawn';
+import { chooseDuelSpawns } from '../shared/game/battle/duel-spawn';
+import type { SpawnPosition } from '../shared/game/battle/duel-spawn';
 import type { MapConfig } from '../shared/game/maps/maps';
 import { characterConfig } from '../shared/game/character/character-config';
 import type * as Rapier from '@dimforge/rapier2d-compat';

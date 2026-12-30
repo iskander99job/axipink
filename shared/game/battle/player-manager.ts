@@ -1,4 +1,4 @@
-import type { DuelProfile } from '../../shared/game/network/duel-profile';
+import type { DuelProfile } from '../network/duel-profile';
 
 export interface Player extends DuelProfile { readonly id: string }
 export interface Fighter { readonly id: string; readonly ownerId: string }
