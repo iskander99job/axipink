@@ -1,6 +1,6 @@
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { characterConfig } from '../../shared/game/character/character-config';
-import type { Point, bazookaAt } from '../weapon-config';
+import type { Point, bazookaAt } from '../../shared/game/weapons/weapon-config';
 import type { BotSearchConfig } from '../../shared/game/battle/bot-config';
 
 type Facing = -1 | 1;

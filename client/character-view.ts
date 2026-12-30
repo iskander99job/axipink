@@ -2,7 +2,7 @@ import { Container } from 'pixi.js';
 import { CharacterController } from '../shared/game/character/character-controller';
 import { CharacterAnimator } from './character-animator';
 import type { CharacterArt } from './character-renderer';
-import type { WeaponConfig } from './weapon-config';
+import type { WeaponConfig } from '../shared/game/weapons/weapon-config';
 
 export class CharacterView extends CharacterController {
   readonly view = new Container({ label: 'character', eventMode: 'none', visible: false });

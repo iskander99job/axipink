@@ -1,8 +1,8 @@
-import { rocketWindAcceleration, windAcceleration } from '../shared/game/battle/wind-config';
-import type { EmitCue } from '../shared/game/battle/presentation-cue';
+import { rocketWindAcceleration, windAcceleration } from '../battle/wind-config';
+import type { EmitCue } from '../battle/presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import { characterConfig } from '../shared/game/character/character-config';
-import { fighterGroup, unitsPerMeter as scale } from '../shared/game/physics/physics-units';
+import { characterConfig } from '../character/character-config';
+import { fighterGroup, unitsPerMeter as scale } from '../physics/physics-units';
 import type { ExplosionConfig, HitscanConfig, Point, WeaponConfig } from './weapon-config';
 import type { ExplosionSystem } from './explosion-system';
 

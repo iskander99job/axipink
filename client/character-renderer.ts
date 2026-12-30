@@ -3,7 +3,7 @@ import { Container } from 'pixi.js';
 import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, oneHandFrame, pivots, radians, weaponFrame, weaponPoint, weaponRay } from '../shared/game/character/weapon-pose';
 import type { PartPose, Pose } from '../shared/game/character/weapon-pose';
 import type { WeaponArt } from './weapon-art';
-import type { Point, WeaponConfig } from './weapon-config';
+import type { Point, WeaponConfig } from '../shared/game/weapons/weapon-config';
 import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
 import rig from '../assets/characters/bear/battle/rig.json';

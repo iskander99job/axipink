@@ -5,7 +5,7 @@ import type { BattleResult } from '../../shared/game/battle/battle-manager';
 import type { Player, Fighter } from '../../shared/game/battle/player-manager';
 import type { TurnPhase } from '../../shared/game/battle/turn-manager';
 import type { CharacterCommand, CharacterController, MovementState } from '../../shared/game/character/character-controller';
-import type { ProjectilePose } from '../projectile-manager';
+import type { ProjectilePose } from '../../shared/game/weapons/projectile-manager';
 import type { PresentationCue } from '../../shared/game/battle/presentation-cue';
 import type { MapId } from '../../shared/game/maps/maps';
 

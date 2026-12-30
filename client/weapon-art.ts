@@ -1,6 +1,6 @@
 import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
-import { weaponConfigs, type WeaponConfig } from './weapon-config';
+import { weaponConfigs, type WeaponConfig } from '../shared/game/weapons/weapon-config';
 
 const urls = import.meta.glob<string>('../generated/weapons/*/level*/*.bin', { eager: true, query: '?url', import: 'default' });
 const catalog = Object.values(weaponConfigs).flat();

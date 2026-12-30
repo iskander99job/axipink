@@ -3,7 +3,7 @@ import { CharacterController } from '../../shared/game/character/character-contr
 import type { CharacterCommand, MovementState } from '../../shared/game/character/character-controller';
 import type { MapConfig } from '../../shared/game/maps/maps';
 import { characterConfig } from '../../shared/game/character/character-config';
-import { weaponConfigs } from '../weapon-config';
+import { weaponConfigs } from '../../shared/game/weapons/weapon-config';
 import { createMovementWorld, timestep, unitsPerMeter } from '../../shared/game/physics/physics-units';
 import { TerrainColliders } from '../../shared/game/terrain/terrain-colliders';
 import type { TerrainState } from '../../shared/game/terrain/terrain-state';

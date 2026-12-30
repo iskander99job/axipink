@@ -1,5 +1,5 @@
-import type { EmitCue } from '../shared/game/battle/presentation-cue';
-import type { TerrainState } from '../shared/game/terrain/terrain-state';
+import type { EmitCue } from '../battle/presentation-cue';
+import type { TerrainState } from '../terrain/terrain-state';
 import type { ExplosionConfig, Point } from './weapon-config';
 
 export interface ExplosionTarget {

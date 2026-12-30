@@ -1,6 +1,6 @@
 import type { CharacterCommand } from '../../shared/game/character/character-controller';
-import { maxAimAngle, minAimAngle } from '../weapon-config';
-import type { Point } from '../weapon-config';
+import { maxAimAngle, minAimAngle } from '../../shared/game/weapons/weapon-config';
+import type { Point } from '../../shared/game/weapons/weapon-config';
 import type { Blast } from '../../shared/game/battle/damage-system';
 import { findCover, retreatMoveSeconds } from './bot-cover-search';
 import type { BotMove, CoverWorld, Facing } from './bot-cover-search';

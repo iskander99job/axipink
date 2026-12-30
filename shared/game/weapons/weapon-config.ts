@@ -1,9 +1,9 @@
-import type { HeldWeapon, Point, WeaponMotion } from '../shared/game/weapons/held-weapon';
-import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
-import { isBattleWeapon, UnsupportedWeaponLevelError } from '../shared/game/weapons/weapon-inventory';
-import { characterConfig } from '../shared/game/character/character-config';
-import { bearScale } from '../shared/game/character/weapon-pose';
-import { weaponLevels } from '../generated/weapon-levels';
+import type { HeldWeapon, Point, WeaponMotion } from './held-weapon';
+import type { WeaponId, WeaponLevels } from './weapon-types';
+import { isBattleWeapon, UnsupportedWeaponLevelError } from './weapon-inventory';
+import { characterConfig } from '../character/character-config';
+import { bearScale } from '../character/weapon-pose';
+import { weaponLevels } from '../../../generated/weapon-levels';
 
 export type { Point, WeaponMotion };
 

@@ -1,4 +1,4 @@
-import type { Point } from '../weapon-config';
+import type { Point } from '../../shared/game/weapons/weapon-config';
 
 export function rocketPosition(origin: Point, vx: number, vy: number, wind: number, gravity: number, time: number) {
   return { x: origin.x + vx * time + wind * time * time / 2,

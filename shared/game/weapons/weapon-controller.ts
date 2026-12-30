@@ -1,10 +1,10 @@
-import type { BattleAction } from '../shared/game/battle/battle-manager';
-import type { CharacterController } from '../shared/game/character/character-controller';
+import type { BattleAction } from '../battle/battle-manager';
+import type { CharacterController } from '../character/character-controller';
 import { AimController, initialAimAngle } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponAt } from './weapon-config';
 import type { WeaponConfig } from './weapon-config';
-import type { WeaponId } from '../shared/game/weapons/weapon-types';
+import type { WeaponId } from './weapon-types';
 
 export class WeaponController {
   readonly aim = new AimController();

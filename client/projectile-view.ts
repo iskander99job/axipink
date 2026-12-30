@@ -1,6 +1,6 @@
 import type { Container } from 'pixi.js';
 import type { EmitCue } from '../shared/game/battle/presentation-cue';
-import type { ProjectilePose } from './projectile-manager';
+import type { ProjectilePose } from '../shared/game/weapons/projectile-manager';
 import type { WeaponArt } from './weapon-art';
 
 const trailInterval = 0.038;
