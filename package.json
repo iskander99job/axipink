@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "client": "vite",
     "pretypecheck": "node scripts/prepare-weapons.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "predev": "node scripts/compile-map.mjs",
+    "preclient": "node scripts/compile-map.mjs",
     "prebuild": "node scripts/compile-map.mjs",
     "pretypecheck:server": "node scripts/prepare-weapons.mjs",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
@@ -18,9 +18,7 @@
     "preapi": "node scripts/prepare-weapons.mjs",
     "api": "tsx server/api/main.ts",
     "preserver": "node scripts/compile-map.mjs",
-    "server": "tsx server/index.ts",
-    "predev:server": "npm run preserver",
-    "dev:server": "concurrently --kill-others --names api,server,client \"tsx server/api/main.ts\" \"tsx server/index.ts\" \"vite --host 0.0.0.0 --strictPort\""
+    "server": "tsx server/index.ts"
   },
   "dependencies": {
     "@colyseus/core": "^0.18.30",
@@ -45,7 +43,6 @@
     "@types/pg": "^8.23.1",
     "@xmldom/xmldom": "^0.9.12",
     "clipper-lib": "^6.4.2",
-    "concurrently": "^10.0.7",
     "drizzle-kit": "^0.31.11",
     "svg-path-parser": "^1.1.0",
     "tsx": "^4.23.15",
