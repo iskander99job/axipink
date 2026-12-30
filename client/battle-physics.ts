@@ -1,4 +1,4 @@
-import type { EmitCue } from './presentation-cue';
+import type { EmitCue } from '../shared/game/battle/presentation-cue';
 import type { BattleAction } from '../shared/game/battle/battle-manager';
 import type { BattlePort } from './battle-port';
 import { chooseDuelSpawns } from '../shared/game/battle/duel-spawn';
@@ -9,8 +9,8 @@ import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { TerrainState, TerrainChange } from '../shared/game/terrain/terrain-state';
 import { TerrainColliders } from '../shared/game/terrain/terrain-colliders';
 
-import { CharacterController } from './character-controller';
-import type { CharacterCommand } from './character-controller';
+import { CharacterController } from '../shared/game/character/character-controller';
+import type { CharacterCommand } from '../shared/game/character/character-controller';
 import { createMovementWorld, timestep, unitsPerMeter } from '../shared/game/physics/physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';

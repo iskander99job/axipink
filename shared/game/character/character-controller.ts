@@ -1,9 +1,9 @@
 import { weaponRay, neutralBody } from './weapon-pose';
-import type { WeaponConfig } from './weapon-config';
-import type { EmitCue } from './presentation-cue';
+import type { HeldWeapon } from '../weapons/held-weapon';
+import type { EmitCue } from '../battle/presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import { characterConfig as config } from '../shared/game/character/character-config';
-import { fighterGroup, unitsPerMeter as scale } from '../shared/game/physics/physics-units';
+import { characterConfig as config } from './character-config';
+import { fighterGroup, unitsPerMeter as scale } from '../physics/physics-units';
 
 export type Jump = 'jump' | 'backflip';
 export type MovementState = ReturnType<CharacterController['exportMovementState']>;
@@ -484,7 +484,7 @@ export class CharacterController {
     };
   }
 
-  weaponRay(held: WeaponConfig['held'], aim: number, facing: number) {
+  weaponRay(held: HeldWeapon, aim: number, facing: number) {
     return weaponRay(held, aim, facing, neutralBody, 0, 1, 0, undefined, held.shotOriginScale);
   }
 

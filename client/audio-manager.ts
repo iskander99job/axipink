@@ -1,6 +1,6 @@
 import { Howl, Howler } from 'howler';
 import config from '../assets/audio/audio.config.json';
-import type { PresentationCue } from './presentation-cue';
+import type { PresentationCue } from '../shared/game/battle/presentation-cue';
 
 type Sound = keyof typeof config;
 type SoundSettings = { volume: number; loop: boolean; maxVoices?: number };

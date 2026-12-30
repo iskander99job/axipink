@@ -1,9 +1,7 @@
-import type { PresentationCue } from './presentation-cue';
+import type { PresentationCue } from '../shared/game/battle/presentation-cue';
 import { Container } from 'pixi.js';
-import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, oneHandFrame, pivots, radians, weaponFrame, weaponPoint, weaponRay } from './weapon-pose';
-import type { PartPose, Pose } from './weapon-pose';
-export { bearScale, nativeDirection, pivots } from './weapon-pose';
-export type { PartPose, Pose } from './weapon-pose';
+import { bearScale, capsuleHalfHeight, centerX, clamp, ease, grasp, nativeDirection, neutralBody, oneHandFrame, pivots, radians, weaponFrame, weaponPoint, weaponRay } from '../shared/game/character/weapon-pose';
+import type { PartPose, Pose } from '../shared/game/character/weapon-pose';
 import type { WeaponArt } from './weapon-art';
 import type { Point, WeaponConfig } from './weapon-config';
 import { decodeVectorLayer, validateVectorLayer } from './map-mesh';

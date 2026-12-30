@@ -1,5 +1,5 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import type { PresentationCue } from './presentation-cue';
+import type { PresentationCue } from '../shared/game/battle/presentation-cue';
 
 type Kind = 'flash' | 'wave' | 'muzzle' | 'smoke' | 'debris' | 'shotTrace';
 

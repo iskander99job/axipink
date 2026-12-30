@@ -3,7 +3,7 @@ import type { Container } from 'pixi.js';
 import type { CharacterRenderer } from './character-renderer';
 import type { WeaponArt } from './weapon-art';
 import type { WeaponConfig } from './weapon-config';
-import { aimDirection } from './weapon-pose';
+import { aimDirection } from '../shared/game/character/weapon-pose';
 
 interface WeaponActor {
   view: Container;

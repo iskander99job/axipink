@@ -1,7 +1,7 @@
 import { rewardText } from '../shared/game/network/duel-config';
 import type { ClaimMissionReward } from '../shared/game/battle/mission-rewards';
 import type { FighterSelection } from '../shared/api/fighters';
-import type { EmitCue } from './presentation-cue';
+import type { EmitCue } from '../shared/game/battle/presentation-cue';
 import type { Container } from 'pixi.js';
 import type { PhysicsWorld } from './physics-world';
 import { DuelRules } from './duel-rules';

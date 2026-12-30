@@ -1,12 +1,13 @@
+import type { HeldWeapon, Point, WeaponMotion } from '../shared/game/weapons/held-weapon';
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { isBattleWeapon, UnsupportedWeaponLevelError } from '../shared/game/weapons/weapon-inventory';
 import { characterConfig } from '../shared/game/character/character-config';
-import { bearScale } from './weapon-pose';
+import { bearScale } from '../shared/game/character/weapon-pose';
 import { weaponLevels } from '../generated/weapon-levels';
 
-// Distances and speeds use map units, time uses seconds.
-export interface Point { x: number; y: number }
+export type { Point, WeaponMotion };
 
+// Distances and speeds use map units, time uses seconds.
 export interface ExplosionConfig {
   cutRadius: number;
   effectRadius?: number;
@@ -40,8 +41,6 @@ interface ProjectileGeometry {
   restitution: number;
 }
 
-export type WeaponMotion = (typeof weaponLevels.bazooka)[number]['motion'];
-
 type ProjectileConfig = ProjectileGeometry & ProjectileBehavior;
 export type HitscanConfig = { mode: 'hitscan'; range: number; traceCount: number; spreadDegrees: number; shotsPerTurn: number;
   automatic?: { duration: number; interval: number; liftSpeed: number; airLiftLimit: number;
@@ -52,9 +51,7 @@ export interface WeaponConfig<Projectile = ProjectileConfig | HitscanConfig> {
   level: number;
   label: string;
   aimIndicator: { mode: 'muzzle' | 'character'; offset: number };
-  held: { art: string; minAimAngle: number; maxAimAngle: number; scale: number; nativeDirection?: -1 | 1; pivot: Point; mount: Point; nearGrip: Point; farGrip?: Point; muzzle: Point; motion?: WeaponMotion; levelSwapGroup?: WeaponId; shotOriginScale?: number;
-    oneHand?: { arm: 'arm_near' | 'arm_far'; renderBefore: 'arm_near' | 'arm_far';
-      poseOffset: Point & { angle: number }; motionWeight: number; throwScale: number; aimWithArm?: boolean; kick?: { distance: number; seconds: number } } };
+  held: HeldWeapon;
   projectile: Projectile;
   minSpeed: number;
   maxSpeed: number;

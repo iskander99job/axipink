@@ -1,8 +1,8 @@
-import type { Point, WeaponConfig } from './weapon-config';
-import { characterConfig } from '../shared/game/character/character-config';
-import rig from '../assets/characters/bear/battle/rig.json';
-import walk from '../assets/characters/bear/battle/animations/walk.config.json';
-import backflip from '../assets/characters/bear/battle/animations/backflip.config.json';
+import type { HeldWeapon, Point } from '../weapons/held-weapon';
+import { characterConfig } from './character-config';
+import rig from '../../../assets/characters/bear/battle/rig.json';
+import walk from '../../../assets/characters/bear/battle/animations/walk.config.json';
+import backflip from '../../../assets/characters/bear/battle/animations/backflip.config.json';
 
 type Part = keyof typeof rig.parts;
 export const centerX = rig.viewBox[0] + rig.viewBox[2] / 2;
@@ -21,7 +21,6 @@ export const pivots = {
 export interface PartPose { x: number; y: number; angle: number; sx: number; sy: number }
 export type Pose = Record<Part, PartPose>;
 
-type HeldWeapon = WeaponConfig['held'];
 export const radians = Math.PI / 180;
 export const grasp = 0.25;
 export const clamp = (n: number) => Math.min(1, Math.max(0, n));

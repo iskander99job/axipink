@@ -1,4 +1,4 @@
-import type { CharacterCommand, Jump } from './character-controller';
+import type { CharacterCommand, Jump } from '../shared/game/character/character-controller';
 
 type Action = 'left' | 'right' | Jump;
 

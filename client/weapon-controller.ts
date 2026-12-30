@@ -1,5 +1,5 @@
 import type { BattleAction } from '../shared/game/battle/battle-manager';
-import type { CharacterController } from './character-controller';
+import type { CharacterController } from '../shared/game/character/character-controller';
 import { AimController, initialAimAngle } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponAt } from './weapon-config';

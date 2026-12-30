@@ -1,6 +1,6 @@
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import { CharacterController } from '../character-controller';
-import type { CharacterCommand, MovementState } from '../character-controller';
+import { CharacterController } from '../../shared/game/character/character-controller';
+import type { CharacterCommand, MovementState } from '../../shared/game/character/character-controller';
 import type { MapConfig } from '../../shared/game/maps/maps';
 import { characterConfig } from '../../shared/game/character/character-config';
 import { weaponConfigs } from '../weapon-config';

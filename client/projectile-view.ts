@@ -1,5 +1,5 @@
 import type { Container } from 'pixi.js';
-import type { EmitCue } from './presentation-cue';
+import type { EmitCue } from '../shared/game/battle/presentation-cue';
 import type { ProjectilePose } from './projectile-manager';
 import type { WeaponArt } from './weapon-art';
 

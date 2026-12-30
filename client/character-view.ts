@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js';
-import { CharacterController } from './character-controller';
+import { CharacterController } from '../shared/game/character/character-controller';
 import { CharacterAnimator } from './character-animator';
 import type { CharacterArt } from './character-renderer';
 import type { WeaponConfig } from './weapon-config';

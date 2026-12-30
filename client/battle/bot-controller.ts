@@ -1,4 +1,4 @@
-import type { CharacterCommand } from '../character-controller';
+import type { CharacterCommand } from '../../shared/game/character/character-controller';
 import { maxAimAngle, minAimAngle } from '../weapon-config';
 import type { Point } from '../weapon-config';
 import type { Blast } from '../../shared/game/battle/damage-system';

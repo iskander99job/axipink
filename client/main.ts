@@ -7,7 +7,7 @@ import { loadRapier } from './client-rapier';
 import { createWeaponArt, loadWeaponArt } from './weapon-art';
 import { AudioManager } from './audio-manager';
 import { EffectsManager } from './effects-manager';
-import type { EmitCue } from './presentation-cue';
+import type { EmitCue } from '../shared/game/battle/presentation-cue';
 import { rollBotMaxHp, type BotDifficulty } from '../shared/game/battle/bot-config';
 import { duelConfig } from '../shared/game/battle/battle-config';
 import { BattleSession, prepareMissionArsenal, type MissionParameters, type MissionPlayerProfile } from './battle-session';

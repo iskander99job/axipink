@@ -10,7 +10,7 @@ import {
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, WeaponAssetOffer } from './protocol';
 import type { TerrainUpdate } from '../../shared/game/network/terrain-update';
 import type { TerrainState } from '../../shared/game/terrain/terrain-state';
-import type { PresentationCue } from '../presentation-cue';
+import type { PresentationCue } from '../../shared/game/battle/presentation-cue';
 import { loadRapier } from '../client-rapier';
 import { maps } from '../../shared/game/maps/maps';
 import { MovementPrediction } from './movement-prediction';
