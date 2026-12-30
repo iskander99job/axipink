@@ -101,7 +101,15 @@ location / {
 
 На Windows после обновления Node.js откройте новый PowerShell и проверьте версию через `node -v`. Если Vite сообщает об отсутствующем нативном биндинге Rolldown, выполните `npm ci --include=optional` и сохраните `package-lock.json`.
 
-Для отдельной проверки Fastify выполните `npm run typecheck:api`. Проверка и запуск `npm run api` работают без каталогов `client/` и `server/` и без генерации ресурсов. Команда `npm run typecheck:server` проверяет оба сервиса и работает без каталога `client/`.
+### Проверка типов
+
+Каждое приложение можно проверить без исходников двух других. TypeScript также проверяет общие модули, которые импортирует приложение.
+
+- `npm run typecheck` проверяет клиент и конфигурацию Vite.
+- `npm run typecheck:server` проверяет сервер Colyseus.
+- `npm run typecheck:api` проверяет Fastify API, код базы данных и `drizzle.config.ts`.
+
+Проверки клиента и Colyseus автоматически создают реестр уровней оружия из `assets/`. Для проверки и запуска Fastify через `npm run api` генерация ресурсов не требуется.
 
 ### Миграции и каталоги
 
