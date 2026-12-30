@@ -6,8 +6,8 @@ import { addTriangles, paint, reference } from './svg-paint.mjs';
 import { discoverWeaponLevels, generateWeaponRegistry } from './weapon-levels.mjs';
 import { compileSolidChunks } from './solid-chunks.mjs';
 
-const mapsDir = new URL('../src/assets/maps/', import.meta.url);
-const outputDir = new URL('../src/generated/', import.meta.url);
+const mapsDir = new URL('../client/assets/maps/', import.meta.url);
+const outputDir = new URL('../client/generated/', import.meta.url);
 const mapTolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
 const appearance = ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap'];
 const shared = ['id', 'transform', 'clip-path', 'opacity', ...appearance];
@@ -297,7 +297,7 @@ for (const entry of await readdir(generatedMapsDir, { withFileTypes: true })) {
   }
 }
 
-const charactersDir = new URL('../src/assets/characters/', import.meta.url);
+const charactersDir = new URL('../client/assets/characters/', import.meta.url);
 for (const fighter of await readdir(charactersDir, { withFileTypes: true })) {
   if (!fighter.isDirectory()) continue;
   const fighterDir = new URL(`${fighter.name}/`, charactersDir);

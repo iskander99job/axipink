@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { and, eq } from 'drizzle-orm';
-import { readMaxProfile } from '../src/platform/user-profile';
+import { readMaxProfile } from '../client/platform/user-profile';
 import { playerTransaction } from './db/drizzle-client';
 import { assertPlayerSelection } from './db/player-selection';
 import { playerFighters, playerFighterSkins, players, playerWeapons } from './db/schema';

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { DuelResult } from '../../../src/network/duel-config';
+import type { DuelResult } from '../../../client/network/duel-config';
 import { duelInvites } from './duel-invites';
 import { players } from './players';
 

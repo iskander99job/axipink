@@ -1,7 +1,7 @@
 import { matchMaker } from '@colyseus/core';
 import type { CreatorRoom } from './duel-room';
 import type { BattleAttempt, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
-import { duelConfig } from '../src/network/duel-config';
+import { duelConfig } from '../client/network/duel-config';
 
 export const creatorRoom = 'creator-duel';
 const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();

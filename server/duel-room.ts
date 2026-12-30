@@ -1,27 +1,27 @@
-import { isBattleWeapon, type WeaponLevels } from '../src/weapon-config';
+import { isBattleWeapon, type WeaponLevels } from '../client/weapon-config';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
-import { mapIds, maps, type MapId } from '../src/maps';
-import { BattlePhysics, timestep } from '../src/battle-physics';
-import { duelConfig } from '../src/battle/battle-config';
-import { CharacterController } from '../src/character-controller';
-import type { CharacterCommand } from '../src/character-controller';
-import { DuelRules } from '../src/duel-rules';
-import type { PresentationCue } from '../src/presentation-cue';
-import { TerrainState } from '../src/terrain-state';
-import type { SolidSource } from '../src/terrain-state';
-import type { TerrainPolygons } from '../src/terrain-polygons';
-import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
+import { mapIds, maps, type MapId } from '../client/maps';
+import { BattlePhysics, timestep } from '../client/battle-physics';
+import { duelConfig } from '../client/battle/battle-config';
+import { CharacterController } from '../client/character-controller';
+import type { CharacterCommand } from '../client/character-controller';
+import { DuelRules } from '../client/duel-rules';
+import type { PresentationCue } from '../client/presentation-cue';
+import { TerrainState } from '../client/terrain-state';
+import type { SolidSource } from '../client/terrain-state';
+import type { TerrainPolygons } from '../client/terrain-polygons';
+import { encodeChunk, terrainHash } from '../client/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
   movementPredictionVersion, snapshotIntervalMs, unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode,
   unsavedDuelCloseCode, duelStartUnavailableCloseCode,
   weaponAssetsInvalidated, weaponAssetsVersion,
-} from '../src/network/protocol';
-import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
+} from '../client/network/protocol';
+import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../client/network/protocol';
 
 import {
   canStartBattleAttempt, clearReturn, releaseCreatorRoom, rememberDisconnect, ReturnExpiredError, returnDeadline, trackDuelStart,
@@ -29,7 +29,7 @@ import {
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
-import { duelConfig as onlineConfig } from '../src/network/duel-config';
+import { duelConfig as onlineConfig } from '../client/network/duel-config';
 
 interface RoomOptions {
   data: DuelDataClient;

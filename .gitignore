@@ -2,7 +2,7 @@ node_modules/
 dist/
 *.local
 
-src/generated/
+client/generated/
 
 .env
 .env.*

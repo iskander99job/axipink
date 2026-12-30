@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import type { DuelResult } from '../../src/network/duel-config';
+import type { DuelResult } from '../../client/network/duel-config';
 import type { BattleFinishReason } from './schema/battles';
 
 export async function checkoutDuelClient(pool: Pool) {

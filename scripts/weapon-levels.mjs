@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 
-const root = new URL('../src/assets/weapons/', import.meta.url);
-const output = new URL('../src/generated/', import.meta.url);
+const root = new URL('../client/assets/weapons/', import.meta.url);
+const output = new URL('../client/generated/', import.meta.url);
 const families = ['bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi'];
 const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds', 'range', 'traceCount', 'shotsPerTurn', 'burstDuration', 'minAimRecoilDegrees', 'maxAimRecoilDegrees', 'visualRecoilSeconds'];
 const nonnegative = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed', 'gravityScale',
