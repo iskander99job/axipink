@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
-import { canReturn, canStartBattleAttempt, isBattleAttemptLive, reserveCreatorRoom, surrenderCreatorDuel } from './creator-duel';
+import {
+  canCancelBattleAttempt, canReturn, canStartBattleAttempt, isBattleAttemptLive, reserveCreatorRoom, surrenderCreatorDuel,
+} from './creator-duel';
 import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from './internal-schema';
 import { createInternalListener } from './internal-http';
 import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest } from './game-control-types';
@@ -26,7 +28,12 @@ export function createGameControl(secret: string, identity: GameIdentity, ready:
     } } },
   }, ({ body: { claim, attempt } }) => {
     const accepted = claim?.instanceId === identity.instanceId && timingSafeEqual(proof, Buffer.from(claim.proof, 'hex'));
-    return { instanceId: identity.instanceId, accepted, canStart: attempt && canStartBattleAttempt(attempt) };
+    return {
+      instanceId: identity.instanceId,
+      accepted,
+      canStart: accepted && attempt && canStartBattleAttempt(attempt),
+      canCancel: accepted && attempt && canCancelBattleAttempt(attempt),
+    };
   });
 
   control.post<{ Body: { attempts: BattleAttempt[] } }>('/internal/duels/attempts', {

@@ -6,7 +6,7 @@ import { createInternalListener } from '../internal-http';
 import { playedFinishReasons, preparationModes } from '../game-control-types';
 import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, StartRequest } from '../game-control-types';
 import { databaseErrorCode } from '../db/database';
-import { loadCreatorDuel, prepareDuel, startDuel } from './duel-data';
+import { cancelDuelStart, loadCreatorDuel, prepareDuel, startDuel } from './duel-data';
 import { GameUnavailableError, SupersededGameError, type GameClient } from './game-client';
 
 const identityProperties = { instanceId: uuidSchema, proof: proofSchema };
@@ -61,6 +61,16 @@ export function createDuelControl(pool: Pool, game: GameClient, secret: string) 
     const { assertCurrent, canStart } = await game.authorize(body, { id, attemptId });
     if (!canStart) return { busy: [] };
     return startDuel(pool, body, assertCurrent);
+  });
+
+  control.post<{ Body: GameIdentity & BattleAttempt }>('/internal/duels/cancel-start', {
+    schema: bodySchema(attemptProperties),
+  }, async ({ body }, reply) => {
+    const { id, attemptId } = body;
+    const { assertCurrent, canCancel } = await game.authorize(body, { id, attemptId });
+    if (!canCancel) return reply.code(409).send();
+    await cancelDuelStart(pool, { id, attemptId }, assertCurrent);
+    return reply.code(204).send();
   });
 
   control.post<{ Body: GameIdentity & FinishRequest }>('/internal/duels/finish', {

@@ -3,7 +3,7 @@ import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../../src/
 import type { Pool, PoolClient } from 'pg';
 import type { DuelArsenal } from '../../src/network/protocol';
 import { duelTransaction, lockDuelPlayers } from '../db/duel-storage';
-import type { PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../game-control-types';
+import type { BattleAttempt, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../game-control-types';
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<RoomData | null> {
   const { rows: [row] } = await pool.query(
@@ -128,6 +128,16 @@ export function startDuel(pool: Pool, { id, attemptId, arsenal: agreed }: StartR
       SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp(), $2
       FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id, attemptId]);
     if (started.rowCount !== 1) return { expired: true };
-    return { attemptId, arsenal, fighterMaxHp: [creatorHealth.max_hp, opponentHealth.max_hp] };
+    return { id, attemptId, arsenal, fighterMaxHp: [creatorHealth.max_hp, opponentHealth.max_hp] };
+  }, assertCurrent);
+}
+
+export function cancelDuelStart(pool: Pool, { id, attemptId }: BattleAttempt, assertCurrent: () => void) {
+  return duelTransaction(pool, async db => {
+    await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
+    await db.query('SELECT battle_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id]);
+    await db.query(`
+      DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2
+        AND NOT EXISTS (SELECT 1 FROM battle_history WHERE battle_id=$1)`, [id, attemptId]);
   }, assertCurrent);
 }

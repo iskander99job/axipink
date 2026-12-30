@@ -23,7 +23,9 @@ import {
 } from '../src/network/protocol';
 import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
-import { returnDeadline, rememberDisconnect, clearReturn, releaseCreatorRoom, ReturnExpiredError } from './creator-duel';
+import {
+  canStartBattleAttempt, clearReturn, releaseCreatorRoom, rememberDisconnect, ReturnExpiredError, returnDeadline, trackDuelStart,
+} from './creator-duel';
 import { InternalRequestError } from './internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from './game-control-types';
@@ -80,7 +82,7 @@ export class CreatorRoom extends Room {
   private data!: DuelDataClient;
   private profiles!: RoomData['profiles'];
   private startAttemptId?: string;
-  private startReady?: () => boolean;
+  private readinessRevision = 0;
   private confirmedResult?: PlayedDuelResult;
   private saving?: Promise<void>;
   private readonly seats = new Map<string, Seat>();
@@ -182,7 +184,6 @@ export class CreatorRoom extends Room {
   }
 
   hasAttempt(attemptId: string) { return this.startAttemptId === attemptId; }
-  canStartAttempt(attemptId: string) { return this.hasAttempt(attemptId) && this.startReady?.() === true; }
 
   override disconnect(closeCode?: number) {
     this.closing = true;
@@ -305,7 +306,10 @@ export class CreatorRoom extends Room {
   private markAway(seat: Seat) {
     if (!seat.ready || this.rules.finished) return;
     seat.ready = false;
-    if (!this.started) return;
+    if (!this.started) {
+      this.readinessRevision++;
+      return;
+    }
     rememberDisconnect(this.inviteId, seat.slot);
     this.discardMovement();
     if (this.rules.core.participants.players[seat.slot].id === this.rules.core.turn.playerId) {
@@ -393,7 +397,8 @@ export class CreatorRoom extends Room {
     seat.sceneReady = true;
     seat.visible = visible !== false;
     seat.lastPresence = Date.now();
-    this.resumeSeat(seat);
+    if (!this.started && !seat.visible) this.markAway(seat);
+    else this.resumeSeat(seat);
     this.syncSeat(seat);
   }
 
@@ -450,8 +455,10 @@ export class CreatorRoom extends Room {
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
     const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
     this.markingStart = true;
+    let pending: ReturnType<typeof trackDuelStart> | undefined;
     try {
-      if (!this.weaponOffer || !bothReady()) {
+      const offer = this.weaponOffer;
+      if (!offer || !bothReady()) {
         const mode = current() && !this.weaponOffer ? 'offer' : 'occupancy';
         const status = await this.data.prepare({ id: this.inviteId, mode });
         await this.updatePreparation(status, current());
@@ -459,41 +466,42 @@ export class CreatorRoom extends Room {
       }
 
       this.autoDispose = false;
-      const attemptId = this.startAttemptId = randomUUID();
-      this.startReady = bothReady;
-      const { loadouts, teleportStock } = this.weaponOffer;
-      const status = await this.data.start({ id: this.inviteId, attemptId, arsenal: { loadouts, teleportStock } });
-      if (this.closing) return;
+      const attempt = { id: this.inviteId, attemptId: randomUUID() };
+      const revision = this.readinessRevision;
+      // A seat can lose readiness and regain it while the same request is pending.
+      pending = trackDuelStart(attempt, () => !this.closing && !this.started &&
+        this.readinessRevision === revision && this.weaponOffer === offer && bothReady());
+      const { loadouts, teleportStock } = offer;
+      const status = await this.data.start({ ...attempt, arsenal: { loadouts, teleportStock } });
       if (!('attemptId' in status)) {
-        this.startAttemptId = undefined;
         await this.updatePreparation(status, current());
         return;
       }
-      if (status.attemptId !== attemptId) throw Error('Попытка старта не подтверждена.');
+      if (status.id !== attempt.id || status.attemptId !== attempt.attemptId) {
+        throw Error('Попытка старта не подтверждена.');
+      }
+      if (!canStartBattleAttempt(attempt) || !this.sameArsenal(status.arsenal)) {
+        pending.cancel();
+        await this.data.cancelStart(attempt);
+        if (!this.closing) this.sendBusyStatus();
+        return;
+      }
+
+      this.startAttemptId = attempt.attemptId;
+      this.started = true;
       this.sendBusyStatus();
       const { arsenal, fighterMaxHp } = status;
-      this.offerArsenal(arsenal);
       const { players } = this.rules.core.participants;
       this.rules.core.initializeHealth(players.map(({ name }, slot) => ({ name, maxHp: fighterMaxHp[slot] })));
       this.loadouts = arsenal.loadouts;
       this.physics.setLoadouts(arsenal.loadouts, arsenal.teleportStock);
       this.broadcast('duel-health', fighterMaxHp);
       this.inviteTimeout?.clear();
-
-      // A client can leave while PostgreSQL is committing the start.
-      for (const slot of [0, 1]) {
-        const seat = [...this.seats.values()].find(entry => entry.slot === slot);
-        if (!seat?.ready || !this.assetsReady(seat) || seat.client.readyState !== 1) {
-          if (seat) seat.ready = false;
-          rememberDisconnect(this.inviteId, slot);
-        }
-      }
       this.publish();
-      if (!this.closing) this.started = true;
     } catch {
       if (!this.closing) void this.disconnect(duelStartUnavailableCloseCode);
     } finally {
-      this.startReady = undefined;
+      pending?.release();
       this.markingStart = false;
       if (!this.closing && !this.started && !this.retiringBeforeStart) this.autoDispose = true;
     }

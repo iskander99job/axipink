@@ -1,7 +1,7 @@
 import { internalOrigin, postInternal } from './internal-http';
 import { servicePort } from './service-config';
 import type {
-  FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult,
+  BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult,
 } from './game-control-types';
 
 export function createDuelDataClient(secret: string, identity: GameIdentity) {
@@ -13,6 +13,7 @@ export function createDuelDataClient(secret: string, identity: GameIdentity) {
     open: (id: string) => call<RoomData>('open', { id }),
     prepare: (request: PreparationRequest) => call<PreparationResult>('prepare', request),
     start: (request: StartRequest) => call<StartResult>('start', request),
+    cancelStart: (attempt: BattleAttempt) => call<void>('cancel-start', attempt),
     finish: (request: FinishRequest) => call<{ result: PlayedDuelResult }>('finish', request),
   };
 }

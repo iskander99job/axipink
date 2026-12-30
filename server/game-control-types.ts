@@ -16,7 +16,7 @@ export type PreparationRequest = { id: string; mode: typeof preparationModes[num
 export type PreparationResult = { expired: true } | { unsupportedWeapons: true } |
   { busy: readonly (string | null | undefined)[]; arsenal?: DuelArsenal };
 export type StartRequest = BattleAttempt & { arsenal: DuelArsenal };
-export type StartResult = PreparationResult | { attemptId: string; arsenal: DuelArsenal; fighterMaxHp: readonly [number, number] };
+export type StartResult = PreparationResult | (BattleAttempt & { arsenal: DuelArsenal; fighterMaxHp: readonly [number, number] });
 
 export const playedFinishReasons = ['victory', 'draw', 'surrender', 'reconnect_timeout', 'both_reconnect_timeout'] as const;
 export type PlayedFinishReason = typeof playedFinishReasons[number];

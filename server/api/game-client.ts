@@ -25,7 +25,7 @@ export function createGameClient() {
   let currentInstance: string | undefined;
   async function instance(claim?: GameIdentity, attempt?: BattleAttempt) {
     const order = ++sequence;
-    const response = await call<{ instanceId: string; accepted: boolean; canStart?: boolean }>(
+    const response = await call<{ instanceId: string; accepted: boolean; canStart?: boolean; canCancel?: boolean }>(
       '/internal/instance', claim ? { claim: { instanceId: claim.instanceId, proof: claim.proof }, attempt } : {}, 1500);
     if (!response || !duelIdPattern.test(response.instanceId) || typeof response.accepted !== 'boolean') {
       throw new GameUnavailableError();
@@ -56,10 +56,14 @@ export function createGameClient() {
     async surrender(request: DuelOperation) {
       await call('/internal/duels/surrender', request, 15_000);
     },
-    async authorize(claim: GameIdentity, start?: BattleAttempt) {
-      const response = await instance(claim, start);
+    async authorize(claim: GameIdentity, attempt?: BattleAttempt) {
+      const response = await instance(claim, attempt);
       if (response.instanceId !== claim.instanceId || !response.accepted) throw new SupersededGameError();
-      return { assertCurrent: fence(claim.instanceId), canStart: response.canStart === true };
+      return {
+        assertCurrent: fence(claim.instanceId),
+        canStart: response.canStart === true,
+        canCancel: response.canCancel === true,
+      };
     },
     async inspectAttempts(attempts: readonly BattleAttempt[]) {
       const response = await call<{ instanceId: string; live: boolean[] }>('/internal/duels/attempts', { attempts });
