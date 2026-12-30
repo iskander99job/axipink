@@ -1,3 +1,4 @@
+import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import { weaponLevels } from './generated/weapon-levels';
 
 export interface CatalogWeaponLevel {
@@ -14,6 +15,14 @@ const catalog = new Map<string, ReadonlyMap<number, CatalogWeaponLevel>>(
 
 export function catalogLevels(id: string) { return catalog.get(id); }
 export function hasWeaponLevel(id: string, level: number) { return catalogLevels(id)?.has(level) ?? false; }
+
+export function supportedArsenal(arsenal: DuelArsenal) {
+  return Array.isArray(arsenal?.loadouts) && arsenal.loadouts.length === 2 &&
+    arsenal.loadouts.every(levels => levels && Object.entries(levels).every(([id, level]) => hasWeaponLevel(id, level))) &&
+    Array.isArray(arsenal.teleportStock) && arsenal.teleportStock.length === 2 &&
+    arsenal.teleportStock.every(stock => Number.isSafeInteger(stock) && stock >= 0);
+}
+
 export const weaponNames: Readonly<Record<string, string>> = Object.fromEntries(
   [...catalog].map(([id, levels]) => [id, levels.values().next().value!.displayName]),
 );

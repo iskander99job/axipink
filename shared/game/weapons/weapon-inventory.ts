@@ -20,18 +20,19 @@ export class UnsupportedWeaponLevelError extends Error {
   }
 }
 
-export function ownedWeapons(items: readonly BattleInventoryItem[], hasWeaponLevel: HasWeaponLevel): WeaponLevels {
+export function ownedWeapons(items: readonly BattleInventoryItem[], hasWeaponLevel?: HasWeaponLevel): WeaponLevels {
   const levels: Partial<Record<WeaponId, number>> = { bazooka: 1 };
   for (const { weapon_key, level } of items) {
     if (!isBattleWeapon(weapon_key)) continue;
-    if (!hasWeaponLevel(weapon_key, level)) throw new UnsupportedWeaponLevelError(weapon_key, level);
+    if (hasWeaponLevel && !hasWeaponLevel(weapon_key, level)) throw new UnsupportedWeaponLevelError(weapon_key, level);
     levels[weapon_key] = level;
   }
   return levels;
 }
 
-export function teleportUses(items: readonly BattleInventoryItem[], hasWeaponLevel: HasWeaponLevel) {
-  const item = items.find(({ weapon_key, level }) => weapon_key === 'teleport_grenade' && hasWeaponLevel(weapon_key, level));
+export function teleportUses(items: readonly BattleInventoryItem[], hasWeaponLevel?: HasWeaponLevel) {
+  const item = items.find(({ weapon_key, level }) =>
+    weapon_key === 'teleport_grenade' && (!hasWeaponLevel || hasWeaponLevel(weapon_key, level)));
   if (!item || item.base_uses == null || item.max_uses == null) return 0;
   return Math.min(item.max_uses, item.base_uses + (item.extra_uses ?? 0));
 }

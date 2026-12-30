@@ -1,4 +1,4 @@
-import { hasWeaponLevel } from '../weapon-catalog';
+import { hasWeaponLevel, supportedArsenal } from '../weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
@@ -8,7 +8,6 @@ import {
   duelStartUnavailableCloseCode, unconfirmedDuelCloseCode, unsavedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
 import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
-import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
 import type { TerrainState } from '../terrain-state';
 import type { PresentationCue } from '../presentation-cue';
 import { loadRapier } from '../client-rapier';
@@ -29,13 +28,6 @@ function connectionError(code?: number) {
   return code === inviteExpiredCloseCode
     ? Error(invalidDuelInvite)
     : Error('Соединение прервано.');
-}
-
-function supportedArsenal(arsenal: DuelArsenal) {
-  return Array.isArray(arsenal?.loadouts) && arsenal.loadouts.length === 2 &&
-    arsenal.loadouts.every(levels => levels && Object.entries(levels).every(([id, level]) => hasWeaponLevel(id, level))) &&
-    Array.isArray(arsenal.teleportStock) && arsenal.teleportStock.length === 2 &&
-    arsenal.teleportStock.every(stock => Number.isSafeInteger(stock) && stock >= 0);
 }
 
 const tickMs = 1000 / 60;

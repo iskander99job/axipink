@@ -1,4 +1,3 @@
-import { hasWeaponLevel } from '../client/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/game/weapons/weapon-inventory';
 import type { Pool, PoolClient } from 'pg';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
@@ -27,19 +26,19 @@ export async function loadCreatorDuel(pool: Pool, id: string): Promise<RoomData 
 
 type DuelParticipants = { creator_id: string; opponent_id: string | null };
 
-async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: DuelParticipants): Promise<DuelArsenal | undefined> {
+async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: DuelParticipants): Promise<DuelArsenal> {
   const { rows } = await db.query<BattleInventoryItem & { player_id: string }>(
     `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
      FROM player_weapons pw JOIN weapons w USING (weapon_key)
      WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi')
      ORDER BY pw.weapon_key`, [[creator_id, opponent_id]],
   );
-  if (rows.some(({ weapon_key, level }) => !hasWeaponLevel(weapon_key, level))) return;
+  // The composite foreign key on player_weapons guarantees each owned level exists in weapon_levels.
   const creator = rows.filter(row => row.player_id === creator_id);
   const opponent = rows.filter(row => row.player_id === opponent_id);
   return {
-    loadouts: [ownedWeapons(creator, hasWeaponLevel), opponent_id ? ownedWeapons(opponent, hasWeaponLevel) : {}],
-    teleportStock: [teleportUses(creator, hasWeaponLevel), teleportUses(opponent, hasWeaponLevel)],
+    loadouts: [ownedWeapons(creator), opponent_id ? ownedWeapons(opponent) : {}],
+    teleportStock: [teleportUses(creator), teleportUses(opponent)],
   };
 }
 
@@ -70,8 +69,7 @@ async function previewArsenal(pool: Pool, id: string): Promise<PreparationResult
        AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [id],
   );
   if (!invite) return { expired: true };
-  const arsenal = await readArsenal(pool, invite);
-  return arsenal ? { busy: [], arsenal } : { unsupportedWeapons: true };
+  return { busy: [], arsenal: await readArsenal(pool, invite) };
 }
 
 export async function prepareDuel(pool: Pool, { id, mode }: PreparationRequest): Promise<PreparationResult> {
@@ -80,8 +78,7 @@ export async function prepareDuel(pool: Pool, { id, mode }: PreparationRequest):
   if (occupancy.expired) return { expired: true };
   const { busy, invite } = occupancy;
   if (mode === 'occupancy') return { busy };
-  const arsenal = await readArsenal(pool, invite);
-  return arsenal ? { busy, arsenal } : { unsupportedWeapons: true };
+  return { busy, arsenal: await readArsenal(pool, invite) };
 }
 
 function sameArsenal(left: DuelArsenal, right: DuelArsenal) {
@@ -111,7 +108,6 @@ export function startDuel(pool: Pool, { id, attemptId, arsenal: agreed }: StartR
     const { busy } = occupancy;
     if (!invite.opponent_id || busy.some(Boolean)) return { busy };
     const arsenal = await readArsenal(db, invite);
-    if (!arsenal) return { unsupportedWeapons: true };
     if (!sameArsenal(arsenal, agreed)) return { busy, arsenal };
     const { rows: health } = await db.query<{ id: string; max_hp: number }>(`
       SELECT p.id, rank.max_hp

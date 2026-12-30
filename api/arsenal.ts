@@ -1,4 +1,3 @@
-import { hasWeaponLevel } from '../client/weapon-catalog';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import type { ArsenalPurchase, ArsenalState } from '../shared/api/arsenal';
@@ -17,9 +16,7 @@ async function readArsenal(db: Pool | PoolClient, playerId: string) {
      FROM players p WHERE p.id = $1`,
     [playerId],
   );
-  const arsenal = rows[0];
-  if (arsenal) arsenal.weapons = arsenal.weapons.filter(({ weapon_key, level }) => hasWeaponLevel(weapon_key, level));
-  return arsenal;
+  return rows[0];
 }
 
 export function registerArsenal(api: FastifyInstance, pool: Pool) {
@@ -39,12 +36,11 @@ export function registerArsenal(api: FastifyInstance, pool: Pool) {
     if (!api.jwt) return reply.code(503).send({ error: 'unavailable' });
     const { sub } = await request.jwtVerify<{ sub: string }>();
     const { weapon_key: weaponKey, level, extra_uses: extraUses } = request.body ?? {};
-    if (typeof weaponKey !== 'string' || !weaponKey ||
+    if (typeof weaponKey !== 'string' || !weaponKey || weaponKey.includes('\0') ||
         typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 2_147_483_647 ||
         (extraUses !== undefined && (!Number.isInteger(extraUses) || extraUses < 1 || extraUses > 2_147_483_647))) {
       return reply.code(400).send({ error: 'invalid_request' });
     }
-    if (!hasWeaponLevel(weaponKey, level)) return reply.code(409).send({ error: 'unsupported_weapon_level' });
     const client = await pool.connect();
     let committed = false;
     try {

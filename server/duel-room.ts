@@ -6,6 +6,7 @@ import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import { mapIds, maps, type MapId } from '../client/maps';
+import { supportedArsenal } from '../client/weapon-catalog';
 import { BattlePhysics, timestep } from '../client/battle-physics';
 import { duelConfig } from '../shared/game/battle/battle-config';
 import { CharacterController } from '../client/character-controller';
@@ -337,7 +338,7 @@ export class CreatorRoom extends Room {
             client.leave(inviteExpiredCloseCode);
             return;
           }
-          if ('unsupportedWeapons' in status || !status.arsenal) {
+          if ('unsupportedWeapons' in status || !status.arsenal || !supportedArsenal(status.arsenal)) {
             client.leave(unsupportedWeaponLevelCloseCode);
             return;
           }
@@ -443,7 +444,7 @@ export class CreatorRoom extends Room {
     if (this.closing) return;
     if ('expired' in status) {
       await this.disconnect(inviteExpiredCloseCode);
-    } else if ('unsupportedWeapons' in status) {
+    } else if ('unsupportedWeapons' in status || (status.arsenal && !supportedArsenal(status.arsenal))) {
       await this.disconnect(unsupportedWeaponLevelCloseCode);
     } else {
       this.sendBusyStatus(status.busy);
