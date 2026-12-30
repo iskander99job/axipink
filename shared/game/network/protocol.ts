@@ -1,13 +1,13 @@
-import type { WeaponId, WeaponLevels } from '../../shared/game/weapons/weapon-types';
-import type { TerrainRevision, TerrainHash } from '../../shared/game/network/terrain-update';
-import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
-import type { BattleResult } from '../../shared/game/battle/battle-manager';
-import type { Player, Fighter } from '../../shared/game/battle/player-manager';
-import type { TurnPhase } from '../../shared/game/battle/turn-manager';
-import type { CharacterCommand, CharacterController, MovementState } from '../../shared/game/character/character-controller';
-import type { ProjectilePose } from '../../shared/game/weapons/projectile-manager';
-import type { PresentationCue } from '../../shared/game/battle/presentation-cue';
-import type { MapId } from '../../shared/game/maps/maps';
+import type { WeaponId, WeaponLevels } from '../weapons/weapon-types';
+import type { TerrainRevision, TerrainHash } from './terrain-update';
+import type { DuelArsenal } from './duel-arsenal';
+import type { BattleResult } from '../battle/battle-manager';
+import type { Player, Fighter } from '../battle/player-manager';
+import type { TurnPhase } from '../battle/turn-manager';
+import type { CharacterCommand, CharacterController, MovementState } from '../character/character-controller';
+import type { ProjectilePose } from '../weapons/projectile-manager';
+import type { PresentationCue } from '../battle/presentation-cue';
+import type { MapId } from '../maps/maps';
 
 export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
@@ -55,7 +55,7 @@ export interface MovementPredictionSeed {
 }
 
 export interface BattleSnapshot {
-  rewards?: readonly import('../../shared/game/network/duel-config').DuelReward[];
+  rewards?: readonly import('./duel-config').DuelReward[];
   inputSequenceVersion?: typeof inputSequenceVersion;
   inputSessions?: readonly [string | null, string | null];
   lastProcessedInputSeq?: readonly [number, number];

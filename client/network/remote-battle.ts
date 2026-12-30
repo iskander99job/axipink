@@ -18,8 +18,8 @@ import { bazookaAt, defaultWeapon, weaponAt } from '../../shared/game/weapons/we
 import type { WeaponConfig } from '../../shared/game/weapons/weapon-config';
 import { OnlineNotice } from '../ui/notifications/online-notice';
 import type { BattleClient } from './battle-client';
-import { movementPredictionVersion, snapshotIntervalMs } from './protocol';
-import type { BattleSnapshot, FighterPose } from './protocol';
+import { movementPredictionVersion, snapshotIntervalMs } from '../../shared/game/network/protocol';
+import type { BattleSnapshot, FighterPose } from '../../shared/game/network/protocol';
 import { PredictionSmoothing } from './prediction-smoothing';
 
 const inputHeartbeatMs = 50;

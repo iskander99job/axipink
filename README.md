@@ -21,6 +21,8 @@ npm run build
 
 ## Сетевой поединок Creator Duel
 
+Клиент и Colyseus используют общий сетевой протокол из `shared/game/network/protocol.ts`. В нём описаны команды игроков, снимки состояния боя и версии протокола.
+
 Клиент, Fastify и Colyseus используют общий тип профиля участника `DuelProfile` из `shared/game/network/duel-profile.ts`. Тип `Player` добавляет к профилю идентификатор игрока в матче. Выбор бойца и скина описан в `shared/game/fighters/fighter-selection.ts`.
 
 Общие идентификаторы оружия и типы уровней находятся в `shared/game/weapons/weapon-types.ts`, а сетевой тип инвентаря дуэли — в `shared/game/network/duel-arsenal.ts`. Импортируйте эти типы напрямую из соответствующих модулей.

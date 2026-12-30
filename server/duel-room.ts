@@ -23,9 +23,9 @@ import {
   movementPredictionVersion, snapshotIntervalMs, unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode,
   unsavedDuelCloseCode, duelStartUnavailableCloseCode,
   weaponAssetsInvalidated, weaponAssetsVersion,
-} from '../client/network/protocol';
+} from '../shared/game/network/protocol';
 import type { TerrainRevision, TerrainHash, TerrainUpdate } from '../shared/game/network/terrain-update';
-import type { BattleSnapshot, MatchInfo, WeaponAssetOffer } from '../client/network/protocol';
+import type { BattleSnapshot, MatchInfo, WeaponAssetOffer } from '../shared/game/network/protocol';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import type { DuelProfile } from '../shared/game/network/duel-profile';
 

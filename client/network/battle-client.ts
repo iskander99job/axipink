@@ -6,8 +6,8 @@ import { DuelInviteError } from './duel-invites';
 import {
   duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
   duelStartUnavailableCloseCode, unconfirmedDuelCloseCode, unsavedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
-} from './protocol';
-import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, WeaponAssetOffer } from './protocol';
+} from '../../shared/game/network/protocol';
+import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, WeaponAssetOffer } from '../../shared/game/network/protocol';
 import type { TerrainUpdate } from '../../shared/game/network/terrain-update';
 import type { TerrainState } from '../../shared/game/terrain/terrain-state';
 import type { PresentationCue } from '../../shared/game/battle/presentation-cue';

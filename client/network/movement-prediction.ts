@@ -10,8 +10,8 @@ import type { TerrainState } from '../../shared/game/terrain/terrain-state';
 import type { PendingMove } from './input-history';
 import { PredictionSmoothing } from './prediction-smoothing';
 import { predictionSmoothingConfig } from './prediction-smoothing-config';
-import { movementInputLifetimeTicks, snapshotIntervalMs } from './protocol';
-import type { BattleSnapshot, MovementPredictionSeed } from './protocol';
+import { movementInputLifetimeTicks, snapshotIntervalMs } from '../../shared/game/network/protocol';
+import type { BattleSnapshot, MovementPredictionSeed } from '../../shared/game/network/protocol';
 
 const historyLimit = 256;
 const queueLimit = 256;

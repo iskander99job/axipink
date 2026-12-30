@@ -1,5 +1,5 @@
-import { inputSequenceVersion } from './protocol';
-import type { BattleSnapshot, SequencedMove } from './protocol';
+import { inputSequenceVersion } from '../../shared/game/network/protocol';
+import type { BattleSnapshot, SequencedMove } from '../../shared/game/network/protocol';
 
 const historyLimit = 256;
 
