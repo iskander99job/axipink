@@ -1,11 +1,11 @@
 import { Howl, Howler } from 'howler';
-import config from './assets/audio/audio.config.json';
+import config from '../assets/audio/audio.config.json';
 import type { PresentationCue } from './presentation-cue';
 
 type Sound = keyof typeof config;
 type SoundSettings = { volume: number; loop: boolean; maxVoices?: number };
 
-const assets = import.meta.glob<string>('./assets/audio/*.ogg', {
+const assets = import.meta.glob<string>('../assets/audio/*.ogg', {
   eager: true, query: '?url', import: 'default',
 });
 const soundNames = Object.keys(config) as Sound[];
@@ -26,7 +26,7 @@ export class AudioManager {
       this.unlocked = true;
       const sources = new Map<Sound, string>();
       for (const name of soundNames) {
-        const src = assets[`./assets/audio/${name}.ogg`];
+        const src = assets[`../assets/audio/${name}.ogg`];
         if (src) sources.set(name, src);
       }
       if (Howler.codecs('ogg')) {

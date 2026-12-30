@@ -7,7 +7,7 @@ const configs = import.meta.glob<{
   name: string;
   description: string;
   props: Record<string, { name: string; value: number }>;
-}>('../../assets/characters/*/config.json', { eager: true, import: 'default' });
+}>('../../../assets/characters/*/config.json', { eager: true, import: 'default' });
 
 const errors: Record<string, string> = {
   fighter_required: 'Сначала купите бойца.',
@@ -43,7 +43,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
     if (!fighter) return;
     if (state) fighter = state.fighters.find(({ fighter_key }) => fighter_key === fighter?.fighter_key) ?? fighter;
     const { fighter_key: fighterKey, skins, selected_skin: saved } = fighter;
-    const config = configs[`../../assets/characters/${fighterKey}/config.json`];
+    const config = configs[`../../../assets/characters/${fighterKey}/config.json`];
     const skin = skins.find(({ number }) => number === skinNumber) ?? skins[0];
     name.textContent = fighter.name;
     info.textContent = config.description;
@@ -97,7 +97,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
   function show(items: Fighter[], initial: FighterSelection) {
     catalog?.abort();
     catalog = new AbortController();
-    const available = items.filter(({ fighter_key }) => configs[`../../assets/characters/${fighter_key}/config.json`]);
+    const available = items.filter(({ fighter_key }) => configs[`../../../assets/characters/${fighter_key}/config.json`]);
     if (!available.length) throw Error('Каталог бойцов пуст.');
     screen.querySelector('.character-grid')!.replaceChildren();
     content.forEach((element) => { element.hidden = false; });
@@ -176,7 +176,7 @@ export function mountPlayers(screen: HTMLElement, updateLobby: (fighter: Fighter
       state = undefined;
       pending = undefined;
       const base = { price_coins: 0, min_rank_id: 1, min_xp: 0 };
-      show([{ ...base, fighter_key: 'bear', name: configs['../../assets/characters/bear/config.json'].name,
+      show([{ ...base, fighter_key: 'bear', name: configs['../../../assets/characters/bear/config.json'].name,
         selected_skin: 1, skins: ['Бурый', 'Северный', 'Лесной дух', 'Демон'].map((name, i) => ({
           ...base, name, number: i + 1, owned: i === 0,
         })) }], starterFighter);

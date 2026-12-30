@@ -8,9 +8,9 @@ import type { WeaponArt } from './weapon-art';
 import type { Point, WeaponConfig } from './weapon-config';
 import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
-import rig from './assets/characters/bear/battle/rig.json';
-import walk from './assets/characters/bear/battle/animations/walk.config.json';
-import backflip from './assets/characters/bear/battle/animations/backflip.config.json';
+import rig from '../assets/characters/bear/battle/rig.json';
+import walk from '../assets/characters/bear/battle/animations/walk.config.json';
+import backflip from '../assets/characters/bear/battle/animations/backflip.config.json';
 import { starterFighter } from './network/fighters-api';
 import type { FighterSelection } from '../shared/api/fighters';
 

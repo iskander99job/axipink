@@ -255,7 +255,7 @@ export class BattleHud {
   }
 
   private weaponIcon(key: WeaponId, level: number) {
-    return levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`];
+    return levelIcons[`../assets/weapons/${key}/level${level}/icon.webp`];
   }
 
   private setWeaponSlot(key: WeaponId, level?: number, remaining?: number) {
@@ -286,7 +286,7 @@ export class BattleHud {
     let index = 0;
     for (const { weapon_key: key, level } of items) {
       if (isBattleWeapon(key) || !Object.hasOwn(weaponNames, key)) continue;
-      const icon = levelIcons[`./assets/weapons/${key}/level${level}/icon.webp`];
+      const icon = levelIcons[`../assets/weapons/${key}/level${level}/icon.webp`];
       if (!icon) continue;
       const slot = slots[index++];
       if (!slot) break;

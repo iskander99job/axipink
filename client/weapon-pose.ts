@@ -1,8 +1,8 @@
 import type { Point, WeaponConfig } from './weapon-config';
 import { characterConfig } from './character-config';
-import rig from './assets/characters/bear/battle/rig.json';
-import walk from './assets/characters/bear/battle/animations/walk.config.json';
-import backflip from './assets/characters/bear/battle/animations/backflip.config.json';
+import rig from '../assets/characters/bear/battle/rig.json';
+import walk from '../assets/characters/bear/battle/animations/walk.config.json';
+import backflip from '../assets/characters/bear/battle/animations/backflip.config.json';
 
 type Part = keyof typeof rig.parts;
 export const centerX = rig.viewBox[0] + rig.viewBox[2] / 2;

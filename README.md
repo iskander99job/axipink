@@ -201,17 +201,17 @@ Fastify регистрирует старт после сверки готовн
 
 Fastify выдаёт предложения из `weapon_levels` в PostgreSQL. При покупке API проверяет наличие предложения, последовательность уровней, ранг и баланс в транзакции. Параметры дополнительных использований берутся из `weapons`.
 
-Сборка клиента и Colyseus обнаруживает папки `client/assets/weapons/<weaponId>/levelN/`, проверяет конфигурации и генерирует реестр. Магазин показывает для покупки только уровни, которые поддерживает текущий клиент.
+Сборка клиента и Colyseus обнаруживает папки `assets/weapons/<weaponId>/levelN/`, проверяет конфигурации и генерирует реестр. Магазин показывает для покупки только уровни, которые поддерживает текущий клиент.
 
 **Базука, уровень 4**
 
-1. Создайте `client/assets/weapons/bazooka/level4/` на основе `level3/`. Добавьте `weapon.svg`, `rocket.svg`, `icon.webp` и `weapon.config.json`.
+1. Создайте `assets/weapons/bazooka/level4/` на основе `level3/`. Добавьте `weapon.svg`, `rocket.svg`, `icon.webp` и `weapon.config.json`.
 2. В JSON задайте `weaponId: "bazooka"`, `level: 4`, название и нужные характеристики. Для собственной анимации добавьте `weapon-motion.config.json`. По умолчанию используется анимация первого уровня.
 3. Для новых установок добавьте в `weaponLevelsSeed` в `api/db/seeds/weapons.ts` запись для `bazooka` уровня 4. Подставьте утверждённую цену и существующий ID ранга.
 
 **Телепорт-граната, уровень 2**
 
-1. Создайте `client/assets/weapons/teleport_grenade/level2/` на основе `level1/`. Добавьте `weapon.svg`, `icon.webp` и `weapon.config.json`. Модель в лапе и в полёте использует один SVG.
+1. Создайте `assets/weapons/teleport_grenade/level2/` на основе `level1/`. Добавьте `weapon.svg`, `icon.webp` и `weapon.config.json`. Модель в лапе и в полёте использует один SVG.
 2. Задайте `weaponId: "teleport_grenade"`, `level: 2` и характеристики уровня. `heldWidth`, `projectileWidth`, `projectileRadius` и `throwReferenceWidth` настраиваются отдельно.
 3. Для новых установок добавьте в `weaponLevelsSeed` запись для `teleport_grenade` уровня 2 с утверждённой ценой и ID ранга. Поля запаса в `weapons` и `player_weapons` сохраняются при покупке улучшения.
 
@@ -227,7 +227,7 @@ Fastify выдаёт предложения из `weapon_levels` в PostgreSQL. 
 
 ## Эффекты и звук
 
-В старом репозитории нет звуковых файлов. Howler подключает найденные файлы из `client/assets/audio/` после первого пользовательского взаимодействия. Имена ресурсов: `rocket-shot`, `rocket-flight`, `grenade-throw`, `grenade-bounce`, `explosion`, `jump`, `land`, `damage`, `death`, `turn-start`, `victory`, `defeat`. Форматы: Ogg, MP3, WAV или M4A. Результат локальной дуэли озвучивается с позиции первого игрока.
+В старом репозитории нет звуковых файлов. Howler подключает найденные файлы из `assets/audio/` после первого пользовательского взаимодействия. Имена ресурсов: `rocket-shot`, `rocket-flight`, `grenade-throw`, `grenade-bounce`, `explosion`, `jump`, `land`, `damage`, `death`, `turn-start`, `victory`, `defeat`. Форматы: Ogg, MP3, WAV или M4A. Результат локальной дуэли озвучивается с позиции первого игрока.
 
 Контрольная версия дуэли отмечена тегом `v0.7.0-duel-mvp`.
 

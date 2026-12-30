@@ -1,10 +1,10 @@
 import { starterFighter } from './network/fighters-api';
 import type { FighterSelection } from '../shared/api/fighters';
 
-const images = import.meta.glob<string>('./assets/characters/*/level*/*.svg', {
+const images = import.meta.glob<string>('../assets/characters/*/level*/*.svg', {
   eager: true, query: '?url', import: 'default',
 });
-const showcase = import.meta.glob<string>('./assets/characters/*/level*/showcase/static.svg', {
+const showcase = import.meta.glob<string>('../assets/characters/*/level*/showcase/static.svg', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -14,7 +14,7 @@ const animated = import.meta.glob<string>('./generated/characters/*/level*.svg',
 
 export function fighterImage(fighter: FighterSelection, kind: 'battle' | 'lobby' | 'card') {
   const { fighterKey, skin } = fighter;
-  const path = `./assets/characters/${fighterKey}/level${skin}`;
+  const path = `../assets/characters/${fighterKey}/level${skin}`;
   if (kind === 'lobby') {
     const image = animated[`./generated/characters/${fighterKey}/level${skin}.svg`];
     if (image) return image;
@@ -23,5 +23,5 @@ export function fighterImage(fighter: FighterSelection, kind: 'battle' | 'lobby'
     if (image) return image;
   }
   return images[`${path}/${fighterKey}.svg`] ??
-    images[`./assets/characters/${starterFighter.fighterKey}/level1/${starterFighter.fighterKey}.svg`];
+    images[`../assets/characters/${starterFighter.fighterKey}/level1/${starterFighter.fighterKey}.svg`];
 }

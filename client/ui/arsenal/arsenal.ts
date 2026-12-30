@@ -20,21 +20,21 @@ const inventory: readonly {
   {
     id: 'bazooka',
     name: weaponNames.bazooka,
-    image: levelIcons['./assets/weapons/bazooka/level1/icon.webp'],
+    image: levelIcons['../assets/weapons/bazooka/level1/icon.webp'],
     colors: ['#4cdef2', '#758cf3'],
     description: 'Ракета взрывается при столкновении. Ветер влияет на её траекторию.',
   },
   {
     id: 'grenade',
     name: weaponNames.grenade,
-    image: levelIcons['./assets/weapons/grenade/level1/icon.webp'],
+    image: levelIcons['../assets/weapons/grenade/level1/icon.webp'],
     colors: ['#c3ef34', '#6cf298'],
     description: 'Отскакивает от поверхностей и взрывается через 3 секунды после первого контакта с рельефом. Ветер не влияет на её полёт.',
   },
   {
     id: 'teleport_grenade',
     name: weaponNames.teleport_grenade,
-    image: levelIcons['./assets/weapons/teleport_grenade/level1/icon.webp'],
+    image: levelIcons['../assets/weapons/teleport_grenade/level1/icon.webp'],
     colors: ['#b2a1ff', '#7968df'],
     description: 'Перемещает персонажа после остановки на поверхности. Ветер не влияет на её полёт.',
   },
@@ -42,14 +42,14 @@ const inventory: readonly {
     id: 'shotgun',
     imageScale: 1.16,
     name: weaponNames.shotgun,
-    image: levelIcons['./assets/weapons/shotgun/level1/icon.webp'],
+    image: levelIcons['../assets/weapons/shotgun/level1/icon.webp'],
     colors: ['#9bec58', '#4ab76e'],
     description: 'Стреляет без заряда. После первого выстрела можно двигаться и прицеливаться.',
   },
   {
     id: 'uzi',
     name: weaponNames.uzi,
-    image: levelIcons['./assets/weapons/uzi/level1/icon.webp'],
+    image: levelIcons['../assets/weapons/uzi/level1/icon.webp'],
     colors: ['#72d9f3', '#5682da'],
     description: 'Выпускает очередь одним нажатием. Во время очереди можно двигаться и менять прицел.',
   },
@@ -156,7 +156,7 @@ export function mountArsenal(screen: HTMLElement, showBalance: (coins: number) =
     if (!config) return;
     selectedLevel = level;
     name.textContent = config.displayName;
-    const previewUrl = levelIcons[`./assets/weapons/${selectedWeapon.id}/level${level}/icon.webp`] ?? selectedWeapon.image;
+    const previewUrl = levelIcons[`../assets/weapons/${selectedWeapon.id}/level${level}/icon.webp`] ?? selectedWeapon.image;
     const offsetY = config.arsenalUi?.y ?? 0;
     const request = ++previewRequest;
     const { image, ready } = preparePreview(previewUrl);

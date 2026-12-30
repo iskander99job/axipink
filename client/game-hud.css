@@ -291,7 +291,7 @@
 :is(.direction-pad .hud-control-face, #leave-duel)::before {
   width: 68%;
   aspect-ratio: 1;
-  background: url('./assets/hud/chevron.svg') center / contain no-repeat;
+  background: url('../assets/hud/chevron.svg') center / contain no-repeat;
   content: '';
   pointer-events: none;
 }
@@ -331,9 +331,9 @@
   mask: var(--icon) center / contain no-repeat;
 }
 
-.jump-icon { width: 82%; --icon: url('./assets/hud/jump-forward.svg'); }
-.target-icon { --icon: url('./assets/hud/target.png'); }
-.jump-icon-back { --icon: url('./assets/hud/backflip.svg'); }
+.jump-icon { width: 82%; --icon: url('../assets/hud/jump-forward.svg'); }
+.target-icon { --icon: url('../assets/hud/target.png'); }
+.jump-icon-back { --icon: url('../assets/hud/backflip.svg'); }
 #weapon-controls.facing-left .jump-icon { transform: scaleX(-1); }
 
 .hud-button:disabled { opacity: .48; }

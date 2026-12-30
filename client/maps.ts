@@ -1,6 +1,6 @@
-import bubbleTea from './assets/maps/bubble-tea/map_config.json';
-import containerPort from './assets/maps/container-port/map_config.json';
-import undergroundCasino from './assets/maps/underground-casino/map_config.json';
+import bubbleTea from '../assets/maps/bubble-tea/map_config.json';
+import containerPort from '../assets/maps/container-port/map_config.json';
+import undergroundCasino from '../assets/maps/underground-casino/map_config.json';
 import { mapIds, type MapId } from '../shared/game/maps/map-ids';
 
 export { mapIds, type MapId } from '../shared/game/maps/map-ids';
