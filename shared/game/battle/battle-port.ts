@@ -1,6 +1,6 @@
-import type { CharacterCommand } from '../shared/game/character/character-controller';
-import type { BattleAction } from '../shared/game/battle/battle-manager';
-import type { DamagePoint, DamageProfile } from '../shared/game/battle/damage-system';
+import type { CharacterCommand } from '../character/character-controller';
+import type { BattleAction } from './battle-manager';
+import type { DamagePoint, DamageProfile } from './damage-system';
 
 export interface BattlePort {
   readonly wind: number;

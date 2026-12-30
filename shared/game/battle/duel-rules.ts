@@ -1,12 +1,12 @@
-import type { CharacterController } from '../shared/game/character/character-controller';
-import type { BattlePhysics } from './battle-physics';
+import type { CharacterController } from '../character/character-controller';
+import type { BattlePhysics } from '../physics/battle-physics';
 import type { BattlePort } from './battle-port';
-import { BattleManager } from '../shared/game/battle/battle-manager';
-import type { BattleAction, BattleEvent, BattleCommand } from '../shared/game/battle/battle-manager';
-import type { BattleConfig } from '../shared/game/battle/battle-config';
-import type { Blast, DamagePoint, DamageProfile } from '../shared/game/battle/damage-system';
-import type { EmitCue } from '../shared/game/battle/presentation-cue';
-import type { TurnPhase } from '../shared/game/battle/turn-manager';
+import { BattleManager } from './battle-manager';
+import type { BattleAction, BattleEvent, BattleCommand } from './battle-manager';
+import type { BattleConfig } from './battle-config';
+import type { Blast, DamagePoint, DamageProfile } from './damage-system';
+import type { EmitCue } from './presentation-cue';
+import type { TurnPhase } from './turn-manager';
 
 interface AttackBlast extends Blast { attackerId?: string }
 

@@ -4,7 +4,7 @@ import type { FighterSelection } from '../shared/api/fighters';
 import type { EmitCue } from '../shared/game/battle/presentation-cue';
 import type { Container } from 'pixi.js';
 import type { PhysicsWorld } from './physics-world';
-import { DuelRules } from './duel-rules';
+import { DuelRules } from '../shared/game/battle/duel-rules';
 import { BattleHud } from './battle-hud';
 import type { TurnPhase } from '../shared/game/battle/turn-manager';
 import { BotController } from './battle/bot-controller';
