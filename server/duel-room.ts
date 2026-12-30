@@ -1,6 +1,5 @@
 import { isBattleWeapon, type WeaponLevels } from '../src/weapon-config';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
@@ -19,24 +18,19 @@ import { encodeChunk, terrainHash } from '../src/network/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
   movementPredictionVersion, snapshotIntervalMs, unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode,
+  unsavedDuelCloseCode, duelStartUnavailableCloseCode,
   weaponAssetsInvalidated, weaponAssetsVersion,
 } from '../src/network/protocol';
 import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../src/network/protocol';
 
-import type { Pool } from 'pg';
-import { saveDuelResult } from './db/duel-storage';
-import { databaseErrorCode } from './db/database';
-import type { BattleFinishReason } from './db/schema/battles';
-import {
-  inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel,
-  readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, queueFailedDuelStart,
-  ReturnExpiredError, trackBattleWrite, type DuelStartAttempt,
-} from './creator-duel';
-import type { DuelProfile, DuelSeat } from './game-control-types';
-import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
+import { returnDeadline, rememberDisconnect, clearReturn, releaseCreatorRoom, ReturnExpiredError } from './creator-duel';
+import { InternalRequestError } from './internal-http';
+import type { DuelDataClient } from './duel-data-client';
+import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from './game-control-types';
+import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {
-  pool: Pool;
+  data: DuelDataClient;
   inviteId?: string;
   sources: ReadonlyMap<MapId, SolidSource>;
   polygons: TerrainPolygons;
@@ -71,9 +65,7 @@ const presenceTimeoutMs = 8000;
 const idle: CharacterCommand = { direction: 0 };
 const stepMs = timestep * 1000;
 const snapshotSteps = Math.round(snapshotIntervalMs / stepMs);
-type PlayedDuelResult = Exclude<DuelResult, { kind: string }>;
 type ForfeitReason = 'surrender' | 'reconnect_timeout' | 'both_reconnect_timeout';
-type PlayedFinishReason = Exclude<BattleFinishReason, 'legacy_unknown' | 'technical_interruption'>;
 
 export class CreatorRoom extends Room {
   // Only the authenticated HTTP endpoint can issue a seat.
@@ -85,8 +77,10 @@ export class CreatorRoom extends Room {
   private closing = false;
   private inviteId!: string;
   private mapId!: MapId;
-  private pool!: Pool;
-  private profiles!: Awaited<ReturnType<typeof loadCreatorDuel>>['profiles'];
+  private data!: DuelDataClient;
+  private profiles!: RoomData['profiles'];
+  private startAttemptId?: string;
+  private startReady?: () => boolean;
   private confirmedResult?: PlayedDuelResult;
   private saving?: Promise<void>;
   private readonly seats = new Map<string, Seat>();
@@ -111,12 +105,12 @@ export class CreatorRoom extends Room {
   private weaponOffer?: WeaponAssetOffer;
   private weaponOfferVersion = 0;
 
-  async onCreate({ sources, polygons, inviteId, pool }: RoomOptions) {
-    if (!inviteId || !pool) throw Error('Нет приглашения.');
+  async onCreate({ sources, polygons, inviteId, data }: RoomOptions) {
+    if (!inviteId) throw Error('Нет приглашения.');
     this.inviteId = inviteId;
-    this.pool = pool;
+    this.data = data;
     await this.setPrivate();
-    const duel = await loadCreatorDuel(pool, inviteId);
+    const duel = await data.open(inviteId);
     // The lobby can address the owning room through Colyseus without creating a seat.
     this.roomId = inviteId;
     this.inviteTimeout = this.clock.setTimeout(() => this.expireInvite(), Math.max(0, duel.expiresAt - Date.now()));
@@ -187,6 +181,9 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
+  hasAttempt(attemptId: string) { return this.startAttemptId === attemptId; }
+  canStartAttempt(attemptId: string) { return this.hasAttempt(attemptId) && this.startReady?.() === true; }
+
   override disconnect(closeCode?: number) {
     this.closing = true;
     return super.disconnect(closeCode);
@@ -195,7 +192,7 @@ export class CreatorRoom extends Room {
   private expireInvite() {
     if (this.started || this.closing) return;
     if (this.markingStart) {
-      // The INSERT may precede the deadline even if its COMMIT reply follows it.
+      // A start may be recorded before expiry even if the response arrives later.
       this.inviteTimeout = this.clock.setTimeout(() => this.expireInvite(), 1000);
       return;
     }
@@ -324,11 +321,21 @@ export class CreatorRoom extends Room {
     seat.info = 'loading';
     seat.selectiveAssets = version === weaponAssetsVersion;
     try {
-      const preview = seat.selectiveAssets && !this.started ? await readDuelArsenal(this.pool, this.inviteId) : undefined;
-      if (this.seatFor(client) !== seat) return;
-      if (seat.selectiveAssets && !this.started && !preview) {
-        client.leave(unsupportedWeaponLevelCloseCode);
-        return;
+      let preview: DuelArsenal | undefined;
+      if (seat.selectiveAssets && !this.started) {
+        const status = await this.data.prepare({ id: this.inviteId, mode: 'preview' });
+        if (this.seatFor(client) !== seat) return;
+        if (!this.started) {
+          if ('expired' in status) {
+            client.leave(inviteExpiredCloseCode);
+            return;
+          }
+          if ('unsupportedWeapons' in status || !status.arsenal) {
+            client.leave(unsupportedWeaponLevelCloseCode);
+            return;
+          }
+          preview = status.arsenal;
+        }
       }
       const info = this.matchInfo(seat.slot);
       if (seat.selectiveAssets) {
@@ -339,9 +346,8 @@ export class CreatorRoom extends Room {
       client.send('info', info);
       seat.info = 'sent';
       void this.tryStart();
-    } catch (error) {
-      console.error('Ошибка подготовки арсенала дуэли', error);
-      if (this.seatFor(client) === seat) client.leave();
+    } catch {
+      if (this.seatFor(client) === seat) client.leave(duelStartUnavailableCloseCode);
     }
   }
 
@@ -425,48 +431,52 @@ export class CreatorRoom extends Room {
     }
   }
 
-  private tryStart() {
-    if (this.closing || this.started || this.markingStart || !this.seats.size) return;
-    return trackBattleWrite(this.prepareStart());
+  private async updatePreparation(status: PreparationResult, canOffer: boolean) {
+    if (this.closing) return;
+    if ('expired' in status) {
+      await this.disconnect(inviteExpiredCloseCode);
+    } else if ('unsupportedWeapons' in status) {
+      await this.disconnect(unsupportedWeaponLevelCloseCode);
+    } else {
+      this.sendBusyStatus(status.busy);
+      if (canOffer && status.arsenal) this.offerArsenal(status.arsenal);
+    }
   }
 
-  private async prepareStart() {
+  private async tryStart() {
+    if (this.closing || this.started || this.markingStart || !this.seats.size) return;
     const pair = [...this.seats.values()];
     const current = () => pair.length === 2 && pair.every(seat =>
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
-    const selective = pair.some(seat => seat.selectiveAssets);
     const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
     this.markingStart = true;
-    let attempt: DuelStartAttempt | undefined;
-    let failureCode: string | undefined;
     try {
-      if (!current() || ((this.weaponOffer || !selective) && !bothReady())) {
-        const status = await inspectDuelBusy(this.pool, this.inviteId);
-        if (this.closing) return;
-        if (status.expired) await this.disconnect(inviteExpiredCloseCode);
-        else this.sendBusyStatus(status.busy);
+      if (!this.weaponOffer || !bothReady()) {
+        const mode = current() && !this.weaponOffer ? 'offer' : 'occupancy';
+        const status = await this.data.prepare({ id: this.inviteId, mode });
+        await this.updatePreparation(status, current());
         return;
       }
+
       this.autoDispose = false;
-      attempt = { id: randomUUID(), phase: 'before_commit' };
-      const status = await inspectDuelStart(this.pool, this.inviteId, attempt, current,
-        arsenal => bothReady() && (!selective || this.sameArsenal(arsenal) === true));
+      const attemptId = this.startAttemptId = randomUUID();
+      this.startReady = bothReady;
+      const { loadouts, teleportStock } = this.weaponOffer;
+      const status = await this.data.start({ id: this.inviteId, attemptId, arsenal: { loadouts, teleportStock } });
       if (this.closing) return;
-      if (status.expired) { await this.disconnect(inviteExpiredCloseCode); return; }
-      if (status.unsupportedWeapons) { await this.disconnect(unsupportedWeaponLevelCloseCode); return; }
-      this.sendBusyStatus(status.busy);
-      const { arsenal, fighterMaxHp } = status;
-      if (!arsenal) return;
-      if (!fighterMaxHp) {
-        if (selective && current()) this.offerArsenal(arsenal);
+      if (!('attemptId' in status)) {
+        this.startAttemptId = undefined;
+        await this.updatePreparation(status, current());
         return;
       }
+      if (status.attemptId !== attemptId) throw Error('Попытка старта не подтверждена.');
+      this.sendBusyStatus();
+      const { arsenal, fighterMaxHp } = status;
       this.offerArsenal(arsenal);
-      const { loadouts, teleportStock } = arsenal;
       const { players } = this.rules.core.participants;
       this.rules.core.initializeHealth(players.map(({ name }, slot) => ({ name, maxHp: fighterMaxHp[slot] })));
-      this.loadouts = loadouts;
-      this.physics.setLoadouts(loadouts, teleportStock);
+      this.loadouts = arsenal.loadouts;
+      this.physics.setLoadouts(arsenal.loadouts, arsenal.teleportStock);
       this.broadcast('duel-health', fighterMaxHp);
       this.inviteTimeout?.clear();
 
@@ -480,22 +490,12 @@ export class CreatorRoom extends Room {
       }
       this.publish();
       if (!this.closing) this.started = true;
-    } catch (error) {
-      failureCode = databaseErrorCode(error);
-      if (!this.closing) void this.disconnect();
+    } catch {
+      if (!this.closing) void this.disconnect(duelStartUnavailableCloseCode);
     } finally {
+      this.startReady = undefined;
       this.markingStart = false;
       if (!this.closing && !this.started && !this.retiringBeforeStart) this.autoDispose = true;
-
-      // The async start owns this context even if onDispose already ran.
-      // inspectDuelStart releases its connection before returning or throwing.
-      if (attempt && this.closing && !this.started && (failureCode || attempt.phase !== 'before_commit')) {
-        console.error('Старт дуэли прекращён', {
-          battle_id: this.inviteId, start_attempt_id: attempt.id,
-          stage: attempt.phase === 'committed' ? 'room_setup' : attempt.phase, code: failureCode ?? 'ROOM_CLOSED',
-        });
-        if (attempt.phase !== 'before_commit') queueFailedDuelStart(this.pool, this.inviteId, attempt.id);
-      }
     }
   }
 
@@ -665,41 +665,27 @@ export class CreatorRoom extends Room {
 
   private finishBattle(forfeit?: ForfeitReason) {
     const { result, participants } = this.rules.core;
-    if (!result) return;
+    const attemptId = this.startAttemptId;
+    if (!result || !attemptId || this.saving) return;
     this.discardMovement();
-    const winnerSlot = 'winnerId' in result ? participants.players.findIndex(player => player.id === result.winnerId) : null;
-    const payout = onlineConfig.rewards;
-    // A double reconnect timeout also ends in a draw, but earns no reward.
-    const rewards = winnerSlot === null
-      ? (forfeit ? undefined : participants.players.map(() => payout.draw))
-      : participants.players.map((_, slot) => {
-          if (slot === winnerSlot) return payout.winner;
-          return forfeit ? payout.surrender : payout.loser;
-        });
+    const winnerSlot = 'winnerId' in result ? (participants.players[0].id === result.winnerId ? 0 : 1) : null;
     const reason = forfeit ?? (winnerSlot === null ? 'draw' : 'victory');
-    this.saving = trackBattleWrite(this.saveBattleResult({ winnerSlot, rewards }, reason));
+    this.saving = this.saveBattleResult({ id: this.inviteId, attemptId, winnerSlot, reason });
   }
 
-  private async saveBattleResult(summary: PlayedDuelResult, reason: PlayedFinishReason, attempt: 1 | 2 = 1): Promise<void> {
-    let confirmed: boolean;
+  private async saveBattleResult(request: FinishRequest) {
     try {
-      confirmed = await saveDuelResult(this.pool, this.inviteId, reason, summary) === 'confirmed';
-    } catch (error) {
-      console.error('Ошибка сохранения результата дуэли', {
-        battle_id: this.inviteId, attempt, code: databaseErrorCode(error),
-      });
-      if (attempt === 1) {
-        await delay(3000);
-        return this.saveBattleResult(summary, reason, 2);
-      }
-      markFailedSave(this.inviteId);
-      void interruptFailedSaves(this.pool);
-      await this.disconnect(unconfirmedDuelCloseCode);
-      return;
-    }
-    if (confirmed) {
-      this.confirmedResult = summary;
+      const { result } = await this.data.finish(request);
+      if (this.closing) return;
+      if (!result || result.winnerSlot !== request.winnerSlot) throw Error('Результат не подтверждён.');
+      this.confirmedResult = result;
       this.publish();
+    } catch (error) {
+      if (!this.closing) {
+        const rejected = error instanceof InternalRequestError && error.rejected;
+        await this.disconnect(rejected ? unsavedDuelCloseCode : unconfirmedDuelCloseCode);
+      }
+      return;
     }
     await this.disconnect();
   }

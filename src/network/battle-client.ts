@@ -2,9 +2,10 @@ import { hasWeaponLevel } from '../weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from './duel-config';
 import type { Room } from '@colyseus/sdk';
+import { DuelInviteError } from './duel-invites';
 import {
   duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
-  unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
+  duelStartUnavailableCloseCode, unconfirmedDuelCloseCode, unsavedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
 import type { BattleSnapshot, Control, DuelArsenal, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
 import type { TerrainState } from '../terrain-state';
@@ -19,6 +20,8 @@ import { applyTerrainUpdate, terrainHash } from './terrain-sync';
 const unsupportedWeapons = 'Уровни оружия не совпадают с версией игры. Обновите игру или попробуйте позже.';
 
 function connectionError(code?: number) {
+  if (code === duelStartUnavailableCloseCode) return new DuelInviteError('Игровой сервер временно недоступен. Попробуйте открыть поединок позже.');
+  if (code === unsavedDuelCloseCode) return Error('Не удалось сохранить результат боя');
   if (code === unconfirmedDuelCloseCode) return Error('Не удалось подтвердить результат. Откройте поединок позже.');
   if (code === unsupportedWeaponLevelCloseCode) return Error(unsupportedWeapons);
   if (code === duelAlreadyOpenCloseCode) return new DuelAlreadyOpenError();
@@ -101,6 +104,7 @@ export class BattleClient {
   private surrenderSubmitted = false;
   private surrenderUnconfirmed = false;
   private closeError?: Error;
+  private resultNotConfirmed = false;
   private renderedTick = 0;
   private offer?: WeaponAssetOffer;
   private latestOfferVersion = 0;
@@ -411,7 +415,10 @@ export class BattleClient {
     this.events.dispatchEvent(new Event('change'));
   }
 
-  private readonly disconnect = (code?: number) => this.close(connectionError(code));
+  private readonly disconnect = (code?: number) => {
+    this.resultNotConfirmed = code === unconfirmedDuelCloseCode || code === unsavedDuelCloseCode;
+    this.close(connectionError(code));
+  };
 
   private close(error: Error) {
     if (this.closed) return;
@@ -497,7 +504,7 @@ export class BattleClient {
   }
 
   get surrenderNeedsRecovery() {
-    return this.surrenderSubmitted && !this.latest?.result && (this.surrenderUnconfirmed || !this.connected);
+    return !this.resultNotConfirmed && this.surrenderSubmitted && !this.latest?.result && (this.surrenderUnconfirmed || !this.connected);
   }
 
   async surrender() {

@@ -18,13 +18,14 @@ export async function checkoutDuelClient(pool: Pool) {
   };
 }
 
-export async function duelTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
+export async function duelTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>, beforeCommit?: () => void) {
   const { db, release } = await checkoutDuelClient(pool);
   let discard = false;
   let commitSent = false;
   try {
     await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const result = await action(db);
+    beforeCommit?.();
     commitSent = true;
     const commit = await db.query('COMMIT');
     if (commit.command !== 'COMMIT') throw Error('Транзакция дуэли не зафиксирована.');
@@ -51,25 +52,22 @@ export async function lockDuelPlayers(db: PoolClient, ids: readonly string[]) {
 }
 
 export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFinishReason, 'legacy_unknown'>,
-  result: DuelResult, expectedStartAttemptId?: string) {
+  result: DuelResult, expectedStartAttemptId: string, assertCurrent: () => void) {
   return duelTransaction(pool, async db => {
     await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
     const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string; start_attempt_id: string }>(
       'SELECT player_1_id, player_2_id, start_attempt_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id],
     );
-    if (!active || expectedStartAttemptId !== undefined) {
-      // Read after acquiring the lock, so a concurrent commit is visible.
-      const { rows: [saved] } = await db.query<{ matches: boolean }>(
-        'SELECT battle_result=$2::jsonb AND finish_reason=$3 AS matches FROM battle_history WHERE battle_id=$1',
-        [id, result, reason],
-      );
-      if (saved) {
-        if (expectedStartAttemptId !== undefined) return 'already_finished';
-        return saved.matches ? 'confirmed' : 'different';
-      }
-    }
+    // Preserve the attempt in JSON so identical submissions can be confirmed after
+    // deleting the active row, including when a client never received the reply.
+    const stored = { ...result, start_attempt_id: expectedStartAttemptId };
+    const { rows: [history] } = await db.query<{ matches: boolean }>(
+      'SELECT battle_result=$2::jsonb AND finish_reason=$3 AS matches FROM battle_history WHERE battle_id=$1',
+      [id, stored, reason],
+    );
+    if (history) return history.matches ? 'confirmed' : 'different';
     if (!active) return 'missing';
-    if (expectedStartAttemptId !== undefined && active.start_attempt_id !== expectedStartAttemptId) return 'other_attempt';
+    if (active.start_attempt_id !== expectedStartAttemptId) return 'other_attempt';
 
     const players = [active.player_1_id, active.player_2_id] as const;
     const winner = result.winnerSlot === null ? null : players[result.winnerSlot];
@@ -82,7 +80,7 @@ export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFin
       INSERT INTO battle_history (battle_id, mode, map_id, player_1_id, player_2_id, started_at,
         winner_id, finish_reason, battle_result)
       SELECT battle_id, mode, map_id, player_1_id, player_2_id, started_at, $2, $3, $4
-      FROM active_battles WHERE battle_id=$1`, [id, winner, reason, result]);
+      FROM active_battles WHERE battle_id=$1`, [id, winner, reason, stored]);
     if (saved.rowCount !== 1) throw Error('Не удалось записать историю дуэли.');
     if (rewards) {
       const [first, second] = rewards;
@@ -97,5 +95,5 @@ export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFin
     );
     if (removed.rowCount !== 1) throw Error('Не удалось закрыть активный бой.');
     return 'confirmed';
-  });
+  }, assertCurrent);
 }

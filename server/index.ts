@@ -1,3 +1,5 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { loadEnvFile } from 'node:process';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createRouter, Server } from '@colyseus/core';
@@ -5,36 +7,33 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../src/terrain-polygons';
-import {
-  creatorRoom, drainBattleWrites, interruptFailedSaves, interruptUnfinishedDuels, reconcileFailedDuelStarts,
-} from './creator-duel';
+import { creatorRoom } from './creator-duel';
 import { CreatorRoom } from './duel-room';
-import { createPool, schemaErrorDescription } from './db/database';
-import { checkoutDuelClient } from './db/duel-storage';
 import { loadMapSources } from './map-sources';
 import { createGameControl } from './game-control';
+import { createDuelDataClient } from './duel-data-client';
 import { gameControlSecret, servicePort } from './service-config';
 
-const pool = createPool('game');
-let releaseLock: (() => void) | undefined;
+const envFile = process.env.GAME_ENV_FILE || '.env.game';
+try {
+  loadEnvFile(envFile);
+} catch (error) {
+  if (process.env.GAME_ENV_FILE || (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    throw Error('Не удалось загрузить файл настроек Colyseus.');
+  }
+}
+
+const identity = { instanceId: randomUUID(), proof: randomBytes(32).toString('hex') };
 let control: ReturnType<typeof createGameControl> | undefined;
 let game: Server | undefined;
-let retries: NodeJS.Timeout | undefined;
+let ready = false;
 
 async function close() {
-  clearInterval(retries);
+  ready = false;
   try {
-    try {
-      await control?.close();
-    } finally {
-      if (game) {
-        await game.gracefullyShutdown(false);
-        await drainBattleWrites(pool);
-      }
-    }
+    await game?.gracefullyShutdown(false);
   } finally {
-    releaseLock?.();
-    await pool.end();
+    await control?.close();
   }
 }
 
@@ -42,26 +41,13 @@ try {
   const port = servicePort('GAME_PORT', 2567);
   const controlPort = servicePort('GAME_INTERNAL_PORT', 2568);
   const secret = gameControlSecret();
-
-  // Acquire the session lock before altering any unfinished battles.
-  const { db, release } = await checkoutDuelClient(pool);
-  releaseLock = () => release(true);
-  db.once('error', () => {
-    console.error('Утрачена блокировка игрового процесса в PostgreSQL.');
-    process.exit(1);
-  });
-  const { rows: [{ locked }] } = await db.query<{ locked: boolean }>(
-    'SELECT pg_try_advisory_lock(19061928, 1) AS locked',
-  );
-  if (!locked) throw Error('На этой базе уже запущен игровой процесс.');
+  const data = createDuelDataClient(secret, identity);
+  // Keep the exclusive listener through shutdown and advertise readiness only
+  // after the game transport and its in-memory room registry are available.
+  control = createGameControl(secret, identity, () => ready);
+  await control.listen({ port: controlPort, host: process.env.GAME_INTERNAL_HOST || '127.0.0.1', exclusive: true });
 
   const [sources, clipper] = await Promise.all([loadMapSources(), createClipper(), rapier.init()]);
-  try {
-    await interruptUnfinishedDuels(pool);
-  } catch (error) {
-    throw Error(`Не удалось завершить прерванные дуэли. ${schemaErrorDescription(error)}`);
-  }
-
   const http = createServer();
   game = new Server({
     gracefullyShutdown: false,
@@ -71,16 +57,11 @@ try {
   game.router = createRouter({}, {
     onRequest: request => request.method === 'POST' ? new Response(null, { status: 404 }) : undefined,
   });
-  game.define(creatorRoom, CreatorRoom, { sources, polygons: new TerrainPolygons(clipper), pool });
+  game.define(creatorRoom, CreatorRoom, { sources, polygons: new TerrainPolygons(clipper), data });
   await Promise.all([once(http, 'listening'), game.listen(port, '0.0.0.0')]);
   http.prependListener('request', normalizeForwardedProtocol);
 
-  control = createGameControl(pool, secret);
-  await control.listen({ port: controlPort, host: process.env.GAME_INTERNAL_HOST || '127.0.0.1' });
-  retries = setInterval(() => {
-    void interruptFailedSaves(pool);
-    void reconcileFailedDuelStarts(pool);
-  }, 30_000).unref();
+  ready = true;
   console.info(`Colyseus: порт ${port}`);
 } catch (error) {
   await close();

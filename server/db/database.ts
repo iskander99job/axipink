@@ -15,7 +15,7 @@ function positiveIntegerEnv(name: string, fallback: number) {
   return number;
 }
 
-export function createPool(mode: 'app' | 'game' | 'migration' = 'app') {
+export function createPool(mode: 'app' | 'migration' = 'app') {
   try {
     loadEnvFile();
   } catch (error) {
@@ -26,8 +26,7 @@ export function createPool(mode: 'app' | 'game' | 'migration' = 'app') {
   const migration = mode === 'migration';
   const prefix = migration ? 'PG_MIGRATION' : 'PG_APP';
   const pool = new pg.Pool({
-    // The game holds one extra session for its lifetime advisory lock.
-    max: positiveIntegerEnv(`${prefix}_POOL_MAX`, migration ? 1 : 2) + (mode === 'game' ? 1 : 0),
+    max: positiveIntegerEnv(`${prefix}_POOL_MAX`, migration ? 1 : 2),
     connectionTimeoutMillis: positiveIntegerEnv(`${prefix}_CONNECT_TIMEOUT_MS`, migration ? 10_000 : 2_000),
     statement_timeout: positiveIntegerEnv(`${prefix}_STATEMENT_TIMEOUT_MS`, migration ? 120_000 : 3_000),
     query_timeout: positiveIntegerEnv(`${prefix}_QUERY_TIMEOUT_MS`, migration ? 130_000 : 4_000),

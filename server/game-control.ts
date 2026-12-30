@@ -1,33 +1,39 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import Fastify from 'fastify';
-import type { Pool } from 'pg';
-import { duelIdPattern } from '../src/network/duel-config';
-import { canReturn, interruptFailedSaves, reserveCreatorRoom, surrenderCreatorDuel } from './creator-duel';
-import { databaseErrorCode } from './db/database';
-import type { DuelOperation, SeatRequest } from './game-control-types';
+import { timingSafeEqual } from 'node:crypto';
+import { canReturn, canStartBattleAttempt, isBattleAttemptLive, reserveCreatorRoom, surrenderCreatorDuel } from './creator-duel';
+import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from './internal-schema';
+import { createInternalListener } from './internal-http';
+import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest } from './game-control-types';
 
 const operationProperties = {
-  id: { type: 'string', pattern: duelIdPattern.source },
+  id: uuidSchema,
   slot: { type: 'integer', enum: [0, 1] },
 };
 const operationSchema = { type: 'object', required: ['id', 'slot'], properties: operationProperties };
 
-export function createGameControl(pool: Pool, secret: string) {
-  const control = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
-  const expected = createHash('sha256').update(`Bearer ${secret}`).digest();
-  control.addHook('onRequest', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const actual = createHash('sha256').update(request.headers.authorization ?? '').digest();
-    if (!timingSafeEqual(expected, actual)) return reply.code(401).send();
+export function createGameControl(secret: string, identity: GameIdentity, ready: () => boolean) {
+  const control = createInternalListener(secret);
+  const proof = Buffer.from(identity.proof, 'hex');
+  control.addHook('onRequest', async (_request, reply) => {
+    if (!ready()) return reply.code(503).send();
   });
-  control.setErrorHandler((error, _request, reply) => {
-    if (error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' &&
-        error.statusCode >= 400 && error.statusCode < 500) {
-      return reply.code(error.statusCode).send();
-    }
-    console.error(`Ошибка внутреннего вызова игрового сервера (${databaseErrorCode(error)}).`);
-    return reply.code(500).send();
+
+  control.post<{ Body: { claim?: GameIdentity; attempt?: BattleAttempt } }>('/internal/instance', {
+    schema: { body: { type: 'object', properties: {
+      claim: { type: 'object', required: ['instanceId', 'proof'], properties: {
+        instanceId: uuidSchema, proof: proofSchema,
+      } },
+      attempt: attemptSchema,
+    } } },
+  }, ({ body: { claim, attempt } }) => {
+    const accepted = claim?.instanceId === identity.instanceId && timingSafeEqual(proof, Buffer.from(claim.proof, 'hex'));
+    return { instanceId: identity.instanceId, accepted, canStart: attempt && canStartBattleAttempt(attempt) };
   });
+
+  control.post<{ Body: { attempts: BattleAttempt[] } }>('/internal/duels/attempts', {
+    schema: { body: { type: 'object', required: ['attempts'], properties: {
+      attempts: { type: 'array', maxItems: attemptBatchLimit, items: attemptSchema },
+    } } },
+  }, ({ body: { attempts } }) => ({ instanceId: identity.instanceId, live: attempts.map(isBattleAttemptLive) }));
 
   control.post<{ Body: SeatRequest }>('/internal/duels/seat', {
     bodyLimit: 32_768,
@@ -54,7 +60,6 @@ export function createGameControl(pool: Pool, secret: string) {
   control.post<{ Body: DuelOperation }>('/internal/duels/surrender', { schema: { body: operationSchema } },
     async (request, reply) => {
       await surrenderCreatorDuel(request.body.id, request.body.slot);
-      await interruptFailedSaves(pool);
       return reply.code(204).send();
     });
 
