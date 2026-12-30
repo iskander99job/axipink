@@ -1,4 +1,4 @@
-import { isBattleWeapon } from '../client/weapon-config';
+import { isBattleWeapon } from '../shared/game/weapons/weapon-inventory';
 import type { WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { matchMaker, Room } from '@colyseus/core';

@@ -1,5 +1,6 @@
 import type { ClaimMissionReward } from '../shared/game/battle/mission-rewards';
-import { availableWeaponConfigs, type BattleInventoryItem } from './weapon-config';
+import type { BattleInventoryItem } from '../shared/game/weapons/weapon-inventory';
+import { availableWeaponConfigs } from './weapon-config';
 import { starterFighter } from './network/fighters-api';
 import { BattleCharacterArt } from './character-renderer';
 import { loadRapier } from './client-rapier';

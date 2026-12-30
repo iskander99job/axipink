@@ -1,5 +1,5 @@
 import { hasWeaponLevel } from '../client/weapon-catalog';
-import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../client/weapon-config';
+import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/game/weapons/weapon-inventory';
 import type { Pool, PoolClient } from 'pg';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import { duelTransaction, lockDuelPlayers } from './db/duel-storage';
@@ -38,8 +38,8 @@ async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: D
   const creator = rows.filter(row => row.player_id === creator_id);
   const opponent = rows.filter(row => row.player_id === opponent_id);
   return {
-    loadouts: [ownedWeapons(creator), opponent_id ? ownedWeapons(opponent) : {}],
-    teleportStock: [teleportUses(creator), teleportUses(opponent)],
+    loadouts: [ownedWeapons(creator, hasWeaponLevel), opponent_id ? ownedWeapons(opponent, hasWeaponLevel) : {}],
+    teleportStock: [teleportUses(creator, hasWeaponLevel), teleportUses(opponent, hasWeaponLevel)],
   };
 }
 

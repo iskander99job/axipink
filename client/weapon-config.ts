@@ -1,4 +1,5 @@
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
+import { isBattleWeapon, UnsupportedWeaponLevelError } from '../shared/game/weapons/weapon-inventory';
 import { characterConfig } from './character-config';
 import { bearScale } from './weapon-pose';
 import { weaponLevels } from './generated/weapon-levels';
@@ -22,40 +23,6 @@ const knockbackSpeedScale = Math.sqrt(knockbackDistanceScale * characterConfig.g
 type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius'>;
 
 export const defaultWeapon: WeaponId = 'bazooka';
-
-export function isBattleWeapon(id: unknown): id is WeaponId {
-  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun' || id === 'uzi';
-}
-
-export class UnsupportedWeaponLevelError extends Error {
-  constructor(id: string, level: number) {
-    super(`Уровень оружия недоступен: ${id}/level${level}`);
-  }
-}
-
-export function ownedWeapons(items: readonly { weapon_key: string; level: number }[]): WeaponLevels {
-  const levels: Partial<Record<WeaponId, number>> = { bazooka: 1 };
-  for (const { weapon_key, level } of items) {
-    if (!isBattleWeapon(weapon_key)) continue;
-    if (!battleLevels[weapon_key].has(level)) throw new UnsupportedWeaponLevelError(weapon_key, level);
-    levels[weapon_key] = level;
-  }
-  return levels;
-}
-
-export interface BattleInventoryItem {
-  weapon_key: string;
-  level: number;
-  extra_uses?: number;
-  base_uses?: number | null;
-  max_uses?: number | null;
-}
-
-export function teleportUses(items: readonly BattleInventoryItem[]) {
-  const item = items.find(({ weapon_key, level }) => weapon_key === 'teleport_grenade' && battleLevels.teleport_grenade.has(level));
-  if (!item || item.base_uses == null || item.max_uses == null) return 0;
-  return Math.min(item.max_uses, item.base_uses + (item.extra_uses ?? 0));
-}
 
 type RollingPhysics = { friction: number; spinSpeed: number; angularDamping: number };
 type ProjectileBehavior =

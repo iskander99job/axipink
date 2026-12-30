@@ -19,6 +19,8 @@ import { fighterImage } from '../../fighter-assets';
 import { starterFighter, type RequestFighters } from '../../network/fighters-api';
 import type { FighterSelection } from '../../../shared/api/fighters';
 import { mountPlayers } from '../players/players';
+import { ownedWeapons } from '../../../shared/game/weapons/weapon-inventory';
+import { hasWeaponLevel } from '../../weapon-catalog';
 import { mountArsenal } from '../arsenal/arsenal';
 import { readArsenal, type RequestArsenal } from '../../network/arsenal-api';
 
@@ -865,13 +867,13 @@ async function playMission(difficulty: BotDifficulty) {
   for (const button of missions) button.disabled = true;
   dialogs.loading('Загрузка миссии…');
   try {
-    const [{ startMission }, { ownedWeapons }] = await Promise.all([import('../../main'), import('../../weapon-config')]);
+    const { startMission } = await import('../../main');
     signal.throwIfAborted();
     const session = await playerSession;
     const inventory = await loadBattleInventory(signal);
     signal.throwIfAborted();
     try {
-      ownedWeapons(inventory);
+      ownedWeapons(inventory, hasWeaponLevel);
     } catch (error) {
       dialogs.error('Обновите игру для доступа к приобретённому уровню оружия.');
       console.error(error);

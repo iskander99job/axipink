@@ -10,7 +10,9 @@ import type { TurnPhase } from './battle/turn-manager';
 import { BotController } from './battle/bot-controller';
 import { botBazookaLevel, botProfiles } from '../shared/game/battle/bot-config';
 import type { BotDifficulty } from '../shared/game/battle/bot-config';
-import { availableWeaponConfigs, bazookaAt, ownedWeapons, teleportUses, type BattleInventoryItem } from './weapon-config';
+import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/game/weapons/weapon-inventory';
+import { hasWeaponLevel } from './weapon-catalog';
+import { availableWeaponConfigs, bazookaAt } from './weapon-config';
 import { rocketWindAcceleration } from './battle/wind-config';
 import { duelConfig } from '../shared/game/battle/battle-config';
 
@@ -26,9 +28,9 @@ export interface MissionParameters {
 }
 
 export function prepareMissionArsenal(inventory: readonly BattleInventoryItem[], difficulty: BotDifficulty) {
-  const player = ownedWeapons(inventory);
+  const player = ownedWeapons(inventory, hasWeaponLevel);
   const loadouts = [player, { bazooka: botBazookaLevel(difficulty, player.bazooka) }] as const;
-  const teleportStock = [teleportUses(inventory), 0] as const;
+  const teleportStock = [teleportUses(inventory, hasWeaponLevel), 0] as const;
   const configs = availableWeaponConfigs(loadouts, teleportStock);
   return { inventory, loadouts, teleportStock, configs };
 }
