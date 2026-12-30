@@ -5,11 +5,10 @@ import type { Pool, PoolClient } from 'pg';
 import { checkoutDuelClient, lockDuelPlayers, saveDuelResult } from './db/duel-storage';
 import { databaseErrorCode } from './db/database';
 import type { CreatorRoom } from './duel-room';
-import type { DuelArsenal, MatchInfo } from '../src/network/protocol';
+import type { DuelArsenal } from '../src/network/protocol';
+import type { DuelProfile, SeatRequest, SeatResult } from './game-control-types';
 
 import { duelConfig, interruptedDuel, type DuelResult } from '../src/network/duel-config';
-
-export type DuelProfile = Pick<MatchInfo['players'][number], 'name' | 'xp' | 'avatarUrl' | 'appearance'>;
 
 export const creatorRoom = 'creator-duel';
 const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();
@@ -21,7 +20,6 @@ export function rememberDisconnect(id: string, slot: number) {
   const timeout = duelConfig.reconnectSeconds * 1000;
   const deadline = Date.now() + timeout;
   returns.set(key, deadline);
-
 }
 export function returnDeadline(id: string, slot: number) { return returns.get(id + ':' + slot); }
 export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
@@ -95,39 +93,54 @@ export async function reconcileFailedDuelStarts(pool: Pool) {
   }
 }
 
+const pendingBattleWrites = new Set<Promise<void>>();
+
+export function trackBattleWrite(write: Promise<void>) {
+  pendingBattleWrites.add(write);
+  const completed = () => { pendingBattleWrites.delete(write); };
+  void write.then(completed, completed);
+  return write;
+}
+
+export async function drainBattleWrites(pool: Pool) {
+  await Promise.allSettled(pendingBattleWrites);
+  await Promise.all([interruptFailedSaves(pool), reconcileFailedDuelStarts(pool)]);
+}
+
 export async function surrenderCreatorDuel(id: string, slot: number) {
-  const listing = await matchMaker.getRoomById(id);
-  if (listing?.name !== creatorRoom) return;
-  try {
-    await matchMaker.remoteRoomCall<CreatorRoom>(id, 'surrenderFromLobby', [slot], 18_000);
-  } catch (error) {
-    // The room may have closed before replying. The API checks the stored result.
-    console.error('Нет подтверждения сдачи от комнаты', { battle_id: id, error });
-  }
+  const room = matchMaker.getLocalRoomById(id) as CreatorRoom | undefined;
+  await room?.surrenderFromLobby(slot);
 }
 
 export function releaseCreatorRoom(id: string) { rooms.delete(id); clearReturn(id, 0); clearReturn(id, 1); }
 
 function getRoom(id: string) {
-  let room = rooms.get(id);
-  if (!room) {
-    room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
-      rooms.delete(id);
-      throw error;
-    });
-    rooms.set(id, room);
-  }
+  const existing = rooms.get(id);
+  if (existing) return existing;
+  const room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
+    if (rooms.get(id) === room) rooms.delete(id);
+    throw error;
+  });
+  rooms.set(id, room);
   return room;
 }
 
-export async function reserveCreatorRoom(id: string, slot: number, profile: DuelProfile, started: boolean) {
+export class ReturnExpiredError extends Error {}
+
+export async function reserveCreatorRoom({ id, slot, profile, started }: SeatRequest): Promise<SeatResult> {
   const deadline = returnDeadline(id, slot);
-  if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
+  if (deadline !== undefined && deadline <= Date.now()) return { error: 'return_expired' };
   const listing = await (started ? rooms.get(id) : getRoom(id));
-  if (!listing) throw Error('Матч уже недействителен.');
+  if (!listing) return { error: 'room_missing' };
   const room = matchMaker.getLocalRoomById(listing.roomId) as CreatorRoom | undefined;
-  if (!room) throw Error('Матч уже недействителен.');
-  return room.reserveParticipant(listing, slot, profile);
+  if (!room) return { error: 'room_missing' };
+  try {
+    const seat = await room.reserveParticipant(listing, slot, profile);
+    return seat ? { seat } : { error: 'duel_already_open' };
+  } catch (error) {
+    if (error instanceof ReturnExpiredError) return { error: 'return_expired' };
+    throw error;
+  }
 }
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<{

@@ -618,9 +618,9 @@ export class BattleClient {
   }
 }
 
-export async function connectCreatorDuel(endpoint: string, seat: Parameters<Client['consumeSeatReservation']>[0], signal: AbortSignal) {
+export async function connectCreatorDuel(gameUrl: string, seat: Parameters<Client['consumeSeatReservation']>[0], signal: AbortSignal) {
   signal.throwIfAborted();
-  const join = new Client(new URL(endpoint).origin).consumeSeatReservation(seat);
+  const join = new Client(gameUrl).consumeSeatReservation(seat);
   const room = await new Promise<Room>((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });

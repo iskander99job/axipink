@@ -2,11 +2,10 @@ import { randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { duelTransaction } from '../db/duel-storage';
-import { mapIds } from '../../src/maps';
+import { mapIds } from '../../src/map-ids';
 import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
-import {
-  canReturn, interruptFailedSaves, reconcileFailedDuelStarts, reserveCreatorRoom, returnDeadline, surrenderCreatorDuel, type DuelProfile,
-} from '../creator-duel';
+import type { DuelProfile } from '../game-control-types';
+import { GameUnavailableError, type GameClient } from './game-client';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };
 type Participant = DuelProfile & { slot: number; result: DuelResult | null; started: boolean };
@@ -28,9 +27,12 @@ function finishedDuel(id: string, result: DuelResult, slot: number) {
   return { battle_id: id, outcome };
 }
 
-export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
+function gameUnavailable(reply: FastifyReply) {
+  return reply.code(503).send({ error: 'game_unavailable' });
+}
+
+export function registerDuelInvites(api: FastifyInstance, pool: Pool, game: GameClient) {
   let timer: NodeJS.Timeout;
-  let interruptionTimer: NodeJS.Timeout;
   let running: Promise<void> | undefined;
   function cleanExpired() {
     running ??= duelTransaction(pool, async db => {
@@ -54,15 +56,10 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     await cleanExpired();
     timer = setInterval(cleanExpired, 15 * 60_000);
     timer.unref();
-    interruptionTimer = setInterval(() => {
-      void interruptFailedSaves(pool);
-      void reconcileFailedDuelStarts(pool);
-    }, 30_000).unref();
   });
   api.addHook('onClose', async () => {
     clearInterval(timer);
-    clearInterval(interruptionTimer);
-    await Promise.all([interruptFailedSaves(pool), reconcileFailedDuelStarts(pool), running]);
+    await running;
   });
 
   async function participant(id: string, player: string) {
@@ -88,26 +85,26 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (result) return finishedDuel(id, result, slot);
     const current = await currentBattle(pool, id, player);
     if (current) return reply.code(409).send({ current });
-    try {
-      const seat = await reserveCreatorRoom(id, slot, { name, xp, avatarUrl: avatarUrl ?? undefined, appearance }, started);
-      if (!seat) {
-        const latest = await participant(id, player);
-        if (!latest) return reply.code(410).send();
-        if (latest.result) return finishedDuel(id, latest.result, slot);
-        return reply.code(409).send({ error: 'duel_already_open' });
-      }
-      return byCode ? { battle_id: id, seat } : seat;
-    } catch (error) {
-      // The room may expire or finish between reading PostgreSQL and reserving the seat.
-      const latest = await participant(id, player);
-      if (!latest) return reply.code(410).send();
-      if (latest.result) return finishedDuel(id, latest.result, slot);
-      const deadline = returnDeadline(id, slot);
-      if (deadline !== undefined && deadline <= Date.now()) {
-        return reply.code(byCode ? 409 : 410).send({ error: 'return_expired' });
-      }
-      throw error;
+    const reservation = await game.reserve({
+      id, slot, profile: { name, xp, avatarUrl: avatarUrl ?? undefined, appearance }, started,
+    }).catch(error => {
+      if (!(error instanceof GameUnavailableError)) throw error;
+      return undefined;
+    });
+    if (reservation && 'seat' in reservation) {
+      return byCode ? { battle_id: id, seat: reservation.seat } : reservation.seat;
     }
+    // A room may finish or expire while the request is in flight.
+    const latest = await participant(id, player);
+    if (!latest) return reply.code(410).send();
+    if (latest.result) return finishedDuel(id, latest.result, slot);
+    if (reservation?.error === 'return_expired') {
+      return reply.code(byCode ? 409 : 410).send({ error: 'return_expired' });
+    }
+    if (reservation?.error === 'duel_already_open') {
+      return reply.code(409).send({ error: 'duel_already_open' });
+    }
+    return gameUnavailable(reply);
   }
 
   api.get<{ Querystring: { last?: string } }>('/api/duel-invites/resume', async (request, reply) => {
@@ -126,8 +123,18 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
        ) candidates
        WHERE EXISTS (SELECT 1 FROM players WHERE id=$1 AND provider='max' AND NOT banned)
        ORDER BY started_at DESC`, [sub, lastId]);
-    return { battle_id: rows.find(row => row.active && canReturn(row.battle_id, row.slot))?.battle_id
-      ?? rows.find(row => !row.active)?.battle_id ?? null };
+    const active = rows.find(row => row.active);
+    const previous = rows.find(row => !row.active)?.battle_id ?? null;
+    if (!active) return { battle_id: previous };
+    const id = active.battle_id;
+    const allowed = await game.canReturn({ id, slot: active.slot }).catch(error => {
+      if (!(error instanceof GameUnavailableError)) throw error;
+      return undefined;
+    });
+    if (allowed) return { battle_id: id };
+    if ((await participant(id, sub))?.result) return { battle_id: id };
+    if (previous || allowed === false) return { battle_id: previous };
+    return gameUnavailable(reply);
   });
 
   api.post<{ Params: { id: string } }>('/api/duel-invites/:id/surrender', async (request, reply) => {
@@ -140,11 +147,14 @@ export function registerDuelInvites(api: FastifyInstance, pool: Pool) {
     if (!duel?.started) return reply.code(403).send();
     if (duel.result) return finishedDuel(id, duel.result, duel.slot);
 
-    await surrenderCreatorDuel(id, duel.slot);
-    await interruptFailedSaves(pool);
+    const available = await game.surrender({ id, slot: duel.slot }).then(() => true, error => {
+      if (!(error instanceof GameUnavailableError)) throw error;
+      return false;
+    });
     const saved = await participant(id, sub);
-    if (!saved?.result) return reply.code(409).send({ error: 'duel_not_finished' });
-    return finishedDuel(id, saved.result, duel.slot);
+    if (saved?.result) return finishedDuel(id, saved.result, saved.slot);
+    if (!available) return gameUnavailable(reply);
+    return reply.code(409).send({ error: 'duel_not_finished' });
   });
 
   api.post<{ Params: { id: string } }>('/api/duel-invites/:id/seat', async (request, reply) => {

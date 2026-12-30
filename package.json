@@ -16,9 +16,12 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
     "db:seed": "tsx server/db/seed.ts",
+    "preapi": "node scripts/prepare-weapons.mjs",
+    "api": "tsx server/api/main.ts",
     "preserver": "node scripts/compile-map.mjs",
     "server": "tsx server/index.ts",
-    "dev:server": "concurrently --kill-others --names server,client \"npm run server\" \"vite --host 0.0.0.0 --strictPort\""
+    "predev:server": "npm run preserver",
+    "dev:server": "concurrently --kill-others --names api,server,client \"tsx server/api/main.ts\" \"tsx server/index.ts\" \"vite --host 0.0.0.0 --strictPort\""
   },
   "dependencies": {
     "@colyseus/core": "^0.18.30",

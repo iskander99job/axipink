@@ -21,7 +21,8 @@ export class DuelInvites {
 
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
     private readonly authorizationLost: (status: 401 | 403, blocked?: boolean) => void,
-    private readonly sessionSignal: AbortSignal) {
+    private readonly sessionSignal: AbortSignal,
+    private readonly gameUrl = import.meta.env.VITE_GAME_URL?.trim() || new URL(apiUrl).origin) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
@@ -53,6 +54,10 @@ export class DuelInvites {
       const problem = await response.clone().json().catch(() => null);
       this.sessionSignal.throwIfAborted();
       this.authorizationLost(403, problem?.error === 'banned');
+    }
+    if (response.status === 503) {
+      const problem = await response.clone().json().catch(() => null);
+      if (problem?.error === 'game_unavailable') throw new DuelInviteError('Игровой сервер временно недоступен');
     }
     return response;
   }
@@ -104,7 +109,7 @@ export class DuelInvites {
     if (!battleId || !duelIdPattern.test(battleId) || !seat) throw new DuelInviteError('Не удалось получить место в поединке.');
     confirmed?.(battleId);
     const { connectCreatorDuel } = await import('./battle-client');
-    return { battleId, network: await connectCreatorDuel(this.apiUrl, seat, signal) };
+    return { battleId, network: await connectCreatorDuel(this.gameUrl, seat, signal) };
   }
 
   async surrender(id: string, signal: AbortSignal) {

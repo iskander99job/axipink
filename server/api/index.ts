@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
 import type { Database } from '../db/drizzle-client';
+import type { GameClient } from './game-client';
 import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';
 import { registerFighters } from './fighters';
@@ -11,7 +12,7 @@ import { registerMissions } from './missions';
 
 const issuer = 'axpkgameissuer';
 
-export async function createApi(pool: Pool, db: Database) {
+export async function createApi(pool: Pool, db: Database, game: GameClient) {
   const api = Fastify({ logger: false, bodyLimit: 16_384 });
   const jwtSecret = process.env.JWT_SECRET;
   const botToken = process.env.MAX_BOT_TOKEN;
@@ -35,7 +36,7 @@ export async function createApi(pool: Pool, db: Database) {
   registerMaxAuth(api, pool, botToken);
   registerArsenal(api, pool);
   registerFighters(api, pool, db);
-  registerDuelInvites(api, pool);
+  registerDuelInvites(api, pool, game);
   registerMissions(api, pool);
   api.get('/api/player', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');

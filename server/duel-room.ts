@@ -30,8 +30,9 @@ import type { BattleFinishReason } from './db/schema/battles';
 import {
   inspectDuelBusy, inspectDuelStart, returnDeadline, rememberDisconnect, clearReturn, loadCreatorDuel,
   readDuelArsenal, releaseCreatorRoom, interruptFailedSaves, markFailedSave, queueFailedDuelStart,
-  type DuelProfile, type DuelStartAttempt,
+  ReturnExpiredError, trackBattleWrite, type DuelStartAttempt,
 } from './creator-duel';
+import type { DuelProfile, DuelSeat } from './game-control-types';
 import { duelConfig as onlineConfig, type DuelResult } from '../src/network/duel-config';
 
 interface RoomOptions {
@@ -89,7 +90,7 @@ export class CreatorRoom extends Room {
   private confirmedResult?: PlayedDuelResult;
   private saving?: Promise<void>;
   private readonly seats = new Map<string, Seat>();
-  private readonly reservations = new Map<number, { sessionId: string; reserving: boolean }>();
+  private readonly reservations = new Map<number, { sessionId: string; ticket?: DuelSeat }>();
   private retiringBeforeStart = 0;
   private readonly cues: PresentationCue[] = [];
   private terrain!: TerrainState;
@@ -204,13 +205,15 @@ export class CreatorRoom extends Room {
   async reserveParticipant(listing: Awaited<ReturnType<typeof matchMaker.createRoom>>, slot: number, profile: DuelProfile) {
     if (this.closing || this.rules.finished) return;
     const pending = this.reservations.get(slot);
-    if (pending && (pending.reserving || this.hasReservedSeat(pending.sessionId))) return;
+    if (pending && !pending.ticket) return;
+    // A lost HTTP response can be retried with the same unconsumed reservation.
+    if (pending && this.hasReservedSeat(pending.sessionId)) return pending.ticket;
     const previous = [...this.seats.values()].find(seat => seat.slot === slot);
     if (previous?.client.readyState === 1 && (previous.lastPresence === undefined ||
         (previous.visible && Date.now() - previous.lastPresence < presenceTimeoutMs))) return;
 
     const sessionId = randomUUID();
-    const reservation = { sessionId, reserving: true };
+    const reservation: { sessionId: string; ticket?: DuelSeat } = { sessionId };
     this.reservations.set(slot, reservation);
     const keepRoom = previous !== undefined && !this.started;
     if (keepRoom) {
@@ -224,13 +227,13 @@ export class CreatorRoom extends Room {
         return;
       }
       const deadline = returnDeadline(this.inviteId, slot);
-      if (deadline !== undefined && deadline <= Date.now()) throw Error('Время переподключения истекло.');
+      if (deadline !== undefined && deadline <= Date.now()) throw new ReturnExpiredError();
       const ticket = await matchMaker.reserveSeatFor(listing, {}, { sessionId, slot, profile });
       if (this.closing) {
         this.reservations.delete(slot);
         return;
       }
-      reservation.reserving = false;
+      reservation.ticket = ticket;
       return ticket;
     } catch (error) {
       this.reservations.delete(slot);
@@ -422,8 +425,12 @@ export class CreatorRoom extends Room {
     }
   }
 
-  private async tryStart() {
+  private tryStart() {
     if (this.closing || this.started || this.markingStart || !this.seats.size) return;
+    return trackBattleWrite(this.prepareStart());
+  }
+
+  private async prepareStart() {
     const pair = [...this.seats.values()];
     const current = () => pair.length === 2 && pair.every(seat =>
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
@@ -670,7 +677,7 @@ export class CreatorRoom extends Room {
           return forfeit ? payout.surrender : payout.loser;
         });
     const reason = forfeit ?? (winnerSlot === null ? 'draw' : 'victory');
-    this.saving = this.saveBattleResult({ winnerSlot, rewards }, reason);
+    this.saving = trackBattleWrite(this.saveBattleResult({ winnerSlot, rewards }, reason));
   }
 
   private async saveBattleResult(summary: PlayedDuelResult, reason: PlayedFinishReason, attempt: 1 | 2 = 1): Promise<void> {
