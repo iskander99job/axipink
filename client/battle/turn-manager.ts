@@ -1,4 +1,4 @@
-import { rollWind } from './wind-config';
+import { rollWind } from '../../shared/game/battle/wind-config';
 import type { BattleConfig } from '../../shared/game/battle/battle-config';
 
 export type TurnPhase = 'BATTLE_START' | 'TURN_START' | 'PLAYER_CONTROL' | 'RETREAT' |

@@ -3,15 +3,15 @@ import type { BattleAction } from './battle/battle-manager';
 import type { BattlePort } from './battle-port';
 import { chooseDuelSpawns } from './battle/duel-spawn';
 import type { SpawnPosition } from './battle/duel-spawn';
-import type { MapConfig } from './maps';
-import { characterConfig } from './character-config';
+import type { MapConfig } from '../shared/game/maps/maps';
+import { characterConfig } from '../shared/game/character/character-config';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { TerrainState, TerrainChange } from './terrain-state';
 import { TerrainColliders } from './terrain-colliders';
 
 import { CharacterController } from './character-controller';
 import type { CharacterCommand } from './character-controller';
-import { createMovementWorld, timestep, unitsPerMeter } from './physics-units';
+import { createMovementWorld, timestep, unitsPerMeter } from '../shared/game/physics/physics-units';
 import { ExplosionSystem } from './explosion-system';
 import type { ExplosionTarget } from './explosion-system';
 import { ProjectileManager } from './projectile-manager';
@@ -20,7 +20,7 @@ import { initialAimAngle } from './aim-controller';
 import type { Point, WeaponConfig } from './weapon-config';
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { WeaponController } from './weapon-controller';
-export { timestep } from './physics-units';
+
 const idleCommand: CharacterCommand = { direction: 0 };
 const noInput = () => idleCommand;
 

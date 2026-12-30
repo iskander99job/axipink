@@ -20,7 +20,7 @@ import { starterFighter, type RequestFighters } from '../../network/fighters-api
 import type { FighterSelection } from '../../../shared/api/fighters';
 import { mountPlayers } from '../players/players';
 import { ownedWeapons } from '../../../shared/game/weapons/weapon-inventory';
-import { hasWeaponLevel } from '../../weapon-catalog';
+import { hasWeaponLevel } from '../../../shared/game/weapons/weapon-catalog';
 import { mountArsenal } from '../arsenal/arsenal';
 import { readArsenal, type RequestArsenal } from '../../network/arsenal-api';
 

@@ -2,8 +2,8 @@ import { weaponRay, neutralBody } from './weapon-pose';
 import type { WeaponConfig } from './weapon-config';
 import type { EmitCue } from './presentation-cue';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import { characterConfig as config } from './character-config';
-import { fighterGroup, unitsPerMeter as scale } from './physics-units';
+import { characterConfig as config } from '../shared/game/character/character-config';
+import { fighterGroup, unitsPerMeter as scale } from '../shared/game/physics/physics-units';
 
 export type Jump = 'jump' | 'backflip';
 export type MovementState = ReturnType<CharacterController['exportMovementState']>;

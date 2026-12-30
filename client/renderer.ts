@@ -1,6 +1,6 @@
 import { Container, WebGLRenderer } from 'pixi.js';
-import { maps } from './maps';
-import type { MapConfig, MapId } from './maps';
+import { maps } from '../shared/game/maps/maps';
+import type { MapConfig, MapId } from '../shared/game/maps/maps';
 import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
 import { createWaterView } from './water-view';

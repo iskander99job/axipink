@@ -11,9 +11,9 @@ import { BotController } from './battle/bot-controller';
 import { botBazookaLevel, botProfiles } from '../shared/game/battle/bot-config';
 import type { BotDifficulty } from '../shared/game/battle/bot-config';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/game/weapons/weapon-inventory';
-import { hasWeaponLevel } from './weapon-catalog';
+import { hasWeaponLevel } from '../shared/game/weapons/weapon-catalog';
 import { availableWeaponConfigs, bazookaAt } from './weapon-config';
-import { rocketWindAcceleration } from './battle/wind-config';
+import { rocketWindAcceleration } from '../shared/game/battle/wind-config';
 import { duelConfig } from '../shared/game/battle/battle-config';
 
 export interface MissionPlayerProfile {

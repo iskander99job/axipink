@@ -1,8 +1,8 @@
 import { blastDamage } from './damage-system';
 import type { Blast } from './damage-system';
 import { rocketPosition } from './rocket-trajectory';
-import { rocketWindAcceleration, windConfig } from './wind-config';
-import { characterConfig } from '../character-config';
+import { rocketWindAcceleration, windConfig } from '../../shared/game/battle/wind-config';
+import { characterConfig } from '../../shared/game/character/character-config';
 import type { Point } from '../weapon-config';
 import type { BotConfig } from '../../shared/game/battle/bot-config';
 import type { ShotWorld } from './bot-shot-search';

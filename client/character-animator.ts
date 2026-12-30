@@ -1,6 +1,6 @@
 import { bearScale, nativeDirection, pivots } from './character-renderer';
 import type { CharacterRenderer, PartPose, Pose } from './character-renderer';
-import { characterConfig } from './character-config';
+import { characterConfig } from '../shared/game/character/character-config';
 import walk from '../assets/characters/bear/battle/animations/walk.config.json';
 import idle from '../assets/characters/bear/battle/animations/idle.config.json';
 import jump from '../assets/characters/bear/battle/animations/jump.config.json';

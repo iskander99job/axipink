@@ -1,6 +1,6 @@
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { isBattleWeapon, UnsupportedWeaponLevelError } from '../shared/game/weapons/weapon-inventory';
-import { characterConfig } from './character-config';
+import { characterConfig } from '../shared/game/character/character-config';
 import { bearScale } from './weapon-pose';
 import { weaponLevels } from '../generated/weapon-levels';
 

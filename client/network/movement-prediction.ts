@@ -1,10 +1,10 @@
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import { CharacterController } from '../character-controller';
 import type { CharacterCommand, MovementState } from '../character-controller';
-import type { MapConfig } from '../maps';
-import { characterConfig } from '../character-config';
+import type { MapConfig } from '../../shared/game/maps/maps';
+import { characterConfig } from '../../shared/game/character/character-config';
 import { weaponConfigs } from '../weapon-config';
-import { createMovementWorld, timestep, unitsPerMeter } from '../physics-units';
+import { createMovementWorld, timestep, unitsPerMeter } from '../../shared/game/physics/physics-units';
 import { TerrainColliders } from '../terrain-colliders';
 import type { TerrainState } from '../terrain-state';
 import type { PendingMove } from './input-history';

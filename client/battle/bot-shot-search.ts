@@ -1,5 +1,5 @@
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
-import { characterConfig } from '../character-config';
+import { characterConfig } from '../../shared/game/character/character-config';
 import type { Point, bazookaAt } from '../weapon-config';
 import type { BotSearchConfig } from '../../shared/game/battle/bot-config';
 

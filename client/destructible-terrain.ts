@@ -6,7 +6,7 @@ import type { Ring } from './terrain-polygons';
 import { TerrainState } from './terrain-state';
 import type { Chunk, SolidSource } from './terrain-state';
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
-import { maps, type MapId } from './maps';
+import { maps, type MapId } from '../shared/game/maps/maps';
 import type { MainModule } from 'clipper2-wasm/dist/clipper2z';
 
 const sources = import.meta.glob<string>('../generated/maps/*/terrain-solid.json', {

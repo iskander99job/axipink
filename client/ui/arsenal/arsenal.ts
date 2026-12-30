@@ -1,7 +1,7 @@
 import { readArsenal, type RequestArsenal } from '../../network/arsenal-api';
 import type { ArsenalPurchase, ArsenalState } from '../../../shared/api/arsenal';
-import { levelIcons, weaponNames } from '../../weapon-assets';
-import { type CatalogWeaponLevel, catalogLevels, hasWeaponLevel } from '../../weapon-catalog';
+import { levelIcons } from '../../weapon-assets';
+import { type CatalogWeaponLevel, catalogLevels, hasWeaponLevel, weaponNames } from '../../../shared/game/weapons/weapon-catalog';
 import { mountCatalog } from '../shared/catalog';
 
 function shopValue(props: CatalogWeaponLevel['props'], key: string, value: number) {

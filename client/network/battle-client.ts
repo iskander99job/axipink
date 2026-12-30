@@ -1,4 +1,4 @@
-import { hasWeaponLevel, supportedArsenal } from '../weapon-catalog';
+import { hasWeaponLevel, supportedArsenal } from '../../shared/game/weapons/weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
@@ -11,7 +11,7 @@ import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, T
 import type { TerrainState } from '../terrain-state';
 import type { PresentationCue } from '../presentation-cue';
 import { loadRapier } from '../client-rapier';
-import { maps } from '../maps';
+import { maps } from '../../shared/game/maps/maps';
 import { MovementPrediction } from './movement-prediction';
 import { InputHistory } from './input-history';
 import type { PendingMove } from './input-history';

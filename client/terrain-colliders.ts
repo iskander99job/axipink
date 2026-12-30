@@ -1,5 +1,5 @@
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import { unitsPerMeter } from './physics-units';
+import { unitsPerMeter } from '../shared/game/physics/physics-units';
 import { containsSolid, exposedEdges } from './terrain-boundary';
 import type { Segment } from './terrain-boundary';
 import { polygonScale } from './terrain-polygons';

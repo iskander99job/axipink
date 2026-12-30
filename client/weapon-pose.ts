@@ -1,5 +1,5 @@
 import type { Point, WeaponConfig } from './weapon-config';
-import { characterConfig } from './character-config';
+import { characterConfig } from '../shared/game/character/character-config';
 import rig from '../assets/characters/bear/battle/rig.json';
 import walk from '../assets/characters/bear/battle/animations/walk.config.json';
 import backflip from '../assets/characters/bear/battle/animations/backflip.config.json';

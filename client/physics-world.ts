@@ -1,11 +1,12 @@
 import { Container } from 'pixi.js';
 import type * as Rapier from '@dimforge/rapier2d-compat';
 import type { EmitCue } from './presentation-cue';
-import type { MapConfig } from './maps';
+import type { MapConfig } from '../shared/game/maps/maps';
 import type { DestructibleTerrain } from './destructible-terrain';
 import type { BattlePort } from './battle-port';
 import type { CharacterCommand } from './character-controller';
-import { BattlePhysics, timestep } from './battle-physics';
+import { timestep } from '../shared/game/physics/physics-units';
+import { BattlePhysics } from './battle-physics';
 import { CharacterView } from './character-view';
 import type { CharacterArt } from './character-renderer';
 import type { WeaponArt } from './weapon-art';

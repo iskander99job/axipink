@@ -6,7 +6,7 @@ import type { TurnPhase } from '../battle/turn-manager';
 import type { CharacterCommand, CharacterController, MovementState } from '../character-controller';
 import type { ProjectilePose } from '../projectile-manager';
 import type { PresentationCue } from '../presentation-cue';
-import type { MapId } from '../maps';
+import type { MapId } from '../../shared/game/maps/maps';
 
 export const inviteExpiredCloseCode = 4100;
 export const duelAlreadyOpenCloseCode = 4102;
