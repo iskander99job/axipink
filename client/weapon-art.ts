@@ -2,7 +2,7 @@ import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
 import { weaponConfigs, type WeaponConfig } from './weapon-config';
 
-const urls = import.meta.glob<string>('./generated/weapons/*/level*/*.bin', { eager: true, query: '?url', import: 'default' });
+const urls = import.meta.glob<string>('../generated/weapons/*/level*/*.bin', { eager: true, query: '?url', import: 'default' });
 const catalog = Object.values(weaponConfigs).flat();
 const held = new Set(catalog.map(weapon => weapon.held.art));
 
@@ -13,7 +13,7 @@ export function createWeaponArt(signal: AbortSignal) {
   let disposed = false;
 
   async function fetchArt(name: string) {
-    const url = urls[`./generated/weapons/${name}.bin`];
+    const url = urls[`../generated/weapons/${name}.bin`];
     if (!url) throw Error(`Отсутствует векторный ресурс ${name}`);
     const data = await loadBattleAsset(url, signal, `Ресурс ${name} недоступен`, validateVectorLayer);
     signal.throwIfAborted();

@@ -15,6 +15,8 @@ npm run typecheck
 npm run build
 ```
 
+Команды `npm run client`, `npm run server` и `npm run build` читают исходные ресурсы из `assets/` и создают общий каталог `generated/` в корне проекта. В нём хранятся скомпилированные ресурсы, геометрия грунта и реестр уровней оружия. Git игнорирует этот каталог.
+
 ## Сетевой поединок Creator Duel
 
 Клиент, Fastify и Colyseus используют общий тип профиля участника `DuelProfile` из `shared/game/network/duel-profile.ts`. Тип `Player` добавляет к профилю идентификатор игрока в матче. Выбор бойца и скина описан в `shared/game/fighters/fighter-selection.ts`.

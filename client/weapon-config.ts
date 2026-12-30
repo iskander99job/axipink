@@ -2,7 +2,7 @@ import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types
 import { isBattleWeapon, UnsupportedWeaponLevelError } from '../shared/game/weapons/weapon-inventory';
 import { characterConfig } from './character-config';
 import { bearScale } from './weapon-pose';
-import { weaponLevels } from './generated/weapon-levels';
+import { weaponLevels } from '../generated/weapon-levels';
 
 // Distances and speeds use map units, time uses seconds.
 export interface Point { x: number; y: number }

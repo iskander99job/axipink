@@ -1,5 +1,5 @@
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
-import { weaponLevels } from './generated/weapon-levels';
+import { weaponLevels } from '../generated/weapon-levels';
 
 export interface CatalogWeaponLevel {
   displayName: string;

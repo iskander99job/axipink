@@ -7,7 +7,7 @@ import { discoverWeaponLevels, generateWeaponRegistry } from './weapon-levels.mj
 import { compileSolidChunks } from './solid-chunks.mjs';
 
 const mapsDir = new URL('../assets/maps/', import.meta.url);
-const outputDir = new URL('../client/generated/', import.meta.url);
+const outputDir = new URL('../generated/', import.meta.url);
 const mapTolerance = 0.0125; // Map units. Below a quarter of a physical pixel at zoom 10 and DPR 2.
 const appearance = ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap'];
 const shared = ['id', 'transform', 'clip-path', 'opacity', ...appearance];

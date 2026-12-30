@@ -9,7 +9,7 @@ import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
 import { maps, type MapId } from './maps';
 import type { MainModule } from 'clipper2-wasm/dist/clipper2z';
 
-const sources = import.meta.glob<string>('./generated/maps/*/terrain-solid.json', {
+const sources = import.meta.glob<string>('../generated/maps/*/terrain-solid.json', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -62,7 +62,7 @@ export class DestructibleTerrain extends TerrainState {
   }
 
   static async loadSource(id: MapId, signal: AbortSignal) {
-    const solidUrl = sources[`./generated/maps/${id}/terrain-solid.json`];
+    const solidUrl = sources[`../generated/maps/${id}/terrain-solid.json`];
     if (!solidUrl) throw Error(`Геометрия грунта карты ${id} недоступна.`);
     let source: SolidSource | undefined;
     const data = await loadBattleAsset(solidUrl, signal, 'Геометрия грунта недоступна', bytes => {
