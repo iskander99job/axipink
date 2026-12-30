@@ -1,4 +1,5 @@
 import type { WeaponId, WeaponLevels } from '../../shared/game/weapons/weapon-types';
+import type { TerrainRevision, TerrainHash } from '../../shared/game/network/terrain-update';
 import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
 import type { BattleResult } from '../../shared/game/battle/battle-manager';
 import type { Player, Fighter } from '../../shared/game/battle/player-manager';
@@ -21,22 +22,6 @@ export const weaponAssetsInvalidated = 'weapon-assets-invalidated';
 export const inputSequenceVersion = 1;
 export const movementPredictionVersion = 6;
 export const movementInputLifetimeTicks = 15;
-
-export type TerrainRevision = number;
-export type TerrainHash = string;
-
-export interface TerrainChunk {
-  column: number;
-  row: number;
-  rings: number[][];
-}
-
-export interface TerrainUpdate {
-  revision: TerrainRevision;
-  hash: TerrainHash;
-  chunks: TerrainChunk[];
-  full: boolean;
-}
 
 export interface WeaponAssetOffer extends DuelArsenal {
   version: number;

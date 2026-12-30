@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "../api/**/*.ts", "../shared/backend/**/*.ts", "../drizzle.config.ts", "../client/clipper2-wasm.d.ts"]
+  "include": ["./**/*.ts", "../api/**/*.ts", "../shared/backend/**/*.ts", "../drizzle.config.ts", "../shared/game/terrain/clipper2-wasm.d.ts"]
 }

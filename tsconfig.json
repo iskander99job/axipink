@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["client", "vite.config.ts"]
+  "include": ["client", "vite.config.ts", "shared/game/terrain/clipper2-wasm.d.ts"]
 }

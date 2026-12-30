@@ -6,8 +6,8 @@ import type { SpawnPosition } from '../shared/game/battle/duel-spawn';
 import type { MapConfig } from '../shared/game/maps/maps';
 import { characterConfig } from '../shared/game/character/character-config';
 import type * as Rapier from '@dimforge/rapier2d-compat';
-import type { TerrainState, TerrainChange } from './terrain-state';
-import { TerrainColliders } from './terrain-colliders';
+import type { TerrainState, TerrainChange } from '../shared/game/terrain/terrain-state';
+import { TerrainColliders } from '../shared/game/terrain/terrain-colliders';
 
 import { CharacterController } from './character-controller';
 import type { CharacterCommand } from './character-controller';

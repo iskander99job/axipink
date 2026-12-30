@@ -1,5 +1,5 @@
-import type { SolidChunk, TerrainState } from '../terrain-state';
-import type { TerrainChunk, TerrainHash, TerrainUpdate } from './protocol';
+import type { SolidChunk, TerrainState } from './terrain-state';
+import type { TerrainChunk, TerrainHash, TerrainUpdate } from '../network/terrain-update';
 
 export function encodeChunk({ column, row, remaining }: SolidChunk): TerrainChunk {
   return { column, row, rings: remaining.map((ring) => {

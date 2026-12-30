@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { mapIds, maps, type MapId } from '../shared/game/maps/maps';
-import type { SolidSource } from '../client/terrain-state';
+import type { SolidSource } from '../shared/game/terrain/terrain-state';
 
 export async function loadMapSources(): Promise<ReadonlyMap<MapId, SolidSource>> {
   const sources = await Promise.all(mapIds.map(async id => {

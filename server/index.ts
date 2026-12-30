@@ -6,7 +6,7 @@ import { createRouter, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
-import { TerrainPolygons } from '../client/terrain-polygons';
+import { TerrainPolygons } from '../shared/game/terrain/terrain-polygons';
 import { creatorRoom } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { loadMapSources } from './map-sources';

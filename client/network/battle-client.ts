@@ -7,15 +7,16 @@ import {
   duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
   duelStartUnavailableCloseCode, unconfirmedDuelCloseCode, unsavedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
-import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
-import type { TerrainState } from '../terrain-state';
+import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, WeaponAssetOffer } from './protocol';
+import type { TerrainUpdate } from '../../shared/game/network/terrain-update';
+import type { TerrainState } from '../../shared/game/terrain/terrain-state';
 import type { PresentationCue } from '../presentation-cue';
 import { loadRapier } from '../client-rapier';
 import { maps } from '../../shared/game/maps/maps';
 import { MovementPrediction } from './movement-prediction';
 import { InputHistory } from './input-history';
 import type { PendingMove } from './input-history';
-import { applyTerrainUpdate, terrainHash } from './terrain-sync';
+import { applyTerrainUpdate, terrainHash } from '../../shared/game/terrain/terrain-sync';
 
 const unsupportedWeapons = 'Уровни оружия не совпадают с версией игры. Обновите игру или попробуйте позже.';
 

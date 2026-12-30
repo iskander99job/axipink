@@ -14,17 +14,18 @@ import { CharacterController } from '../client/character-controller';
 import type { CharacterCommand } from '../client/character-controller';
 import { DuelRules } from '../client/duel-rules';
 import type { PresentationCue } from '../client/presentation-cue';
-import { TerrainState } from '../client/terrain-state';
-import type { SolidSource } from '../client/terrain-state';
-import type { TerrainPolygons } from '../client/terrain-polygons';
-import { encodeChunk, terrainHash } from '../client/network/terrain-sync';
+import { TerrainState } from '../shared/game/terrain/terrain-state';
+import type { SolidSource } from '../shared/game/terrain/terrain-state';
+import type { TerrainPolygons } from '../shared/game/terrain/terrain-polygons';
+import { encodeChunk, terrainHash } from '../shared/game/terrain/terrain-sync';
 import {
   duelAlreadyOpenCloseCode, inputSequenceVersion, inviteExpiredCloseCode, movementInputLifetimeTicks,
   movementPredictionVersion, snapshotIntervalMs, unconfirmedDuelCloseCode, unsupportedWeaponLevelCloseCode,
   unsavedDuelCloseCode, duelStartUnavailableCloseCode,
   weaponAssetsInvalidated, weaponAssetsVersion,
 } from '../client/network/protocol';
-import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../client/network/protocol';
+import type { TerrainRevision, TerrainHash, TerrainUpdate } from '../shared/game/network/terrain-update';
+import type { BattleSnapshot, MatchInfo, WeaponAssetOffer } from '../client/network/protocol';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import type { DuelProfile } from '../shared/game/network/duel-profile';
 

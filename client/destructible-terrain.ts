@@ -1,10 +1,10 @@
 import { Container } from 'pixi.js';
 import { createStencilMesh } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
-import { polygonScale, TerrainPolygons } from './terrain-polygons';
-import type { Ring } from './terrain-polygons';
-import { TerrainState } from './terrain-state';
-import type { Chunk, SolidSource } from './terrain-state';
+import { polygonScale, TerrainPolygons } from '../shared/game/terrain/terrain-polygons';
+import type { Ring } from '../shared/game/terrain/terrain-polygons';
+import { TerrainState } from '../shared/game/terrain/terrain-state';
+import type { Chunk, SolidSource } from '../shared/game/terrain/terrain-state';
 import wasmUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?url';
 import { maps, type MapId } from '../shared/game/maps/maps';
 import type { MainModule } from 'clipper2-wasm/dist/clipper2z';
