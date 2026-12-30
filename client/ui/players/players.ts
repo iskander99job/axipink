@@ -1,5 +1,6 @@
 import { fighterImage } from '../../fighter-assets';
-import { starterFighter, type FighterSelection, type FightersState, type RequestFighters } from '../../network/fighters-api';
+import { starterFighter, type RequestFighters } from '../../network/fighters-api';
+import type { FighterSelection, FightersState } from '../../../shared/api/fighters';
 import { mountCatalog } from '../shared/catalog';
 
 const configs = import.meta.glob<{

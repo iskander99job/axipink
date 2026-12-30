@@ -1,4 +1,5 @@
-import { starterFighter, type FighterSelection } from './network/fighters-api';
+import { starterFighter } from './network/fighters-api';
+import type { FighterSelection } from '../shared/api/fighters';
 
 const images = import.meta.glob<string>('./assets/characters/*/level*/*.svg', {
   eager: true, query: '?url', import: 'default',

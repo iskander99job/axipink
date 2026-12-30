@@ -1,4 +1,4 @@
-import { readMaxProfile } from './user-profile';
+import { readMaxProfile } from '../../shared/api/user-profile';
 
 const sdkUrl = 'https://st.max.ru/js/max-web-app.js';
 export type MaxPlatform = 'ios' | 'android' | 'desktop' | 'web';

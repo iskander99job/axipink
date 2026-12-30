@@ -1,4 +1,4 @@
-import type { FighterSelection } from '../network/fighters-api';
+import type { FighterSelection } from '../../shared/api/fighters';
 
 export interface Player { readonly id: string; readonly name: string; readonly xp?: number; readonly avatarUrl?: string; readonly appearance?: FighterSelection }
 export interface Fighter { readonly id: string; readonly ownerId: string }

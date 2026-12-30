@@ -1,4 +1,4 @@
-import type { WeaponLevel } from './arsenal-api';
+import type { WeaponLevel } from '../../shared/api/arsenal';
 import { Container } from 'pixi.js';
 import { BattleHud, type HudState } from '../battle-hud';
 import { CharacterAnimator } from '../character-animator';
