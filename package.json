@@ -4,21 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "client": "vite",
-    "pretypecheck": "node scripts/prepare-weapons.mjs",
-    "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "preclient": "node scripts/compile-map.mjs",
+
+    "typecheck": "tsc --noEmit",
+    "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
+
     "prebuild": "node scripts/compile-map.mjs",
     "pretypecheck:server": "node scripts/prepare-weapons.mjs",
-    "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
+    "pretypecheck": "node scripts/prepare-weapons.mjs",
+    "preclient": "node scripts/compile-map.mjs",
+    "preapi": "node scripts/prepare-weapons.mjs",
+    "preserver": "node scripts/compile-map.mjs",
+
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
     "db:seed": "tsx server/db/seed.ts",
-    "preapi": "node scripts/prepare-weapons.mjs",
+
     "api": "tsx server/api/main.ts",
-    "preserver": "node scripts/compile-map.mjs",
-    "server": "tsx server/index.ts"
+    "server": "tsx server/index.ts",
+    "client": "vite"
   },
   "dependencies": {
     "@colyseus/core": "^0.18.30",
