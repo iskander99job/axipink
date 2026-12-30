@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
-import type { Database } from '../db/drizzle-client';
+import type { Database } from './db/drizzle-client';
 import type { GameClient } from './game-client';
 import { registerDuelInvites } from './duel-invites';
 import { registerArsenal } from './arsenal';

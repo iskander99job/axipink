@@ -1,7 +1,7 @@
-import { duelIdPattern } from '../../src/network/duel-config';
-import { gameControlSecret, servicePort } from '../service-config';
-import { internalOrigin, postInternal } from '../internal-http';
-import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest, SeatResult } from '../game-control-types';
+import { duelIdPattern } from '../src/network/duel-config';
+import { gameControlSecret, servicePort } from '../shared/backend/service-config';
+import { internalOrigin, postInternal } from '../shared/backend/internal-http';
+import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
 
 export class GameUnavailableError extends Error {}
 

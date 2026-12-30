@@ -1,9 +1,9 @@
-import { hasWeaponLevel } from '../../src/weapon-catalog';
-import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../../src/weapon-config';
+import { hasWeaponLevel } from '../src/weapon-catalog';
+import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../src/weapon-config';
 import type { Pool, PoolClient } from 'pg';
-import type { DuelArsenal } from '../../src/network/protocol';
-import { duelTransaction, lockDuelPlayers } from '../db/duel-storage';
-import type { BattleAttempt, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../game-control-types';
+import type { DuelArsenal } from '../src/network/protocol';
+import { duelTransaction, lockDuelPlayers } from './db/duel-storage';
+import type { BattleAttempt, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<RoomData | null> {
   const { rows: [row] } = await pool.query(

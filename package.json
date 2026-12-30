@@ -17,10 +17,10 @@
     "preserver": "node scripts/compile-map.mjs",
 
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx server/db/migrate.ts",
-    "db:seed": "tsx server/db/seed.ts",
+    "db:migrate": "tsx api/db/migrate.ts",
+    "db:seed": "tsx api/db/seed.ts",
 
-    "api": "tsx server/api/main.ts",
+    "api": "tsx api/main.ts",
     "server": "tsx server/index.ts",
     "client": "vite"
   },

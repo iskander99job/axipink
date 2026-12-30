@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
-import { duelTransaction } from '../db/duel-storage';
-import { mapIds } from '../../src/map-ids';
-import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../../src/network/duel-config';
-import type { DuelProfile } from '../game-control-types';
+import { duelTransaction } from './db/duel-storage';
+import { mapIds } from '../src/map-ids';
+import { duelConfig, duelIdPattern, duelInviteCodePattern, interruptedDuel, interruptedDuelMessage, rewardText, type DuelResult } from '../src/network/duel-config';
+import type { DuelProfile } from '../shared/backend/game-control-types';
 import { GameUnavailableError, type GameClient } from './game-client';
 
 type Invite = { battle_id: string; creator_id: string; opponent_id: string | null; valid: boolean; finished: boolean };

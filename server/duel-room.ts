@@ -26,9 +26,9 @@ import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHa
 import {
   canStartBattleAttempt, clearReturn, releaseCreatorRoom, rememberDisconnect, ReturnExpiredError, returnDeadline, trackDuelStart,
 } from './creator-duel';
-import { InternalRequestError } from './internal-http';
+import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
-import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from './game-control-types';
+import type { DuelProfile, DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../src/network/duel-config';
 
 interface RoomOptions {

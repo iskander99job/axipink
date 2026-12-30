@@ -1,11 +1,11 @@
 import type { Pool } from 'pg';
-import { duelConfig, interruptedDuel } from '../../src/network/duel-config';
-import { saveDuelResult } from '../db/duel-storage';
-import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../internal-schema';
-import { createInternalListener } from '../internal-http';
-import { playedFinishReasons, preparationModes } from '../game-control-types';
-import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, StartRequest } from '../game-control-types';
-import { databaseErrorCode } from '../db/database';
+import { duelConfig, interruptedDuel } from '../src/network/duel-config';
+import { saveDuelResult } from './db/duel-storage';
+import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
+import { createInternalListener } from '../shared/backend/internal-http';
+import { playedFinishReasons, preparationModes } from '../shared/backend/game-control-types';
+import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, StartRequest } from '../shared/backend/game-control-types';
+import { databaseErrorCode } from './db/database';
 import { cancelDuelStart, loadCreatorDuel, prepareDuel, startDuel } from './duel-data';
 import { GameUnavailableError, SupersededGameError, type GameClient } from './game-client';
 

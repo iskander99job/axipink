@@ -1,6 +1,6 @@
 import { matchMaker } from '@colyseus/core';
 import type { CreatorRoom } from './duel-room';
-import type { BattleAttempt, SeatRequest, SeatResult } from './game-control-types';
+import type { BattleAttempt, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
 import { duelConfig } from '../src/network/duel-config';
 
 export const creatorRoom = 'creator-duel';

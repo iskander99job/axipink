@@ -1,1 +1,1 @@
-/server/db/drizzle/*.sql text eol=lf
+/api/db/drizzle/*.sql text eol=lf

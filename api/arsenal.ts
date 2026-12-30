@@ -1,7 +1,7 @@
-import { hasWeaponLevel } from '../../src/weapon-catalog';
+import { hasWeaponLevel } from '../src/weapon-catalog';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
-import type { ArsenalPurchase, ArsenalState } from '../../src/network/arsenal-api';
+import type { ArsenalPurchase, ArsenalState } from '../src/network/arsenal-api';
 
 async function readArsenal(db: Pool | PoolClient, playerId: string) {
   const { rows } = await db.query<ArsenalState & { banned: boolean }>(

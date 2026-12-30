@@ -1,7 +1,7 @@
 import { createApi } from './index';
-import { createPool } from '../db/database';
-import { createDrizzleClient } from '../db/drizzle-client';
-import { gameControlSecret, servicePort } from '../service-config';
+import { createPool } from './db/database';
+import { createDrizzleClient } from './db/drizzle-client';
+import { gameControlSecret, servicePort } from '../shared/backend/service-config';
 import { createGameClient } from './game-client';
 import { createDuelControl } from './duel-control';
 

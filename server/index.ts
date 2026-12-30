@@ -12,7 +12,7 @@ import { CreatorRoom } from './duel-room';
 import { loadMapSources } from './map-sources';
 import { createGameControl } from './game-control';
 import { createDuelDataClient } from './duel-data-client';
-import { gameControlSecret, servicePort } from './service-config';
+import { gameControlSecret, servicePort } from '../shared/backend/service-config';
 
 const envFile = process.env.GAME_ENV_FILE || '.env.game';
 try {

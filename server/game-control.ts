@@ -2,9 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   canCancelBattleAttempt, canReturn, canStartBattleAttempt, isBattleAttemptLive, reserveCreatorRoom, surrenderCreatorDuel,
 } from './creator-duel';
-import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from './internal-schema';
-import { createInternalListener } from './internal-http';
-import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest } from './game-control-types';
+import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
+import { createInternalListener } from '../shared/backend/internal-http';
+import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest } from '../shared/backend/game-control-types';
 
 const operationProperties = {
   id: uuidSchema,

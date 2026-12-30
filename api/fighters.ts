@@ -1,10 +1,10 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import type { FighterAction, FightersState } from '../../src/network/fighters-api';
-import { playerTransaction, type Database } from '../db/drizzle-client';
-import { assertPlayerSelection } from '../db/player-selection';
-import { playerFighters, playerFighterSkins, players } from '../db/schema';
+import type { FighterAction, FightersState } from '../src/network/fighters-api';
+import { playerTransaction, type Database } from './db/drizzle-client';
+import { assertPlayerSelection } from './db/player-selection';
+import { playerFighters, playerFighterSkins, players } from './db/schema';
 
 type FightersRow = Pick<FightersState, keyof FightersState> & { banned: boolean };
 
