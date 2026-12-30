@@ -1,7 +1,7 @@
 import { hasWeaponLevel } from '../client/weapon-catalog';
 import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../client/weapon-config';
 import type { Pool, PoolClient } from 'pg';
-import type { DuelArsenal } from '../client/network/protocol';
+import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import { duelTransaction, lockDuelPlayers } from './db/duel-storage';
 import type { BattleAttempt, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
 

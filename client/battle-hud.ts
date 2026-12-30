@@ -1,4 +1,5 @@
-import { defaultWeapon, isBattleWeapon, type WeaponId, type WeaponLevels } from './weapon-config';
+import { defaultWeapon, isBattleWeapon } from './weapon-config';
+import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { fighterImage } from './fighter-assets';
 import { capsuleHalfHeight } from './weapon-pose';
 import { starterFighter } from './network/fighters-api';

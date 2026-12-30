@@ -1,4 +1,5 @@
-import type { WeaponId, WeaponLevels } from '../weapon-config';
+import type { WeaponId, WeaponLevels } from '../../shared/game/weapons/weapon-types';
+import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
 import type { BattleResult } from '../battle/battle-manager';
 import type { Player, Fighter } from '../battle/player-manager';
 import type { TurnPhase } from '../battle/turn-manager';
@@ -35,11 +36,6 @@ export interface TerrainUpdate {
   hash: TerrainHash;
   chunks: TerrainChunk[];
   full: boolean;
-}
-
-export interface DuelArsenal {
-  loadouts: readonly [WeaponLevels, WeaponLevels];
-  teleportStock: readonly [number, number];
 }
 
 export interface WeaponAssetOffer extends DuelArsenal {

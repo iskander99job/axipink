@@ -7,7 +7,8 @@ import {
   duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
   duelStartUnavailableCloseCode, unconfirmedDuelCloseCode, unsavedDuelCloseCode, unsupportedWeaponLevelCloseCode, weaponAssetsInvalidated, weaponAssetsVersion,
 } from './protocol';
-import type { BattleSnapshot, Control, DuelArsenal, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
+import type { BattleSnapshot, Control, InputCommand, MatchInfo, SequencedMove, TerrainUpdate, WeaponAssetOffer } from './protocol';
+import type { DuelArsenal } from '../../shared/game/network/duel-arsenal';
 import type { TerrainState } from '../terrain-state';
 import type { PresentationCue } from '../presentation-cue';
 import { loadRapier } from '../client-rapier';

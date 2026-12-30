@@ -1,3 +1,4 @@
+import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { characterConfig } from './character-config';
 import { bearScale } from './weapon-pose';
 import { weaponLevels } from './generated/weapon-levels';
@@ -20,8 +21,6 @@ const knockbackSpeedScale = Math.sqrt(knockbackDistanceScale * characterConfig.g
 
 type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius'>;
 
-export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun' | 'uzi';
-export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;
 export const defaultWeapon: WeaponId = 'bazooka';
 
 export function isBattleWeapon(id: unknown): id is WeaponId {

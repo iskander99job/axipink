@@ -3,7 +3,8 @@ import type { CharacterController } from './character-controller';
 import { AimController, initialAimAngle } from './aim-controller';
 import type { ProjectileManager } from './projectile-manager';
 import { defaultWeapon, weaponAt } from './weapon-config';
-import type { WeaponConfig, WeaponId } from './weapon-config';
+import type { WeaponConfig } from './weapon-config';
+import type { WeaponId } from '../shared/game/weapons/weapon-types';
 
 export class WeaponController {
   readonly aim = new AimController();

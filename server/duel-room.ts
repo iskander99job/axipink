@@ -1,4 +1,5 @@
-import { isBattleWeapon, type WeaponLevels } from '../client/weapon-config';
+import { isBattleWeapon } from '../client/weapon-config';
+import type { WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
@@ -21,7 +22,8 @@ import {
   unsavedDuelCloseCode, duelStartUnavailableCloseCode,
   weaponAssetsInvalidated, weaponAssetsVersion,
 } from '../client/network/protocol';
-import type { BattleSnapshot, DuelArsenal, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../client/network/protocol';
+import type { BattleSnapshot, MatchInfo, TerrainRevision, TerrainHash, TerrainUpdate, WeaponAssetOffer } from '../client/network/protocol';
+import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 
 import {
   canStartBattleAttempt, clearReturn, releaseCreatorRoom, rememberDisconnect, ReturnExpiredError, returnDeadline, trackDuelStart,
