@@ -1,0 +1,23 @@
+{
+  "name": "@kodimodi/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/ws-transport": "^0.18.5",
+    "@dimforge/rapier2d-compat": "^0.21.0",
+    "clipper2-wasm": "^0.4.0",
+    "earcut": "^3.2.4",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^24.19.4",
+    "@xmldom/xmldom": "^0.9.12",
+    "clipper-lib": "^6.4.2",
+    "svg-path-parser": "^1.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}
