@@ -3,7 +3,7 @@ import type { WeaponId, WeaponLevels } from './weapon-types';
 import { isBattleWeapon, UnsupportedWeaponLevelError } from './weapon-inventory';
 import { characterConfig } from '../character/character-config';
 import { bearScale } from '../character/weapon-pose';
-import { weaponLevels } from '../../../generated/weapon-levels';
+import { weaponLevels } from '../../../generated/shared/weapon-levels';
 
 export type { Point, WeaponMotion };
 

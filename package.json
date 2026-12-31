@@ -15,11 +15,11 @@
     "typecheck:api": "tsc --noEmit -p api/tsconfig.json",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
 
-    "prebuild": "node scripts/compile-map.mjs",
+    "prebuild": "node scripts/compile-client.mjs",
     "pretypecheck:server": "node scripts/prepare-weapons.mjs",
-    "pretypecheck": "node scripts/prepare-weapons.mjs",
-    "preclient": "node scripts/compile-map.mjs",
-    "preserver": "node scripts/compile-map.mjs",
+    "pretypecheck": "node scripts/prepare-weapons.mjs --client",
+    "preclient": "node scripts/compile-client.mjs",
+    "preserver": "node scripts/compile-shared.mjs",
 
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx api/db/migrate.ts",

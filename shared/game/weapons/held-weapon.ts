@@ -1,4 +1,4 @@
-import type { weaponLevels } from '../../../generated/weapon-levels';
+import type { weaponLevels } from '../../../generated/shared/weapon-levels';
 import type { WeaponId } from './weapon-types';
 
 export interface Point { x: number; y: number }

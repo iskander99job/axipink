@@ -31,7 +31,19 @@ npm run typecheck
 npm run build
 ```
 
-Команды `npm run client`, `npm run server` и `npm run build` читают исходные ресурсы из `assets/` и создают общий каталог `generated/` в корне проекта. В нём хранятся скомпилированные ресурсы, геометрия грунта и реестр уровней оружия. Git игнорирует этот каталог.
+### Генерация ресурсов
+
+Исходники остаются в корневом каталоге `assets/`. Git игнорирует результаты сборки в `generated/`.
+
+| Команды | Скрипт подготовки | Результат |
+| --- | --- | --- |
+| `npm run server` | `scripts/compile-shared.mjs` | Геометрия грунта и реестр уровней в `generated/shared/` |
+| `npm run client`, `npm run build` | `scripts/compile-client.mjs` | Те же общие данные и графика карт, персонажей и предметов в `generated/client/` |
+| `npm run api` | — | Работает без `assets/` и `generated/` |
+
+Для подготовки данных Colyseus нужны `map_config.json` и `terrain.svg` каждой карты, а также JSON-конфигурации из `assets/weapons/`. Симуляция использует JSON-файлы поз и анимаций из `assets/characters/bear/battle/`. Фоны, модели и иконки обрабатывает только клиент. Для отдельной подготовки данных без запуска приложения выполните `npm run preserver` или `npm run preclient`.
+
+Клиент и сервер можно запускать одновременно. Каждый процесс записывает изменённый файл во временный файл в том же каталоге и атомарно заменяет целевой файл. Неизменившиеся файлы сохраняют прежнее время записи.
 
 Клиент и Colyseus используют общие модули из `shared/game/`. Карты загружает `maps/maps.ts`, каталог уровней — `weapons/weapon-catalog.ts`. Масштаб и шаг симуляции заданы в `physics/physics-units.ts`, параметры ветра — в `battle/wind-config.ts`.
 
@@ -76,7 +88,7 @@ npm run db:seed
 | `npm run server` | Colyseus и игровые WebSocket | `GAME_PORT=2567` |
 | `npm run client` | Vite | 5173 |
 
-После подготовки БД запустите `npm run api` и `npm run server` в отдельных терминалах. Дождитесь сообщения `Colyseus: порт 2567` (или вашего порта), затем запустите `npm run client` в третьем терминале, чтобы компиляция карт для клиента и сервера не шла одновременно. Для локального клиента задайте `VITE_API_URL=http://localhost:3000` и `VITE_GAME_URL=ws://localhost:2567`. PostgreSQL в Compose доступен на loopback.
+После подготовки БД запустите `npm run api`, `npm run server` и `npm run client` в отдельных терминалах. Для локального клиента задайте `VITE_API_URL=http://localhost:3000` и `VITE_GAME_URL=ws://localhost:2567`. PostgreSQL в Compose доступен на loopback.
 
 | Процесс | Настройки |
 | --- | --- |
@@ -127,7 +139,7 @@ location / {
 - `npm run typecheck:server` проверяет сервер Colyseus.
 - `npm run typecheck:api` проверяет Fastify API, код базы данных и `drizzle.config.ts`.
 
-Проверки клиента и Colyseus автоматически создают реестр уровней оружия из `assets/`. Для проверки и запуска Fastify через `npm run api` генерация ресурсов не требуется.
+Проверки клиента и Colyseus автоматически создают `generated/shared/weapon-levels.ts` из JSON-конфигураций. Проверка клиента также требует наличия моделей и иконок. Для проверки и запуска Fastify через `npm run api` генерация ресурсов не требуется.
 
 ### Миграции и каталоги
 

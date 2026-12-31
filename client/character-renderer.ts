@@ -12,7 +12,7 @@ import backflip from '../assets/characters/bear/battle/animations/backflip.confi
 import { starterFighter } from './network/fighters-api';
 import type { FighterSelection } from '../shared/api/fighters';
 
-const models = import.meta.glob<string>('../generated/characters/*/level*.bin', {
+const models = import.meta.glob<string>('../generated/client/characters/*/level*.bin', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -31,7 +31,7 @@ function validateCharacter(data: ArrayBuffer) {
 }
 
 export async function loadCharacterArt({ fighterKey, skin }: FighterSelection, signal: AbortSignal) {
-  const url = models[`../generated/characters/${fighterKey}/level${skin}.bin`];
+  const url = models[`../generated/client/characters/${fighterKey}/level${skin}.bin`];
   if (!url) throw Error(`Модель бойца ${fighterKey}, скин ${skin}, недоступна.`);
   const buffer = await loadBattleAsset(url, signal, 'Векторная модель бойца недоступна', validateCharacter);
   signal.throwIfAborted();

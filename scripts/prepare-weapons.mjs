@@ -1,3 +1,4 @@
-import { generateWeaponRegistry } from './weapon-levels.mjs';
+import { discoverWeaponLevels, generateWeaponRegistry } from './weapon-levels.mjs';
 
-await generateWeaponRegistry();
+const levels = await discoverWeaponLevels({ includeArt: process.argv.includes('--client') });
+await generateWeaponRegistry(levels);

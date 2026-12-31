@@ -8,7 +8,7 @@ const showcase = import.meta.glob<string>('../assets/characters/*/level*/showcas
   eager: true, query: '?url', import: 'default',
 });
 
-const animated = import.meta.glob<string>('../generated/characters/*/level*.svg', {
+const animated = import.meta.glob<string>('../generated/client/characters/*/level*.svg', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -16,7 +16,7 @@ export function fighterImage(fighter: FighterSelection, kind: 'battle' | 'lobby'
   const { fighterKey, skin } = fighter;
   const path = `../assets/characters/${fighterKey}/level${skin}`;
   if (kind === 'lobby') {
-    const image = animated[`../generated/characters/${fighterKey}/level${skin}.svg`];
+    const image = animated[`../generated/client/characters/${fighterKey}/level${skin}.svg`];
     if (image) return image;
   } else if (kind === 'card') {
     const image = showcase[`${path}/showcase/static.svg`];

@@ -5,7 +5,7 @@ import { decodeVectorLayer, validateVectorLayer } from './map-mesh';
 import { loadBattleAsset } from './battle-asset-cache';
 import { createWaterView } from './water-view';
 
-const layers = import.meta.glob<string>('../generated/maps/*/*.bin', {
+const layers = import.meta.glob<string>('../generated/client/maps/*/*.bin', {
   eager: true, query: '?url', import: 'default',
 });
 
@@ -35,8 +35,8 @@ export async function createRenderer(antialias: boolean, mapConfig: MapConfig) {
 
 export async function createMap(id: MapId, signal: AbortSignal) {
   const mapConfig: MapConfig = maps[id];
-  const backgroundUrl = layers[`../generated/maps/${id}/background.bin`];
-  const terrainUrl = layers[`../generated/maps/${id}/terrain.bin`];
+  const backgroundUrl = layers[`../generated/client/maps/${id}/background.bin`];
+  const terrainUrl = layers[`../generated/client/maps/${id}/terrain.bin`];
   if (!backgroundUrl || !terrainUrl) throw Error(`Векторные слои карты ${id} недоступны.`);
   const [backgroundData, terrainData] = await Promise.all([
     loadBattleAsset(backgroundUrl, signal, 'Ошибка загрузки фона карты', data =>
