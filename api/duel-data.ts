@@ -2,7 +2,7 @@ import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/
 import type { Pool, PoolClient } from 'pg';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import { duelTransaction, lockDuelPlayers } from './db/duel-storage';
-import type { BattleAttempt, PreparationResult, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
+import type { ArsenalResult, BattleAttempt, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<RoomData | null> {
   const { rows: [row] } = await pool.query(
@@ -60,7 +60,7 @@ async function inspectDuelBusy(db: PoolClient, id: string) {
   return { busy };
 }
 
-export async function prepareDuel(pool: Pool, id: string): Promise<PreparationResult> {
+export async function loadDuelArsenal(pool: Pool, id: string): Promise<ArsenalResult> {
   const { rows: [invite] } = await pool.query<DuelParticipants>(
     `SELECT creator_id, opponent_id FROM duel_invites i
      WHERE i.battle_id=$1 AND i.expires_at>clock_timestamp()

@@ -354,7 +354,7 @@ export class CreatorRoom extends Room {
   }
 
   private async prepareSeats(seats: Seat[]) {
-    const status = await this.data.prepare(this.inviteId);
+    const status = await this.data.arsenal(this.inviteId);
     // A replacement connection needs its own fresh request.
     const connected = seats.filter(seat => this.seatFor(seat.client) === seat && seat.client.readyState === 1);
     if (!connected.length) return;
@@ -452,7 +452,7 @@ export class CreatorRoom extends Room {
   private async tryStart() {
     if (this.closing || this.started) return;
     if (this.markingStart) {
-      // Coalesce events received during prepare, start or cancel-start.
+      // Coalesce events received during arsenal, start or cancel-start requests.
       this.startRequested = true;
       return;
     }
