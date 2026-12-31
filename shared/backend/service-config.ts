@@ -1,3 +1,15 @@
+import { loadEnvFile } from 'node:process';
+
+export function loadEnvironment() {
+  try {
+    loadEnvFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw Error('Не удалось загрузить файл .env.', { cause: error });
+    }
+  }
+}
+
 export function servicePort(name: string, fallback: number) {
   const value = process.env[name];
   if (value === undefined) return fallback;
@@ -8,10 +20,10 @@ export function servicePort(name: string, fallback: number) {
   return port;
 }
 
-export function gameControlSecret() {
-  const value = process.env.GAME_INTERNAL_SECRET;
+export function internalApiKey() {
+  const value = process.env.INTERNAL_API_KEY;
   if (!value || !/^[!-~]{32,}$/.test(value) || value === process.env.JWT_SECRET || value === process.env.MAX_BOT_TOKEN) {
-    throw Error('GAME_INTERNAL_SECRET должен быть отдельным секретом длиной не менее 32 ASCII-символов без пробелов.');
+    throw Error('INTERNAL_API_KEY должен быть отдельным секретом длиной не менее 32 ASCII-символов без пробелов.');
   }
   return value;
 }

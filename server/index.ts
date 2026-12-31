@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { loadEnvFile } from 'node:process';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createRouter, Server } from '@colyseus/core';
@@ -12,17 +11,9 @@ import { CreatorRoom } from './duel-room';
 import { loadMapSources } from './map-sources';
 import { createGameControl } from './game-control';
 import { createDuelDataClient } from './duel-data-client';
-import { gameControlSecret, servicePort } from '../shared/backend/service-config';
+import { internalApiKey, loadEnvironment, servicePort } from '../shared/backend/service-config';
 
-const envFile = process.env.GAME_ENV_FILE || '.env.game';
-try {
-  loadEnvFile(envFile);
-} catch (error) {
-  if (process.env.GAME_ENV_FILE || (error as NodeJS.ErrnoException).code !== 'ENOENT') {
-    throw Error('Не удалось загрузить файл настроек Colyseus.');
-  }
-}
-
+loadEnvironment();
 const identity = { instanceId: randomUUID(), proof: randomBytes(32).toString('hex') };
 let control: ReturnType<typeof createGameControl> | undefined;
 let game: Server | undefined;
@@ -40,7 +31,7 @@ async function close() {
 try {
   const port = servicePort('GAME_PORT', 2567);
   const controlPort = servicePort('GAME_INTERNAL_PORT', 2568);
-  const secret = gameControlSecret();
+  const secret = internalApiKey();
   const data = createDuelDataClient(secret, identity);
   // Keep the exclusive listener through shutdown and advertise readiness only
   // after the game transport and its in-memory room registry are available.

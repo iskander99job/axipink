@@ -1,4 +1,4 @@
-import { loadEnvFile } from 'node:process';
+import { loadEnvironment } from '../../shared/backend/service-config';
 import pg from 'pg';
 
 export class SchemaError extends Error {}
@@ -16,13 +16,6 @@ function positiveIntegerEnv(name: string, fallback: number) {
 }
 
 export function createPool(mode: 'app' | 'migration' = 'app') {
-  try {
-    loadEnvFile();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new SchemaError('Не удалось загрузить файл .env.');
-    }
-  }
   const migration = mode === 'migration';
   const prefix = migration ? 'PG_MIGRATION' : 'PG_APP';
   const pool = new pg.Pool({
@@ -53,6 +46,7 @@ export function schemaErrorDescription(error: unknown) {
 }
 
 export async function withDatabaseMaintenance<T>(action: (client: pg.PoolClient) => Promise<T>) {
+  loadEnvironment();
   const pool = createPool('migration');
   try {
     const client = await pool.connect();

@@ -14,10 +14,11 @@ export function internalOrigin(name: string, fallback: string) {
 
 export function createInternalListener(secret: string) {
   const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
-  const expected = createHash('sha256').update(`Bearer ${secret}`).digest();
+  const expected = createHash('sha256').update(secret).digest();
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const actual = createHash('sha256').update(request.headers.authorization ?? '').digest();
+    const key = request.headers['x-api-key'];
+    const actual = createHash('sha256').update(typeof key === 'string' ? key : '').digest();
     if (!timingSafeEqual(expected, actual)) return reply.code(401).send();
   });
   app.setErrorHandler((error, _request, reply) => {
@@ -46,7 +47,7 @@ export function postInternal<T>(origin: string, path: string, secret: string, pa
   return new Promise((resolve, reject) => {
     const req = request(target, {
       method: 'POST', agent: false,
-      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json',
+      headers: { 'X-API-Key': secret, 'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body) },
     }, response => {
       response.on('error', () => reject(new InternalRequestError(false)));

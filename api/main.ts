@@ -1,10 +1,11 @@
 import { createApi } from './index';
 import { createPool } from './db/database';
 import { createDrizzleClient } from './db/drizzle-client';
-import { gameControlSecret, servicePort } from '../shared/backend/service-config';
+import { internalApiKey, loadEnvironment, servicePort } from '../shared/backend/service-config';
 import { createGameClient } from './game-client';
 import { createDuelControl } from './duel-control';
 
+loadEnvironment();
 const pool = createPool();
 let api: Awaited<ReturnType<typeof createApi>> | undefined;
 let control: ReturnType<typeof createDuelControl> | undefined;
@@ -23,7 +24,7 @@ async function close() {
 
 try {
   const game = createGameClient();
-  control = createDuelControl(pool, game, gameControlSecret());
+  control = createDuelControl(pool, game, internalApiKey());
   api = await createApi(pool, createDrizzleClient(pool), game);
   await control.listen({ port: servicePort('API_INTERNAL_PORT', 3001), host: process.env.API_INTERNAL_HOST || '127.0.0.1' });
   const address = await api.listen({ port: servicePort('API_PORT', 3000), host: '0.0.0.0' });
