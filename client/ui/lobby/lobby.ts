@@ -390,7 +390,7 @@ const orientation = new OrientationManager(
     }
 
     requestedInitData = initData;
-    const apiUrl = import.meta.env.VITE_API_URL?.trim();
+    const apiUrl = import.meta.env.CLIENT_API_URL?.trim();
     const controller = profileRequests = new AbortController();
     const session = playerSession = loadPlayer(initData, apiUrl, profileSessionRevision, controller.signal);
     void session.then((requests) => {

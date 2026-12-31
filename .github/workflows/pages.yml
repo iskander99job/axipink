@@ -25,8 +25,8 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_API_URL: ${{ vars.MAIN_API_URL }}
-          VITE_GAME_URL: ${{ vars.MAIN_GAME_URL }}
+          CLIENT_API_URL: ${{ vars.MAIN_API_URL }}
+          CLIENT_GAME_SERVER_URL: ${{ vars.MAIN_GAME_URL }}
       - run: printf '%s\n' "$GITHUB_SHA" > dist/build-commit.txt
       - uses: actions/upload-pages-artifact@v4
         with:

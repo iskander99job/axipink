@@ -22,7 +22,7 @@ export class DuelInvites {
   constructor(private readonly apiUrl: string, private readonly headers: Headers, playerId: string,
     private readonly authorizationLost: (status: 401 | 403, blocked?: boolean) => void,
     private readonly sessionSignal: AbortSignal,
-    private readonly gameUrl = import.meta.env.VITE_GAME_URL?.trim() || new URL(apiUrl).origin) {
+    private readonly gameUrl = import.meta.env.CLIENT_GAME_SERVER_URL?.trim() || new URL(apiUrl).origin) {
     this.lastBattleKey = `last-duel-invite:${apiUrl}:${playerId}:`;
   }
 
