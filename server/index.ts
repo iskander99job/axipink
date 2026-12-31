@@ -1,13 +1,14 @@
 import type { IncomingMessage, RequestListener } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import Fastify from 'fastify';
-import { createRouter, Server } from '@colyseus/core';
+import { CloseCode, createRouter, matchMaker, Server } from '@colyseus/core';
 import { RedisDriver } from '@colyseus/redis-driver';
 import { RedisPresence } from '@colyseus/redis-presence';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
 import { TerrainPolygons } from '../shared/game/terrain/terrain-polygons';
-import { creatorRoom } from './creator-duel';
+import { creatorRoom, startRoomMaintenance } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { loadMapSources } from './map-sources';
 import { registerGameControl } from './game-control';
@@ -24,13 +25,40 @@ if (!redisUrl?.hostname || !['redis:', 'rediss:'].includes(redisUrl.protocol) ||
 const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
 let game: Server | undefined;
 let ready = false;
+let stopMaintenance: (() => void) | undefined;
+const drainTimeoutMs = 10 * 60_000;
 
 async function close() {
-  ready = false;
+  // Colyseus excludes the process from matchmaking, locks its rooms and
+  // waits for them to dispose. Keep internal HTTP available for active duels.
+  const deadline = setTimeout(() => {
+    console.warn('Истекло время завершения дуэлей. Закрываем оставшиеся комнаты.');
+    void Promise.all(matchMaker.disconnectAll(CloseCode.SERVER_SHUTDOWN)).catch(() => {
+      console.error('Ошибка закрытия оставшихся комнат.');
+    });
+  }, drainTimeoutMs).unref();
+  // Leave time after the deadline for the final 5s API call and transport teardown.
+  const watchdog = setTimeout(() => {
+    console.error('Истекло время остановки Colyseus.');
+    process.exit(1);
+  }, drainTimeoutMs + 15_000).unref();
+  let completed = false;
+  game?.onShutdown(() => { completed = true; });
   try {
     await game?.gracefullyShutdown(false);
+    // Server.gracefullyShutdown catches Redis errors internally. If that happened
+    // before drain completed, keep serving live rooms until the same deadline.
+    if (ready && !completed) {
+      console.error('Colyseus не завершил штатную остановку.');
+      while (matchMaker.stats.local.roomCount > 0) await delay(500);
+      process.exit(1);
+    }
   } finally {
+    clearTimeout(deadline);
+    stopMaintenance?.();
+    ready = false;
     await app.close();
+    clearTimeout(watchdog);
   }
 }
 
@@ -71,6 +99,7 @@ try {
   });
 
   await app.listen({ port: config.game.port, host: '0.0.0.0', exclusive: true });
+  stopMaintenance = startRoomMaintenance();
   ready = true;
   console.info(`Colyseus: порт ${config.game.port}`);
 } catch (error) {
@@ -82,13 +111,14 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  console.info('Остановка Colyseus. Ждём завершения активных боёв до 10 минут.');
   void close().catch(() => {
     console.error('Ошибка остановки Colyseus.');
     process.exitCode = 1;
   });
 }
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 function normalizeForwardedProtocol(request: IncomingMessage) {
   const forwarded = request.headers['x-forwarded-proto'];

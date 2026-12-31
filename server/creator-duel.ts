@@ -26,13 +26,19 @@ async function findDuel(id: string): Promise<DuelListing | undefined> {
 export async function reserveCreatorRoom({ id, slot, profile, started }: SeatRequest): Promise<SeatResult> {
   let listing = await findDuel(id);
   if (!listing) {
-    if (started) return { error: 'room_missing' };
+    if (started || matchMaker.state !== matchMaker.MatchMakerState.READY) return { error: 'room_missing' };
     // CreatorRoom sets roomId = inviteId. RedisDriver.insert atomically picks
     // the owner on concurrent creates and Colyseus returns the winning listing.
     listing = await matchMaker.createRoom(creatorRoom, { inviteId: id });
     checkListing(id, listing);
   }
-  return matchMaker.remoteRoomCall<CreatorRoom, 'reserveParticipant'>(id, 'reserveParticipant', [listing, slot, profile]);
+  try {
+    return await matchMaker.remoteRoomCall<CreatorRoom, 'reserveParticipant'>(id, 'reserveParticipant', [listing, slot, profile]);
+  } catch (error) {
+    // Waiting rooms have no active_battles row to trigger reconciliation.
+    if (listing.processId !== matchMaker.processId) failedOwners.add(listing.processId);
+    throw error;
+  }
 }
 
 export async function canReturn(id: string, slot: number) {
@@ -46,34 +52,97 @@ export async function surrenderCreatorDuel(id: string, slot: number) {
   await matchMaker.remoteRoomCall<CreatorRoom, 'surrenderFromLobby'>(id, 'surrenderFromLobby', [slot], 10_000);
 }
 
-// A Redis restart can erase listings and stats before live processes republish them.
-// Check the same process channels as Colyseus 0.18's healthCheckAllProcesses,
-// without evicting any process on a transient IPC failure.
+// Colyseus 0.18 uses p:<processId> for process IPC. A draining owner
+// remains subscribed even after Colyseus removes it from matchmaking stats.
 async function inspectProcesses() {
   const [stats, channels] = await Promise.all([matchMaker.stats.fetchAll(), matchMaker.presence.channels('p:*')]);
   const registered = new Set(stats.map(p => p.processId));
   const subscribed = new Set(channels.map(channel => channel.slice(2)));
-  if (!registered.has(matchMaker.processId) || !subscribed.has(matchMaker.processId)) return;
+  if (!subscribed.has(matchMaker.processId)) return;
   return { registered, subscribed };
 }
 
+// A crash during drain can leave listings without an entry in Colyseus stats.
+// Keep only failed RPC owners until the next health check.
+const failedOwners = new Set<string>();
+
+export function startRoomMaintenance() {
+  let timer: NodeJS.Timeout;
+  let stopped = false;
+  let absent = new Set<string>();
+
+  async function check() {
+    try {
+      // Redis may have restarted without its cache. Never re-register a draining worker.
+      await matchMaker.restoreMissingRoomCaches();
+      if (stopped || matchMaker.state !== matchMaker.MatchMakerState.READY) return;
+      const owners = await inspectProcesses();
+      if (!owners || !owners.registered.has(matchMaker.processId)) {
+        absent.clear();
+        if (owners) await matchMaker.stats.persist(true);
+        return;
+      }
+
+      // healthCheckProcessId evicts on timeout. Probe only after two observations
+      // without a subscription, never in the request that timed out.
+      const candidates = new Set([...owners.registered, ...absent, ...failedOwners]);
+      failedOwners.clear();
+      const nextAbsent = new Set<string>();
+      const probes: Promise<unknown>[] = [];
+      for (const id of candidates) {
+        if (owners.subscribed.has(id)) continue;
+        if (absent.has(id)) probes.push(matchMaker.healthCheckProcessId(id));
+        else nextAbsent.add(id);
+      }
+      absent = nextAbsent;
+      await Promise.all(probes);
+    } catch {
+      absent.clear();
+      if (!stopped) console.warn('Не удалось проверить процессы Colyseus. Повторим после восстановления связи.');
+    } finally {
+      if (!stopped) timer = setTimeout(check, 15_000).unref();
+    }
+  }
+
+  timer = setTimeout(check, 15_000).unref();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 export async function inspectBattleAttempts(attempts: BattleAttempt[]): Promise<AttemptState[]> {
-  const listings = await matchMaker.findRoomsByIds(attempts.map(({ id }) => id));
+  // A local owner can still confirm a finish during a Redis outage.
+  const lookup = attempts.filter(a => a.processId !== matchMaker.processId || !matchMaker.getLocalRoomById(a.id));
+  const listings = await matchMaker.findRoomsByIds(lookup.map(a => a.id));
   let processes: ReturnType<typeof inspectProcesses> | undefined;
   return Promise.all(attempts.map(async ({ id, attemptId, processId }): Promise<AttemptState> => {
-    const listing = listings.get(id);
-    if (listing) {
-      checkListing(id, listing);
-      if (listing.processId !== processId) return 'unknown';
-    } else if (!matchMaker.getLocalRoomById(id)) {
-      if (processId === matchMaker.processId) return 'missing';
-      const owners = await (processes ??= inspectProcesses());
-      if (!owners) return 'unknown';
-      if (!owners.subscribed.has(processId)) return owners.registered.has(processId) ? 'unknown' : 'missing';
+    if (processId === matchMaker.processId) {
+      if (!matchMaker.getLocalRoomById(id)) return listings.has(id) ? 'unknown' : 'missing';
+    } else {
+      const listing = listings.get(id);
+      if (listing) {
+        checkListing(id, listing);
+        if (listing.processId !== processId) return 'unknown';
+      } else {
+        const owners = await (processes ??= inspectProcesses());
+        if (!owners?.registered.has(matchMaker.processId)) return 'unknown';
+        if (!owners.subscribed.has(processId) && owners.registered.has(processId)) return 'unknown';
+        // A live process can have disposed just this room. Check its Colyseus
+        // room channel before treating a missing listing as a lost attempt.
+        const channel = `$${id}`;
+        if (!(await matchMaker.presence.channels(channel)).includes(channel)) return 'missing';
+      }
     }
-    // A subscribed room is reachable by ID even without its listing.
-    // An IPC failure leaves this attempt unresolved without blocking other rooms.
-    return matchMaker.remoteRoomCall<CreatorRoom, 'attemptState'>(id, 'attemptState', [attemptId, processId])
-      .catch(() => 'unknown' as const);
+    try {
+      const state = await matchMaker.remoteRoomCall<CreatorRoom, 'attemptState'>(id, 'attemptState', [attemptId, processId]);
+      // A new start has no PostgreSQL owner yet. Require the current listing,
+      // including when the HTTP request was routed to the local room.
+      if (state === 'ready' && (listings.get(id) ?? await findDuel(id))?.processId !== processId) return 'unknown';
+      return state;
+    } catch {
+      if (processId !== matchMaker.processId) failedOwners.add(processId);
+      return 'unknown';
+    }
   }));
 }

@@ -1,6 +1,6 @@
 import { hasWeaponLevel, supportedArsenal } from '../../shared/game/weapons/weapon-catalog';
-import { Client, ServerError } from '@colyseus/sdk';
-import { DuelAlreadyOpenError, duelConfig, invalidDuelInvite } from '../../shared/game/network/duel-config';
+import { Client, CloseCode, ServerError } from '@colyseus/sdk';
+import { DuelAlreadyOpenError, duelConfig, interruptedDuelMessage, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
 import type { DuelSeat } from '../../shared/api/duel-seat';
 import { DuelInviteError } from './duel-invites';
@@ -22,6 +22,7 @@ import { applyTerrainUpdate, terrainHash } from '../../shared/game/terrain/terra
 const unsupportedWeapons = 'Уровни оружия не совпадают с версией игры. Обновите игру или попробуйте позже.';
 
 function connectionError(code?: number) {
+  if (code === CloseCode.SERVER_SHUTDOWN) return Error(interruptedDuelMessage);
   if (code === duelStartUnavailableCloseCode) return new DuelInviteError('Игровой сервер временно недоступен. Попробуйте открыть поединок позже.');
   if (code === unsavedDuelCloseCode) return Error('Не удалось сохранить результат боя');
   if (code === unconfirmedDuelCloseCode) return Error('Не удалось подтвердить результат. Откройте поединок позже.');

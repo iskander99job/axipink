@@ -1,7 +1,7 @@
 import { isBattleWeapon } from '../shared/game/weapons/weapon-inventory';
 import type { WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Deferred, matchMaker, Room } from '@colyseus/core';
+import { CloseCode, Deferred, matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
@@ -34,7 +34,7 @@ import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelSeat } from '../shared/api/duel-seat';
 import type { AttemptState, BattleAttempt, FinishRequest, PlayedDuelResult, RoomData, SeatResult } from '../shared/backend/game-control-types';
-import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
+import { duelConfig as onlineConfig, interruptedDuel } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
   data: DuelDataClient;
@@ -85,6 +85,7 @@ export class CreatorRoom extends Room {
   private markingStart = false;
   private startRequested = false;
   private closing = false;
+  private interrupting = false;
   private mapId!: MapId;
   private data!: DuelDataClient;
   private profiles!: RoomData['profiles'];
@@ -117,6 +118,7 @@ export class CreatorRoom extends Room {
   private weaponOfferVersion = 0;
 
   async onCreate({ sources, polygons, inviteId, data }: RoomOptions) {
+    if (matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) throw Error('Сервер останавливается.');
     if (!inviteId) throw Error('Нет приглашения.');
     this.data = data;
     await this.setPrivate();
@@ -198,6 +200,7 @@ export class CreatorRoom extends Room {
       return pending.ready() ? 'ready' : 'live';
     }
     if (this.startAttempt?.attemptId !== attemptId) return 'missing';
+    if (this.interrupting) return 'interrupting';
     return this.saving && !this.closing ? 'finishing' : 'live';
   }
 
@@ -209,8 +212,27 @@ export class CreatorRoom extends Room {
     return (this.returnDeadlines[slot] ?? Infinity) <= now;
   }
 
+  override onBeforeShutdown() {
+    // Colyseus waits for active rooms to disconnect themselves after saving.
+    if (!this.started) void this.disconnect(duelStartUnavailableCloseCode);
+  }
+
   override async disconnect(closeCode?: number) {
+    // An in-flight result owns the final disconnect, including at the drain deadline.
+    if (closeCode === CloseCode.SERVER_SHUTDOWN && this.saving) return this.saving;
     this.closing = true;
+    if (closeCode === CloseCode.SERVER_SHUTDOWN && this.startAttempt) {
+      // Keep RPC alive until Fastify has verified this exact interruption.
+      this.interrupting = true;
+      try {
+        const { result } = await this.data.finish({ ...this.startAttempt, reason: interruptedDuel, winnerSlot: null });
+        if (result.kind !== interruptedDuel) throw Error('Прерывание не подтверждено.');
+      } catch {
+        // If the API is down, reconciliation will close the abandoned row.
+        closeCode = unconfirmedDuelCloseCode;
+        console.error('Нет подтверждения прерывания дуэли.', { battle_id: this.roomId });
+      }
+    }
     // Keep the room reachable by RPC until registration or cancellation settles.
     if (this.pendingStart) await this.pendingStart.settled.promise;
     return super.disconnect(closeCode);
@@ -228,6 +250,7 @@ export class CreatorRoom extends Room {
 
   async reserveParticipant(listing: DuelListing, slot: number, profile: DuelProfile): Promise<SeatResult> {
     if (listing.roomId !== this.roomId || listing.processId !== matchMaker.processId) return { error: 'room_missing' };
+    if (!this.started && matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) return { error: 'room_missing' };
     if (this.returnExpired(slot)) return { error: 'return_expired' };
     if (this.closing || this.rules.finished) return { error: 'duel_already_open' };
     const pending = this.reservations.get(slot);
@@ -494,7 +517,7 @@ export class CreatorRoom extends Room {
   }
 
   private async tryStart() {
-    if (this.closing || this.started) return;
+    if (this.closing || this.started || matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) return;
     if (this.markingStart) {
       // Coalesce events received during arsenal, start or cancel-start requests.
       this.startRequested = true;
@@ -762,7 +785,7 @@ export class CreatorRoom extends Room {
     try {
       const { result } = await this.data.finish(request);
       if (this.closing) return;
-      if (!result || result.winnerSlot !== request.winnerSlot) throw Error('Результат не подтверждён.');
+      if (!result || result.kind || result.winnerSlot !== request.winnerSlot) throw Error('Результат не подтверждён.');
       this.confirmedResult = result;
       this.publish();
     } catch (error) {

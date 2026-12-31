@@ -37,7 +37,7 @@ export function createGameClient(origin: string, secret: string) {
       await call('/internal/duels/surrender', request, 15_000);
     },
     inspectAttempts,
-    async checkAttempt({ id, attemptId, processId }: BattleAttempt, expected: 'ready' | 'canceling' | 'finishing') {
+    async checkAttempt({ id, attemptId, processId }: BattleAttempt, expected: 'ready' | 'canceling' | 'finishing' | 'interrupting') {
       // The room only reads memory. Bound the wait while PostgreSQL holds row locks.
       const [state] = await inspectAttempts([{ id, attemptId, processId }], 1500);
       if (state === 'unknown') throw new GameUnavailableError();

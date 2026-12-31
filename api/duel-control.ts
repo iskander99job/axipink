@@ -1,10 +1,10 @@
 import type { Pool } from 'pg';
-import { duelConfig, interruptedDuel } from '../shared/game/network/duel-config';
+import { duelConfig, interruptedDuel, type DuelResult } from '../shared/game/network/duel-config';
 import { saveDuelResult } from './db/duel-storage';
 import { attemptBatchLimit, attemptProperties, uuidSchema } from '../shared/backend/internal-schema';
 import type { FastifyInstance } from 'fastify';
-import { playedFinishReasons } from '../shared/backend/game-control-types';
-import type { BattleAttempt, FinishRequest, PlayedDuelResult, StartRequest } from '../shared/backend/game-control-types';
+import { finishReasons } from '../shared/backend/game-control-types';
+import type { BattleAttempt, FinishRequest, StartRequest } from '../shared/backend/game-control-types';
 import { databaseErrorCode } from './db/database';
 import { cancelDuelStart, loadCreatorDuel, loadDuelArsenal, startDuel } from './duel-data';
 import { GameUnavailableError, type GameClient } from './game-client';
@@ -21,7 +21,8 @@ const arsenalSchema = { type: 'object', required: ['loadouts', 'teleportStock'],
   teleportStock: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'integer', minimum: 0 } },
 } };
 
-function resultFor({ reason, winnerSlot }: FinishRequest): PlayedDuelResult | undefined {
+function resultFor({ reason, winnerSlot }: FinishRequest): DuelResult | undefined {
+  if (reason === interruptedDuel) return winnerSlot === null ? { kind: interruptedDuel, winnerSlot } : undefined;
   const { rewards } = duelConfig;
   if (winnerSlot === null) {
     if (reason === 'both_reconnect_timeout') return { winnerSlot };
@@ -58,15 +59,16 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   });
 
   control.post<{ Body: FinishRequest }>('/duels/finish', {
-    schema: bodySchema({ ...attemptProperties, reason: { enum: playedFinishReasons },
+    schema: bodySchema({ ...attemptProperties, reason: { enum: finishReasons },
       winnerSlot: { type: ['integer', 'null'], enum: [0, 1, null] } }),
   }, async ({ body }, reply) => {
     const result = resultFor(body);
     if (!result) return reply.code(400).send();
     let committing = false;
     try {
+      const expected = result.kind === interruptedDuel ? 'interrupting' : 'finishing';
       const status = await saveDuelResult(pool, body, body.reason, result,
-        () => game.checkAttempt(body, 'finishing'), () => { committing = true; });
+        () => game.checkAttempt(body, expected), () => { committing = true; });
       return status === 'confirmed' ? { result } : reply.code(409).send();
     } catch (error) {
       console.error(`Ошибка сохранения итога боя (${databaseErrorCode(error)}).`);
@@ -78,7 +80,11 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
   let closing = false;
+  // A single observation can race Redis recovery. Only consecutive complete
+  // passes may confirm the loss of the same battle, attempt and owner.
+  let previousMissing = new Set<string>();
   async function reconcile() {
+    const missing = new Set<string>();
     const { rows } = await pool.query<BattleAttempt>(
       'SELECT battle_id AS id, start_attempt_id AS "attemptId", process_id AS "processId" FROM active_battles ORDER BY battle_id',
     );
@@ -88,25 +94,31 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
       for (const [index, attempt] of batch.entries()) {
         if (closing) return;
         if (states[index] !== 'missing') continue;
-        await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null });
+        const key = [attempt.id, attempt.attemptId, attempt.processId].join(':');
+        if (!previousMissing.has(key)) {
+          missing.add(key);
+          continue;
+        }
+        await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null }, 'reconciled');
       }
     }
+    previousMissing = missing;
   }
 
   function runReconciliation() {
-    running ??= reconcile().catch(error => {
+    running = reconcile().catch(error => {
+      previousMissing.clear();
       if (error instanceof GameUnavailableError) return;
       console.error(`Ошибка сверки активных боёв (${databaseErrorCode(error)}).`);
-    }).finally(() => { running = undefined; });
+    }).finally(() => {
+      if (!closing) timer = setTimeout(runReconciliation, 30_000).unref();
+    });
   }
 
-  control.server.once('listening', () => {
-    runReconciliation();
-    timer = setInterval(runReconciliation, 30_000).unref();
-  });
+  control.server.once('listening', runReconciliation);
   control.addHook('onClose', async () => {
     closing = true;
-    clearInterval(timer);
+    clearTimeout(timer);
     await running;
   });
 }
