@@ -1,6 +1,6 @@
 import { hasWeaponLevel, supportedArsenal } from '../../shared/game/weapons/weapon-catalog';
 import { Client, ServerError } from '@colyseus/sdk';
-import { DuelAlreadyOpenError, invalidDuelInvite } from '../../shared/game/network/duel-config';
+import { DuelAlreadyOpenError, duelConfig, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
 import type { DuelSeat } from '../../shared/api/duel-seat';
 import { DuelInviteError } from './duel-invites';
@@ -76,7 +76,8 @@ function newerSnapshot(state: BattleSnapshot, previous: BattleSnapshot | undefin
 interface ReceivedSnapshot { state: BattleSnapshot; at: number; acknowledgedMove?: PendingMove }
 
 export class BattleClient {
-  readonly inputHistory = new InputHistory();
+  private inputHistory = new InputHistory();
+  private reconnectTimer?: number;
   private readonly received: ReceivedSnapshot[] = [];
   private terrain?: TerrainState;
   private prediction?: MovementPrediction;
@@ -140,12 +141,19 @@ export class BattleClient {
         }
         this.observePredictionTime(state, previous, at, acknowledgedMove);
         this.inputHistory.observe(state, slot);
+        // The server sends full terrain before its ready snapshot. Do not
+        // interpolate across the disconnect or resume input on the old state.
+        if (this.reconnecting && !this.terrainGap && state.terrainRevision === this.revision && state.terrainHash === this.hash) {
+          this.clearReconnectTimer();
+          this.received.length = 0;
+        }
         this.received.push({ state, at, acknowledgedMove: move });
         if (this.received.length > 8) this.received.shift();
         // A rejoining player gets the maxima in info and may first see the initialized loadouts.
         if (this.matchHealth === 'awaiting-snapshot' || state.loadouts !== undefined || state.tick > 0 ||
             state.phase !== 'BATTLE_START' || state.pauseMs !== undefined) {
           this.matchHealth = 'ready';
+          this.room.reconnection.enabled = this.scenePresented && !state.result;
         }
         this.checkTerrain();
         this.finishSync();
@@ -179,7 +187,7 @@ export class BattleClient {
       }),
     ];
     const presence = () => {
-      if (!this.closed && this.latest && !this.latest.result && room.connection.isOpen) room.send('presence', !document.hidden);
+      if (this.connected && this.latest && !this.latest.result) room.send('presence', !document.hidden);
     };
     const timer = window.setInterval(() => { if (!document.hidden) presence(); }, 2000);
     document.addEventListener('visibilitychange', presence);
@@ -189,6 +197,7 @@ export class BattleClient {
     });
     room.onLeave(this.disconnect);
     room.onDrop(this.onDrop);
+    room.onReconnect(this.onReconnect);
   }
 
   currentBattle?: string;
@@ -207,6 +216,7 @@ export class BattleClient {
 
   sceneRendered() {
     this.scenePresented = true;
+    this.room.reconnection.enabled = this.hasMatchHealth;
     this.confirmWeaponAssets();
   }
 
@@ -230,8 +240,10 @@ export class BattleClient {
   get disconnectMessage() {
     return this.closeError?.message ?? 'Соединение прервано';
   }
-  get paused() { return this.latest?.pauseMs !== undefined; }
+  get reconnecting() { return this.reconnectTimer !== undefined; }
+  get paused() { return this.reconnecting || this.latest?.pauseMs !== undefined; }
   get pauseStatus() {
+    if (this.reconnecting) return 'Восстанавливаем соединение…';
     if (this.latest?.phase === 'BATTLE_START') {
       if (this.currentBattle) return 'У вас уже идёт бой. Вернитесь в меню';
       return 'Ждём соперника';
@@ -252,7 +264,7 @@ export class BattleClient {
     return !this.terrainGap && !!state && state.terrainRevision === this.revision && state.terrainHash === this.hash;
   }
 
-  get connected() { return !this.closed && this.room.connection.isOpen; }
+  get connected() { return !this.closed && !this.reconnecting && this.room.connection.isOpen; }
   get latestSnapshotAt() { return this.received.at(-1)?.at ?? -Infinity; }
   get waterConfirmationUntil() { return this.prediction?.waterConfirmationUntil ?? 0; }
   get predictionInterruption() { return this.prediction?.resetReason; }
@@ -390,12 +402,39 @@ export class BattleClient {
   }
 
   private readonly onDrop = () => {
+    if (this.closed || this.surrenderSubmitted || this.latest?.result) this.room.reconnection.enabled = false;
+    if (!this.room.reconnection.enabled) return;
+    // The SDK also emits onDrop for failed retries. Never restart the window.
+    this.reconnectTimer ??= window.setTimeout(() => {
+      this.disconnect();
+      void this.room.leave();
+    }, duelConfig.reconnectSeconds * 1000);
+    this.terrainGap = true;
     this.resetPredictionClock();
     this.predictionRoundTrips.clear();
     this.resetPrediction('Connection');
     this.inputHistory.clear();
     this.events.dispatchEvent(new Event('change'));
   };
+
+  private readonly onReconnect = () => {
+    this.inputHistory = new InputHistory();
+    // The last assets acknowledgement may have been lost with the socket.
+    this.confirmedVersion = undefined;
+    // Colyseus 0.18 acknowledges JOIN_ROOM after invoking onReconnect.
+    queueMicrotask(() => this.sendReady());
+  };
+
+  private sendReady() {
+    if (!this.closed && this.room.connection.isOpen) {
+      this.room.send('ready', this.selectiveWeaponAssets ? !document.hidden : undefined);
+    }
+  }
+
+  private clearReconnectTimer() {
+    window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+  }
 
   onChange(listener: () => void) {
     this.events.addEventListener('change', listener);
@@ -417,6 +456,7 @@ export class BattleClient {
     if (this.closed) return;
     this.resetPrediction('Connection');
     this.inputHistory.clear();
+    this.clearReconnectTimer();
     this.closeError = error;
     this.closed = true;
     this.events.dispatchEvent(new Event('change'));
@@ -445,12 +485,12 @@ export class BattleClient {
       const aborted = () => { clear(); reject(signal.reason); };
       signal.addEventListener('abort', aborted, { once: true });
       this.events.addEventListener('change', changed);
-      if (this.room.connection.isOpen) this.room.send('ready', this.selectiveWeaponAssets ? !document.hidden : undefined);
+      this.sendReady();
     });
   }
 
   private updateTerrain(update: TerrainUpdate) {
-    if (!this.terrain || update.revision < this.revision) return;
+    if (!this.terrain || update.revision < this.revision || (this.reconnecting && this.terrainGap && !update.full)) return;
     if (!update.full && update.revision !== this.revision + 1) {
       this.terrainGap = true;
       this.resetPrediction('Terrain');
@@ -486,7 +526,7 @@ export class BattleClient {
 
   private requestTerrain() {
     const now = performance.now();
-    if (this.closed || !this.room.connection.isOpen || now - this.lastRequest < 1100) return;
+    if (!this.connected || now - this.lastRequest < 1100) return;
     this.lastRequest = now;
     this.room.send('terrain-request');
   }
@@ -609,8 +649,11 @@ export class BattleClient {
     if (this.surrenderSubmitted) this.events.dispatchEvent(new Event('change'));
     this.room.onLeave.remove(this.disconnect);
     this.room.onDrop.remove(this.onDrop);
+    this.room.onReconnect.remove(this.onReconnect);
+    this.clearReconnectTimer();
+    this.room.reconnection.enabled = false;
     for (const unsubscribe of this.unsubscribers) unsubscribe();
-    if (preserve && this.latest && !this.latest.result) {
+    if (preserve && this.latest && !this.latest.result && !this.room.reconnection.isReconnecting) {
       // Page teardown closes the socket so the server can mark the participant away.
       return;
     }
@@ -634,7 +677,10 @@ export async function connectCreatorDuel(gameUrl: string, seat: DuelSeat, signal
     });
   });
 
+  // Enable automatic return only once the battle and local scene are ready.
   room.reconnection.enabled = false;
+  room.reconnection.minUptime = 0;
+  room.reconnection.maxEnqueuedMessages = 0;
   try {
     signal.throwIfAborted();
     const info = await new Promise<MatchInfo>((resolve, reject) => {

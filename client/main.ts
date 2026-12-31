@@ -87,7 +87,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     let observedOffer = false;
     let stopWaitingForPreview: (() => void) | undefined;
     function observeOffer() {
-      if (!network.connected) {
+      if (network.disconnected) {
         window.clearTimeout(timeout);
         loading.abort();
         return;

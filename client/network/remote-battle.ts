@@ -584,7 +584,8 @@ export class RemoteBattle implements WeaponInputPort {
     const noticeStatus = this.network.paused ? pauseStatus ?? 'Ждём переподключения' : undefined;
     if (noticeStatus !== this.noticeStatus) {
       this.noticeStatus = noticeStatus;
-      this.noticeMessage = noticeStatus === undefined ? undefined : `Соперник отключился. ${noticeStatus}`;
+      this.noticeMessage = noticeStatus === undefined || this.network.reconnecting
+        ? noticeStatus : `Соперник отключился. ${noticeStatus}`;
     }
     this.notice.update(this.noticeMessage, this.finished, now);
     const hud = this.hudState;

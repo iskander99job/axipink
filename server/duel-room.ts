@@ -57,6 +57,7 @@ function inputSession(): InputSession {
 
 interface Seat {
   client: WebSocketClient;
+  reconnection?: Deferred<Client>;
   lastPresence?: number;
   slot: number;
   ready: boolean;
@@ -264,8 +265,15 @@ export class CreatorRoom extends Room {
   }
 
   private async retireSeat(seat: Seat) {
-    const { client } = seat;
+    const { client, reconnection } = seat;
     this.removeSeat(client);
+    if (reconnection) {
+      // An authenticated return takes over a dropped seat. Let Colyseus release
+      // the old token and reservation before asking for a new seat.
+      reconnection.reject();
+      await reconnection.catch(() => undefined);
+      return;
+    }
     if (client.readyState === 3) return;
     // Keep the two-client capacity. Colyseus frees the transport slot on close.
     await new Promise<void>(resolve => {
@@ -295,7 +303,34 @@ export class CreatorRoom extends Room {
     }
   }
 
-  onDrop(client: Client) { this.removeSeat(client); }
+  onDrop(client: Client) {
+    const seat = this.seatFor(client);
+    if (!seat || !this.started || this.rules.finished || !seat.sceneReady) return;
+    this.markAway(seat);
+    // Going into the background may already have started the return window.
+    const remaining = (this.returnDeadlines[seat.slot] ?? 0) - Date.now();
+    if (remaining <= 0) return;
+    seat.lastPresence = undefined;
+    seat.visible = false;
+    seat.reconnection = this.allowReconnection(client, remaining / 1000);
+  }
+
+  onReconnect(client: Client) {
+    const seat = this.seats.get(client.sessionId);
+    if (!seat?.reconnection || !(client instanceof WebSocketClient) || this.reservations.has(seat.slot) ||
+        !this.canReturn(seat.slot)) {
+      if (seat?.reconnection) this.removeSeat(seat.client);
+      throw Error('Возврат в поединок недоступен.');
+    }
+    client.reconnectionToken = randomBytes(32).toString('base64url');
+    seat.client = client;
+    seat.reconnection = undefined;
+    seat.input = inputSession();
+    seat.lastSync = -Infinity;
+    // Wait for ready after JOIN_ROOM before resuming the participant.
+    seat.sceneReady = false;
+    client.send('duel-profiles', this.matchInfo(seat.slot).players);
+  }
 
   onLeave(client: Client) { this.removeSeat(client); }
 
