@@ -28,7 +28,7 @@ function internalApiKey() {
   return value;
 }
 
-function serviceUrl(name: 'API_URL' | 'GAME_URL') {
+function serviceUrl(name: 'FASTIFY_API_URL' | 'COLYSEUS_API_URL') {
   const value = process.env[name];
   const url = value && URL.parse(value);
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
@@ -41,8 +41,8 @@ function serviceUrl(name: 'API_URL' | 'GAME_URL') {
 export function loadServiceConfig() {
   loadEnvironment();
   return {
-    api: { port: servicePort('API_PORT', 3000), url: serviceUrl('API_URL') },
-    game: { port: servicePort('GAME_PORT', 2567), url: serviceUrl('GAME_URL') },
+    api: { port: servicePort('FASTIFY_API_PORT', 3000), url: serviceUrl('FASTIFY_API_URL') },
+    game: { port: servicePort('COLYSEUS_GAME_SERVER_PORT', 2567), url: serviceUrl('COLYSEUS_API_URL') },
     internalApiKey: internalApiKey(),
   };
 }

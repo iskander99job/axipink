@@ -90,7 +90,7 @@ Fastify API находится в `api/`, а схемы, миграции и н�
    node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
 
-5. Проверьте `API_URL` и `GAME_URL` в том же файле. Для локального запуска с портами по умолчанию подойдут адреса из шаблона.
+5. Проверьте `FASTIFY_API_URL` и `COLYSEUS_API_URL` в том же файле. Для локального запуска с портами по умолчанию подойдут адреса из шаблона.
 6. Если используете Docker Compose, запустите PostgreSQL через `docker compose up -d --wait postgres`. Для уже работающего локального PostgreSQL пропустите этот шаг.
 
 Следующие две команды выполните один раз **только для новой пустой БД**.
@@ -120,24 +120,35 @@ npm run db:seed
 
 | Сервис | Порт по умолчанию | Обязательный адрес для связи сервисов | Обработчики |
 | --- | --- | --- | --- |
-| Fastify | `API_PORT=3000` | `API_URL=http://127.0.0.1:3000` | `/api/*` и `/internal/*` |
-| Colyseus | `GAME_PORT=2567` | `GAME_URL=http://127.0.0.1:2567` | WebSocket и `/internal/*` |
+| Fastify | `FASTIFY_API_PORT=3000` | `FASTIFY_API_URL=http://127.0.0.1:3000` | `/api/*` и `/internal/*` |
+| Colyseus | `COLYSEUS_GAME_SERVER_PORT=2567` | `COLYSEUS_API_URL=http://127.0.0.1:2567` | WebSocket и `/internal/*` |
 
 Укажите оба адреса в каждом процессе в формате HTTP(S) без пути, параметров и реквизитов доступа. При смене порта обновите соответствующий URL вручную. Для связи между хостами используйте HTTPS. Для запуска `db:migrate` и `db:seed` достаточно настроек PostgreSQL.
 
 Служебные запросы используют POST с JSON и заголовком `X-API-Key`. Значение `INTERNAL_API_KEY` должно совпадать у обоих сервисов. Без действующего ключа служебные маршруты возвращают HTTP 401. Для авторизации игроков API использует `Authorization: Bearer <JWT>`. Значения `CLIENT_API_URL` и `CLIENT_GAME_SERVER_URL` попадают в браузер при сборке. Указывайте в них только публичные адреса.
 
-- Fastify вызывает на `GAME_URL` маршруты `/internal/instance` и `/internal/duels/{seat,resume,surrender,attempts}`.
-- Colyseus вызывает на `API_URL` маршруты `/internal/duels/{open,prepare,start,cancel-start,finish}`.
+- Fastify вызывает на `COLYSEUS_API_URL` маршруты `/internal/instance` и `/internal/duels/{seat,resume,surrender,attempts}`.
+- Colyseus вызывает на `FASTIFY_API_URL` маршруты `/internal/duels/{open,prepare,start,cancel-start,finish}`.
 
-Закрепите `GAME_URL` за одним экземпляром Colyseus. Fastify проверяет уникальный ID запуска и случайное подтверждение экземпляра по этому адресу перед операциями с боем. При смене экземпляра Fastify отбрасывает запоздалые ответы сверки.
+Закрепите `COLYSEUS_API_URL` за одним экземпляром Colyseus. Fastify проверяет уникальный ID запуска и случайное подтверждение экземпляра по этому адресу перед операциями с боем. При смене экземпляра Fastify отбрасывает запоздалые ответы сверки.
 
 Общий локальный файл доступен обоим процессам. В продакшене можно передать настройки напрямую через окружение без общего файла. Выдавайте `PG*`, `MAX_BOT_TOKEN` и `JWT_SECRET` только Fastify. Сохраните сетевой доступ к PostgreSQL только за Fastify и административными инструментами.
 
+#### Обновление имён в общем `.env`
+
+Если оба сервиса уже используют один файл, сохраните текущие значения и переименуйте переменные.
+
+| Было | Стало |
+| --- | --- |
+| `API_PORT` | `FASTIFY_API_PORT` |
+| `API_URL` | `FASTIFY_API_URL` |
+| `GAME_PORT` | `COLYSEUS_GAME_SERVER_PORT` |
+| `GAME_URL` | `COLYSEUS_API_URL` |
+
 #### Переход с отдельных внутренних портов
 
-1. Перенесите `GAME_PORT` из `.env.game` в корневой `.env`. Переименуйте `GAME_INTERNAL_SECRET` в `INTERNAL_API_KEY`, сохранив значение.
-2. Задайте `API_URL` и `GAME_URL` по таблице выше с учётом фактических портов. Старые настройки `API_INTERNAL_*`, `GAME_INTERNAL_*` и `GAME_ENV_FILE` больше не используются. После переноса настроек отдельный `.env.game` можно удалить.
+1. Перенесите значение `GAME_PORT` из `.env.game` в `COLYSEUS_GAME_SERVER_PORT` в корневом `.env`. Если был задан `API_PORT`, переименуйте его в `FASTIFY_API_PORT`. Переименуйте `GAME_INTERNAL_SECRET` в `INTERNAL_API_KEY`, сохранив значение.
+2. Задайте `FASTIFY_API_URL` и `COLYSEUS_API_URL` по таблице выше с учётом фактических портов. Старые настройки `API_INTERNAL_*`, `GAME_INTERNAL_*` и `GAME_ENV_FILE` больше не используются. После переноса настроек отдельный `.env.game` можно удалить.
 3. Закройте внешний доступ к `/internal/` на прокси и ограничьте прямой доступ к портам приложений на уровне сети. Дождитесь окончания активных дуэлей и обновите оба процесса вместе. Старые и новые версии используют разные порты и заголовки авторизации. Схема БД не меняется.
 
 ### Публичный прокси HTTPS/WSS
