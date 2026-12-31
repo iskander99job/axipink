@@ -90,7 +90,7 @@ Fastify API находится в `api/`, а схемы, миграции и н�
    node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
 
-5. Создайте `.env.game` в корне по [примеру ниже](#настройки-сервисов). Скопируйте в него то же значение `GAME_INTERNAL_SECRET`, что и в `.env`.
+5. Если файла `.env.game` ещё нет, выполните `cp .env.game.example .env.game` (PowerShell — `Copy-Item .env.game.example .env.game`). Укажите в `.env.game` тот же `GAME_INTERNAL_SECRET`, что и в `.env`.
 6. Если используете Docker Compose, запустите PostgreSQL через `docker compose up -d --wait postgres`. Для уже работающего локального PostgreSQL пропустите этот шаг.
 
 Следующие две команды выполните один раз **только для новой пустой БД**.
@@ -121,15 +121,7 @@ npm run db:seed
 | Fastify, `.env` | `PG*`, `MAX_BOT_TOKEN`, `JWT_SECRET`, `API_PORT=3000`, `API_INTERNAL_HOST=127.0.0.1`, `API_INTERNAL_PORT=3001`, `GAME_INTERNAL_URL=http://127.0.0.1:2568`, `GAME_INTERNAL_SECRET` |
 | Colyseus, `.env.game` | `GAME_PORT=2567`, `GAME_INTERNAL_HOST=127.0.0.1`, `GAME_INTERNAL_PORT=2568`, `API_INTERNAL_URL=http://127.0.0.1:3001`, `GAME_INTERNAL_SECRET` |
 
-Оба процесса используют один `GAME_INTERNAL_SECRET`. В примере `.env.game` ниже замените значение в угловых скобках на секрет из `.env`.
-
-```dotenv
-GAME_PORT=2567
-GAME_INTERNAL_HOST=127.0.0.1
-GAME_INTERNAL_PORT=2568
-API_INTERNAL_URL=http://127.0.0.1:3001
-GAME_INTERNAL_SECRET=<тот же секрет, что в .env Fastify>
-```
+Описания параметров находятся в конце шаблонов [`.env.example`](.env.example) и [`.env.game.example`](.env.game.example). Значение `GAME_INTERNAL_SECRET` должно совпадать в обоих локальных файлах.
 
 Colyseus читает переменные своего процесса и `.env.game`. Для другого файла задайте `GAME_ENV_FILE` в окружении Colyseus. Передавайте `PG*`, `MAX_BOT_TOKEN` и `JWT_SECRET` только Fastify и сохраняйте сетевой доступ к PostgreSQL только за Fastify и административными инструментами. Оставьте оба внутренних порта за пределами публичного прокси.
 

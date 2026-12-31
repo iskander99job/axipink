@@ -7,5 +7,6 @@ generated/
 .env
 .env.*
 !.env.example
+!/.env.game.example
 
 /.idea/
