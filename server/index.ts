@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, RequestListener } from 'node:http';
 import Fastify from 'fastify';
 import { createRouter, Server } from '@colyseus/core';
+import { RedisDriver } from '@colyseus/redis-driver';
+import { RedisPresence } from '@colyseus/redis-presence';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
 import createClipper from 'clipper2-wasm/dist/es/clipper2z.js';
@@ -15,6 +17,11 @@ import { registerInternalRoutes } from '../shared/backend/internal-http';
 import { loadServiceConfig } from '../shared/backend/service-config';
 
 const config = loadServiceConfig();
+const redisUrl = URL.parse(process.env.REDIS_URL ?? '');
+if (!redisUrl?.hostname || !['redis:', 'rediss:'].includes(redisUrl.protocol) ||
+    redisUrl.port === '0' || (redisUrl.pathname && !/^\/\d*$/.test(redisUrl.pathname)) || redisUrl.hash) {
+  throw Error('Укажите REDIS_URL в формате redis://host:port или rediss://host:port.');
+}
 const identity = { instanceId: randomUUID(), proof: randomBytes(32).toString('hex') };
 const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
 let game: Server | undefined;
@@ -37,7 +44,12 @@ try {
   const transport = new WebSocketTransport({
     noServer: true, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2,
   }).attachToServer(http);
-  game = new Server({ gracefullyShutdown: false, transport });
+  game = new Server({
+    gracefullyShutdown: false,
+    transport,
+    presence: new RedisPresence(redisUrl.href),
+    driver: new RedisDriver(redisUrl.href),
+  });
   // The browser consumes an API-issued seat directly over WebSocket.
   game.router = createRouter({}, {
     onRequest: request => request.method === 'POST' ? new Response(null, { status: 404 }) : undefined,

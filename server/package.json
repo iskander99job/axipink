@@ -5,6 +5,8 @@
   "type": "module",
   "dependencies": {
     "@colyseus/core": "^0.18.30",
+    "@colyseus/redis-driver": "^0.18.7",
+    "@colyseus/redis-presence": "^0.18.6",
     "@colyseus/ws-transport": "^0.18.5",
     "@dimforge/rapier2d-compat": "^0.21.0",
     "clipper2-wasm": "^0.4.0",
