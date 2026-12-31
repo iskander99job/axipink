@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
-  canCancelBattleAttempt, canReturn, canStartBattleAttempt, isBattleAttemptLive, reserveCreatorRoom, surrenderCreatorDuel,
+  canCancelBattleAttempt, canReturn, canStartBattleAttempt, inspectBattleAttempts, reserveCreatorRoom, surrenderCreatorDuel,
 } from './creator-duel';
 import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
 import type { FastifyInstance } from 'fastify';
@@ -39,7 +39,7 @@ export function registerGameControl(control: FastifyInstance, identity: GameIden
     schema: { body: { type: 'object', required: ['attempts'], properties: {
       attempts: { type: 'array', maxItems: attemptBatchLimit, items: attemptSchema },
     } } },
-  }, ({ body: { attempts } }) => ({ instanceId: identity.instanceId, live: attempts.map(isBattleAttemptLive) }));
+  }, async ({ body: { attempts } }) => ({ instanceId: identity.instanceId, live: await inspectBattleAttempts(attempts) }));
 
   control.post<{ Body: SeatRequest }>('/duels/seat', {
     bodyLimit: 32_768,
@@ -61,7 +61,7 @@ export function registerGameControl(control: FastifyInstance, identity: GameIden
   }, request => reserveCreatorRoom(request.body));
 
   control.post<{ Body: DuelOperation }>('/duels/resume', { schema: { body: operationSchema } },
-    request => ({ allowed: canReturn(request.body.id, request.body.slot) }));
+    async request => ({ allowed: await canReturn(request.body.id, request.body.slot) }));
 
   control.post<{ Body: DuelOperation }>('/duels/surrender', { schema: { body: operationSchema } },
     async (request, reply) => {

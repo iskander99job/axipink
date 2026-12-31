@@ -1,27 +1,9 @@
 import { matchMaker } from '@colyseus/core';
 import type { CreatorRoom } from './duel-room';
 import type { BattleAttempt, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
-import { duelConfig } from '../shared/game/network/duel-config';
 
 export const creatorRoom = 'creator-duel';
-const rooms = new Map<string, Promise<Awaited<ReturnType<typeof matchMaker.createRoom>>>>();
-
-const returns = new Map<string, number>();
-export function rememberDisconnect(id: string, slot: number) {
-  const key = id + ':' + slot;
-  if (returns.has(key)) return;
-  const timeout = duelConfig.reconnectSeconds * 1000;
-  const deadline = Date.now() + timeout;
-  returns.set(key, deadline);
-}
-export function returnDeadline(id: string, slot: number) { return returns.get(id + ':' + slot); }
-export function canReturn(id: string, slot: number) { return (returns.get(id + ':' + slot) ?? 0) > Date.now(); }
-export function clearReturn(id: string, slot: number) { returns.delete(id + ':' + slot); }
-
-export async function surrenderCreatorDuel(id: string, slot: number) {
-  const room = matchMaker.getLocalRoomById(id) as CreatorRoom | undefined;
-  await room?.surrenderFromLobby(slot);
-}
+export type DuelListing = Awaited<ReturnType<typeof matchMaker.getRoomById>>;
 
 type PendingStart = { attemptId: string; ready: () => boolean; canceling: boolean };
 
@@ -39,10 +21,8 @@ export function trackDuelStart({ id, attemptId }: BattleAttempt, ready: () => bo
   };
 }
 
-export function isBattleAttemptLive({ id, attemptId }: BattleAttempt) {
-  if (pendingStarts.get(id)?.attemptId === attemptId) return true;
-  const room = matchMaker.getLocalRoomById(id) as CreatorRoom | undefined;
-  return room?.hasAttempt(attemptId) === true;
+export function isPendingStart(id: string, attemptId: string) {
+  return pendingStarts.get(id)?.attemptId === attemptId;
 }
 
 export function canStartBattleAttempt({ id, attemptId }: BattleAttempt) {
@@ -55,33 +35,55 @@ export function canCancelBattleAttempt({ id, attemptId }: BattleAttempt) {
   return pending?.attemptId === attemptId && pending.canceling;
 }
 
-export function releaseCreatorRoom(id: string) { rooms.delete(id); clearReturn(id, 0); clearReturn(id, 1); }
-
-function getRoom(id: string) {
-  const existing = rooms.get(id);
-  if (existing) return existing;
-  const room = matchMaker.createRoom(creatorRoom, { inviteId: id }).catch(error => {
-    if (rooms.get(id) === room) rooms.delete(id);
-    throw error;
-  });
-  rooms.set(id, room);
-  return room;
+function checkListing(id: string, listing: DuelListing) {
+  if (listing.roomId !== id || listing.name !== creatorRoom || !listing.private) {
+    throw Error('Некорректная запись приватной комнаты дуэли.');
+  }
 }
 
-export class ReturnExpiredError extends Error {}
+async function findDuel(id: string): Promise<DuelListing | undefined> {
+  let listing = await matchMaker.getRoomById(id);
+  // Redis can lose its cache while the local simulation is still running.
+  if (!listing && matchMaker.getLocalRoomById(id)) {
+    await matchMaker.restoreMissingRoomCaches();
+    listing = await matchMaker.getRoomById(id);
+    if (!listing) throw Error('Не удалось восстановить запись комнаты дуэли.');
+  }
+  if (listing) checkListing(id, listing);
+  return listing;
+}
 
 export async function reserveCreatorRoom({ id, slot, profile, started }: SeatRequest): Promise<SeatResult> {
-  const deadline = returnDeadline(id, slot);
-  if (deadline !== undefined && deadline <= Date.now()) return { error: 'return_expired' };
-  const listing = await (started || pendingStarts.has(id) ? rooms.get(id) : getRoom(id));
-  if (!listing) return { error: 'room_missing' };
-  const room = matchMaker.getLocalRoomById(listing.roomId) as CreatorRoom | undefined;
-  if (!room) return { error: 'room_missing' };
-  try {
-    const seat = await room.reserveParticipant(listing, slot, profile);
-    return seat ? { seat } : { error: 'duel_already_open' };
-  } catch (error) {
-    if (error instanceof ReturnExpiredError) return { error: 'return_expired' };
-    throw error;
+  let listing = await findDuel(id);
+  if (!listing) {
+    if (started || pendingStarts.has(id)) return { error: 'room_missing' };
+    // CreatorRoom sets roomId = inviteId. RedisDriver.insert atomically picks
+    // the owner on concurrent creates and Colyseus returns the winning listing.
+    listing = await matchMaker.createRoom(creatorRoom, { inviteId: id });
+    checkListing(id, listing);
   }
+  return matchMaker.remoteRoomCall<CreatorRoom, 'reserveParticipant'>(id, 'reserveParticipant', [listing, slot, profile]);
+}
+
+export async function canReturn(id: string, slot: number) {
+  if (!await findDuel(id)) return false;
+  return matchMaker.remoteRoomCall<CreatorRoom, 'canReturn'>(id, 'canReturn', [slot]);
+}
+
+export async function surrenderCreatorDuel(id: string, slot: number) {
+  if (!await findDuel(id)) return;
+  // Saving the result can outlast Colyseus' default two-second IPC timeout.
+  await matchMaker.remoteRoomCall<CreatorRoom, 'surrenderFromLobby'>(id, 'surrenderFromLobby', [slot], 10_000);
+}
+
+export async function inspectBattleAttempts(attempts: BattleAttempt[]) {
+  const listings = await matchMaker.findRoomsByIds(attempts.map(({ id }) => id));
+  return Promise.all(attempts.map(async ({ id, attemptId }) => {
+    if (isPendingStart(id, attemptId)) return true;
+    const listing = listings.get(id);
+    if (listing) checkListing(id, listing);
+    else if (!matchMaker.getLocalRoomById(id)) return false;
+    // A failed call must abort reconciliation, never count as a lost battle.
+    return matchMaker.remoteRoomCall<CreatorRoom, 'hasAttempt'>(id, 'hasAttempt', [attemptId]);
+  }));
 }
