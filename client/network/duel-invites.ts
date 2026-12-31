@@ -1,7 +1,7 @@
 import { DuelAlreadyOpenError, duelIdPattern, interruptedDuel, invalidDuelInvite } from '../../shared/game/network/duel-config';
-import type { BattleClient, connectCreatorDuel } from './battle-client';
+import type { DuelSeat } from '../../shared/api/duel-seat';
+import type { BattleClient } from './battle-client';
 
-type Seat = Parameters<typeof connectCreatorDuel>[1];
 export type DuelEntry = { code: string } | { id: string };
 export interface PlayerProgress {
   rank: number | null;
@@ -95,7 +95,7 @@ export class DuelInvites {
     if (response.status === 403 && 'id' in entry) throw new InvalidDuelInviteError('Нет доступа к этому поединку.');
     this.checkResponse(response, 'Не удалось открыть дуэль.');
 
-    const data = await response.json() as (Seat | { battle_id?: string; seat?: Seat }) & { outcome?: string; kind?: string };
+    const data = await response.json() as (DuelSeat | { battle_id?: string; seat?: DuelSeat }) & { outcome?: string; kind?: string };
     if (data.kind === interruptedDuel) {
       confirmed?.();
       return { kind: interruptedDuel };

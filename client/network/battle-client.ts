@@ -2,6 +2,7 @@ import { hasWeaponLevel, supportedArsenal } from '../../shared/game/weapons/weap
 import { Client, ServerError } from '@colyseus/sdk';
 import { DuelAlreadyOpenError, invalidDuelInvite } from '../../shared/game/network/duel-config';
 import type { Room } from '@colyseus/sdk';
+import type { DuelSeat } from '../../shared/api/duel-seat';
 import { DuelInviteError } from './duel-invites';
 import {
   duelAlreadyOpenCloseCode, inviteExpiredCloseCode, movementPredictionVersion, snapshotIntervalMs,
@@ -619,7 +620,7 @@ export class BattleClient {
   }
 }
 
-export async function connectCreatorDuel(gameUrl: string, seat: Parameters<Client['consumeSeatReservation']>[0], signal: AbortSignal) {
+export async function connectCreatorDuel(gameUrl: string, seat: DuelSeat, signal: AbortSignal) {
   signal.throwIfAborted();
   const join = new Client(gameUrl).consumeSeatReservation(seat);
   const room = await new Promise<Room>((resolve, reject) => {

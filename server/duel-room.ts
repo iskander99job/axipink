@@ -34,7 +34,8 @@ import {
 } from './creator-duel';
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
-import type { DuelSeat, FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
+import type { DuelSeat } from '../shared/api/duel-seat';
+import type { FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
