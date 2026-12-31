@@ -1,4 +1,3 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, RequestListener } from 'node:http';
 import Fastify from 'fastify';
 import { createRouter, Server } from '@colyseus/core';
@@ -22,7 +21,6 @@ if (!redisUrl?.hostname || !['redis:', 'rediss:'].includes(redisUrl.protocol) ||
     redisUrl.port === '0' || (redisUrl.pathname && !/^\/\d*$/.test(redisUrl.pathname)) || redisUrl.hash) {
   throw Error('Укажите REDIS_URL в формате redis://host:port или rediss://host:port.');
 }
-const identity = { instanceId: randomUUID(), proof: randomBytes(32).toString('hex') };
 const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
 let game: Server | undefined;
 let ready = false;
@@ -37,8 +35,8 @@ async function close() {
 }
 
 try {
-  const data = createDuelDataClient(config.api.url, config.internalApiKey, identity);
-  registerInternalRoutes(app, config.internalApiKey, scope => registerGameControl(scope, identity, () => ready));
+  const data = createDuelDataClient(config.api.url, config.internalApiKey);
+  registerInternalRoutes(app, config.internalApiKey, scope => registerGameControl(scope, () => ready));
   const [sources, clipper] = await Promise.all([loadMapSources(), createClipper(), rapier.init()]);
   const http = app.server;
   const transport = new WebSocketTransport({

@@ -1,19 +1,16 @@
 import type { Pool } from 'pg';
 import { duelConfig, interruptedDuel } from '../shared/game/network/duel-config';
 import { saveDuelResult } from './db/duel-storage';
-import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
+import { attemptBatchLimit, attemptProperties, uuidSchema } from '../shared/backend/internal-schema';
 import type { FastifyInstance } from 'fastify';
 import { playedFinishReasons } from '../shared/backend/game-control-types';
-import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, StartRequest } from '../shared/backend/game-control-types';
+import type { BattleAttempt, FinishRequest, PlayedDuelResult, StartRequest } from '../shared/backend/game-control-types';
 import { databaseErrorCode } from './db/database';
 import { cancelDuelStart, loadCreatorDuel, loadDuelArsenal, startDuel } from './duel-data';
-import { GameUnavailableError, SupersededGameError, type GameClient } from './game-client';
-
-const identityProperties = { instanceId: uuidSchema, proof: proofSchema };
+import { GameUnavailableError, type GameClient } from './game-client';
 
 function bodySchema(properties: Record<string, object>) {
-  return { body: { type: 'object', required: [...Object.keys(properties), ...Object.keys(identityProperties)],
-    properties: { ...properties, ...identityProperties } } };
+  return { body: { type: 'object', required: Object.keys(properties), properties } };
 }
 
 const arsenalSchema = { type: 'object', required: ['loadouts', 'teleportStock'], properties: {
@@ -37,44 +34,30 @@ function resultFor({ reason, winnerSlot }: FinishRequest): PlayedDuelResult | un
 }
 
 export function registerDuelControl(control: FastifyInstance, pool: Pool, game: GameClient) {
-  function authorizeAttempt(body: GameIdentity & BattleAttempt) {
-    const { id, attemptId, processId } = body;
-    return game.authorize(body, { id, attemptId, processId });
-  }
-
-  control.post<{ Body: GameIdentity & { id: string } }>('/duels/open', {
+  control.post<{ Body: { id: string } }>('/duels/open', {
     schema: bodySchema({ id: uuidSchema }),
   }, async ({ body }, reply) => {
-    await game.authorize(body);
     const duel = await loadCreatorDuel(pool, body.id);
     return duel ?? reply.code(410).send();
   });
 
-  control.post<{ Body: GameIdentity & { id: string } }>('/duels/arsenal', {
+  control.post<{ Body: { id: string } }>('/duels/arsenal', {
     schema: bodySchema({ id: uuidSchema }),
-  }, async ({ body }) => {
-    await game.authorize(body);
-    return loadDuelArsenal(pool, body.id);
-  });
+  }, ({ body }) => loadDuelArsenal(pool, body.id));
 
-  control.post<{ Body: GameIdentity & StartRequest }>('/duels/start', {
+  control.post<{ Body: StartRequest }>('/duels/start', {
     schema: bodySchema({ ...attemptProperties, arsenal: arsenalSchema }),
-  }, async ({ body }) => {
-    const { assertCurrent, canStart } = await authorizeAttempt(body);
-    if (!canStart) return { busy: [] };
-    return startDuel(pool, body, assertCurrent);
-  });
+  }, ({ body }) => startDuel(pool, body, () => game.checkAttempt(body, 'ready')));
 
-  control.post<{ Body: GameIdentity & BattleAttempt }>('/duels/cancel-start', {
+  control.post<{ Body: BattleAttempt }>('/duels/cancel-start', {
     schema: bodySchema(attemptProperties),
   }, async ({ body }, reply) => {
-    const { assertCurrent, canCancel } = await authorizeAttempt(body);
-    if (!canCancel) return reply.code(409).send();
-    if (!await cancelDuelStart(pool, body, assertCurrent)) return reply.code(409).send();
+    const canceled = await cancelDuelStart(pool, body, () => game.checkAttempt(body, 'canceling'));
+    if (!canceled) return reply.code(409).send();
     return reply.code(204).send();
   });
 
-  control.post<{ Body: GameIdentity & FinishRequest }>('/duels/finish', {
+  control.post<{ Body: FinishRequest }>('/duels/finish', {
     schema: bodySchema({ ...attemptProperties, reason: { enum: playedFinishReasons },
       winnerSlot: { type: ['integer', 'null'], enum: [0, 1, null] } }),
   }, async ({ body }, reply) => {
@@ -82,11 +65,8 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
     if (!result) return reply.code(400).send();
     let committing = false;
     try {
-      const { assertCurrent } = await authorizeAttempt(body);
-      const status = await saveDuelResult(pool, body, body.reason, result, () => {
-        assertCurrent();
-        committing = true;
-      });
+      const status = await saveDuelResult(pool, body, body.reason, result,
+        () => game.checkAttempt(body, 'finishing'), () => { committing = true; });
       return status === 'confirmed' ? { result } : reply.code(409).send();
     } catch (error) {
       console.error(`Ошибка сохранения итога боя (${databaseErrorCode(error)}).`);
@@ -104,18 +84,18 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
     );
     for (let offset = 0; offset < rows.length && !closing; offset += attemptBatchLimit) {
       const batch = rows.slice(offset, offset + attemptBatchLimit);
-      const { live, assertCurrent } = await game.inspectAttempts(batch);
+      const states = await game.inspectAttempts(batch);
       for (const [index, attempt] of batch.entries()) {
         if (closing) return;
-        if (live[index]) continue;
-        await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null }, assertCurrent);
+        if (states[index] !== 'missing') continue;
+        await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null });
       }
     }
   }
 
   function runReconciliation() {
     running ??= reconcile().catch(error => {
-      if (error instanceof GameUnavailableError || error instanceof SupersededGameError) return;
+      if (error instanceof GameUnavailableError) return;
       console.error(`Ошибка сверки активных боёв (${databaseErrorCode(error)}).`);
     }).finally(() => { running = undefined; });
   }

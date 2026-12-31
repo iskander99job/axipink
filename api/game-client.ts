@@ -1,12 +1,9 @@
-import { duelIdPattern } from '../shared/game/network/duel-config';
 import { postInternal } from '../shared/backend/internal-http';
-import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
+import {
+  attemptStates, type AttemptState, type BattleAttempt, type DuelOperation, type SeatRequest, type SeatResult,
+} from '../shared/backend/game-control-types';
 
 export class GameUnavailableError extends Error {}
-
-export class SupersededGameError extends Error {
-  readonly statusCode = 409;
-}
 
 export function createGameClient(origin: string, secret: string) {
   async function call<T>(path: string, payload: object, timeout = 5000) {
@@ -17,26 +14,12 @@ export function createGameClient(origin: string, secret: string) {
     }
   }
 
-  let sequence = 0;
-  let observed = 0;
-  let currentInstance: string | undefined;
-  async function instance(claim?: GameIdentity, attempt?: BattleAttempt) {
-    const order = ++sequence;
-    const response = await call<{ instanceId: string; accepted: boolean; canStart?: boolean; canCancel?: boolean }>(
-      '/internal/instance', claim ? { claim: { instanceId: claim.instanceId, proof: claim.proof }, attempt } : {}, 1500);
-    if (!response || !duelIdPattern.test(response.instanceId) || typeof response.accepted !== 'boolean') {
+  async function inspectAttempts(attempts: readonly BattleAttempt[], timeout?: number) {
+    const states = await call<AttemptState[]>('/internal/duels/attempts', { attempts }, timeout);
+    if (!Array.isArray(states) || states.length !== attempts.length || !states.every(state => attemptStates.includes(state))) {
       throw new GameUnavailableError();
     }
-    if (order < observed && currentInstance !== response.instanceId) throw new SupersededGameError();
-    observed = Math.max(observed, order);
-    currentInstance = response.instanceId;
-    return response;
-  }
-
-  function fence(instanceId: string) {
-    return () => {
-      if (currentInstance !== instanceId) throw new SupersededGameError();
-    };
+    return states;
   }
 
   return {
@@ -53,25 +36,12 @@ export function createGameClient(origin: string, secret: string) {
     async surrender(request: DuelOperation) {
       await call('/internal/duels/surrender', request, 15_000);
     },
-    async authorize(claim: GameIdentity, attempt?: BattleAttempt) {
-      const response = await instance(claim, attempt);
-      if (response.instanceId !== claim.instanceId || !response.accepted) throw new SupersededGameError();
-      return {
-        assertCurrent: fence(claim.instanceId),
-        canStart: response.canStart === true,
-        canCancel: response.canCancel === true,
-      };
-    },
-    async inspectAttempts(attempts: readonly BattleAttempt[]) {
-      const response = await call<{ instanceId: string; live: boolean[] }>('/internal/duels/attempts', { attempts });
-      if (!response || typeof response.instanceId !== 'string' || !Array.isArray(response.live) ||
-          response.live.length !== attempts.length || !response.live.every(live => typeof live === 'boolean')) {
-        throw new GameUnavailableError();
-      }
-      // A response from a previous listener must never authorize cleanup.
-      const current = await instance();
-      if (current.instanceId !== response.instanceId) throw new SupersededGameError();
-      return { live: response.live, assertCurrent: fence(current.instanceId) };
+    inspectAttempts,
+    async checkAttempt({ id, attemptId, processId }: BattleAttempt, expected: 'ready' | 'canceling' | 'finishing') {
+      // The room only reads memory. Bound the wait while PostgreSQL holds row locks.
+      const [state] = await inspectAttempts([{ id, attemptId, processId }], 1500);
+      if (state === 'unknown') throw new GameUnavailableError();
+      return state === expected;
     },
   };
 }

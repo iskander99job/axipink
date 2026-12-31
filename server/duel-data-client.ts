@@ -1,11 +1,11 @@
 import { postInternal } from '../shared/backend/internal-http';
 import type {
-  ArsenalResult, BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, RoomData, StartRequest, StartResult,
+  ArsenalResult, BattleAttempt, FinishRequest, PlayedDuelResult, RoomData, StartRequest, StartResult,
 } from '../shared/backend/game-control-types';
 
-export function createDuelDataClient(origin: string, secret: string, identity: GameIdentity) {
+export function createDuelDataClient(origin: string, secret: string) {
   function call<T>(path: string, payload: object) {
-    return postInternal<T>(origin, `/internal/duels/${path}`, secret, { ...payload, ...identity }, 5000);
+    return postInternal<T>(origin, `/internal/duels/${path}`, secret, payload, 5000);
   }
   return {
     open: (id: string) => call<RoomData>('open', { id }),

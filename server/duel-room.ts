@@ -1,7 +1,7 @@
 import { isBattleWeapon } from '../shared/game/weapons/weapon-inventory';
 import type { WeaponLevels } from '../shared/game/weapons/weapon-types';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { matchMaker, Room } from '@colyseus/core';
+import { Deferred, matchMaker, Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { WebSocketClient } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
@@ -29,11 +29,11 @@ import type { BattleSnapshot, MatchInfo, WeaponAssetOffer } from '../shared/game
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import type { DuelProfile } from '../shared/game/network/duel-profile';
 
-import { canStartBattleAttempt, type DuelListing, isPendingStart, trackDuelStart } from './creator-duel';
+import type { DuelListing } from './creator-duel';
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelSeat } from '../shared/api/duel-seat';
-import type { BattleAttempt, FinishRequest, PlayedDuelResult, RoomData, SeatResult } from '../shared/backend/game-control-types';
+import type { AttemptState, BattleAttempt, FinishRequest, PlayedDuelResult, RoomData, SeatResult } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
@@ -87,6 +87,7 @@ export class CreatorRoom extends Room {
   private mapId!: MapId;
   private data!: DuelDataClient;
   private profiles!: RoomData['profiles'];
+  private pendingStart?: { attemptId: string; ready: () => boolean; canceling: boolean; settled: Deferred<void> };
   private startAttempt?: BattleAttempt;
   private readinessRevision = 0;
   private confirmedResult?: PlayedDuelResult;
@@ -188,9 +189,15 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
-  hasAttempt(attemptId: string, processId: string) {
-    if (processId !== matchMaker.processId) throw Error('Владелец комнаты изменился во время сверки.');
-    return this.startAttempt?.attemptId === attemptId || isPendingStart(this.roomId, attemptId);
+  attemptState(attemptId: string, processId: string): AttemptState {
+    if (processId !== matchMaker.processId) return 'unknown';
+    const pending = this.pendingStart;
+    if (pending?.attemptId === attemptId) {
+      if (pending.canceling) return 'canceling';
+      return pending.ready() ? 'ready' : 'live';
+    }
+    if (this.startAttempt?.attemptId !== attemptId) return 'missing';
+    return this.saving && !this.closing ? 'finishing' : 'live';
   }
 
   canReturn(slot: number) {
@@ -201,8 +208,10 @@ export class CreatorRoom extends Room {
     return (this.returnDeadlines[slot] ?? Infinity) <= now;
   }
 
-  override disconnect(closeCode?: number) {
+  override async disconnect(closeCode?: number) {
     this.closing = true;
+    // Keep the room reachable by RPC until registration or cancellation settles.
+    if (this.pendingStart) await this.pendingStart.settled.promise;
     return super.disconnect(closeCode);
   }
 
@@ -463,7 +472,6 @@ export class CreatorRoom extends Room {
     const preparing = pair.some(seat => seat.info === 'loading');
     if (!preparing && !bothReady()) return;
     this.markingStart = true;
-    let pending: ReturnType<typeof trackDuelStart> | undefined;
     try {
       if (preparing) {
         await this.prepareSeats(pair);
@@ -476,8 +484,11 @@ export class CreatorRoom extends Room {
       const attempt = { id: this.roomId, attemptId: randomUUID(), processId: matchMaker.processId };
       const revision = this.readinessRevision;
       // A seat can lose readiness and regain it while the same request is pending.
-      pending = trackDuelStart(attempt, () => !this.closing && !this.started &&
-        this.readinessRevision === revision && this.weaponOffer === offer && bothReady());
+      this.pendingStart = {
+        attemptId: attempt.attemptId, canceling: false, settled: new Deferred<void>(),
+        ready: () => !this.closing && !this.started && this.readinessRevision === revision &&
+          this.weaponOffer === offer && bothReady(),
+      };
       const { loadouts, teleportStock } = offer;
       const status = await this.data.start({ ...attempt, arsenal: { loadouts, teleportStock } });
       if (!('attemptId' in status)) {
@@ -498,8 +509,8 @@ export class CreatorRoom extends Room {
       if (status.id !== attempt.id || status.attemptId !== attempt.attemptId || status.processId !== attempt.processId) {
         throw Error('Попытка старта не подтверждена.');
       }
-      if (!canStartBattleAttempt(attempt) || !this.sameArsenal(status.arsenal)) {
-        pending.cancel();
+      if (!this.pendingStart.ready() || !this.sameArsenal(status.arsenal)) {
+        this.pendingStart.canceling = true;
         await this.data.cancelStart(attempt);
         if (!this.closing) this.sendBusyStatus();
         return;
@@ -526,7 +537,8 @@ export class CreatorRoom extends Room {
         }
       } else if (!this.closing) void this.disconnect(duelStartUnavailableCloseCode);
     } finally {
-      pending?.release();
+      this.pendingStart?.settled.resolve();
+      this.pendingStart = undefined;
       this.markingStart = false;
       if (this.startRequested) {
         this.startRequested = false;

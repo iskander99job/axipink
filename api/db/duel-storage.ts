@@ -53,7 +53,8 @@ export async function lockDuelPlayers(db: PoolClient, ids: readonly string[]) {
 }
 
 export function saveDuelResult(pool: Pool, { id, attemptId, processId }: BattleAttempt,
-  reason: Exclude<BattleFinishReason, 'legacy_unknown'>, result: DuelResult, assertCurrent: () => void) {
+  reason: Exclude<BattleFinishReason, 'legacy_unknown'>, result: DuelResult,
+  canFinish?: () => Promise<boolean>, beforeCommit?: () => void) {
   return duelTransaction(pool, async db => {
     await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
     const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string }>(
@@ -75,6 +76,8 @@ export function saveDuelResult(pool: Pool, { id, attemptId, processId }: BattleA
     const rewards = result.kind ? undefined : result.rewards;
     if (rewards && rewards.length !== 2) throw Error('Не указаны награды для обоих слотов дуэли.');
     await lockDuelPlayers(db, players);
+    // Reconciliation has already checked the batch. Played results need a live owner.
+    if (!result.kind && !await canFinish?.()) return 'different';
 
     const saved = await db.query(`
       INSERT INTO battle_history (battle_id, mode, map_id, player_1_id, player_2_id, started_at,
@@ -95,5 +98,5 @@ export function saveDuelResult(pool: Pool, { id, attemptId, processId }: BattleA
     );
     if (removed.rowCount !== 1) throw Error('Не удалось закрыть активный бой.');
     return 'confirmed';
-  }, assertCurrent);
+  }, beforeCommit);
 }

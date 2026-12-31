@@ -1,11 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
-import { matchMaker } from '@colyseus/core';
-import {
-  canCancelBattleAttempt, canReturn, canStartBattleAttempt, inspectBattleAttempts, reserveCreatorRoom, surrenderCreatorDuel,
-} from './creator-duel';
-import { attemptBatchLimit, attemptSchema, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
+import { canReturn, inspectBattleAttempts, reserveCreatorRoom, surrenderCreatorDuel } from './creator-duel';
+import { attemptBatchLimit, attemptSchema, uuidSchema } from '../shared/backend/internal-schema';
 import type { FastifyInstance } from 'fastify';
-import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest } from '../shared/backend/game-control-types';
+import type { BattleAttempt, DuelOperation, SeatRequest } from '../shared/backend/game-control-types';
 
 const operationProperties = {
   id: uuidSchema,
@@ -13,28 +9,9 @@ const operationProperties = {
 };
 const operationSchema = { type: 'object', required: ['id', 'slot'], properties: operationProperties };
 
-export function registerGameControl(control: FastifyInstance, identity: GameIdentity, ready: () => boolean) {
-  const proof = Buffer.from(identity.proof, 'hex');
+export function registerGameControl(control: FastifyInstance, ready: () => boolean) {
   control.addHook('onRequest', async (_request, reply) => {
     if (!ready()) return reply.code(503).send();
-  });
-
-  control.post<{ Body: { claim?: GameIdentity; attempt?: BattleAttempt } }>('/instance', {
-    schema: { body: { type: 'object', properties: {
-      claim: { type: 'object', required: ['instanceId', 'proof'], properties: {
-        instanceId: uuidSchema, proof: proofSchema,
-      } },
-      attempt: attemptSchema,
-    } } },
-  }, ({ body: { claim, attempt } }) => {
-    const accepted = claim?.instanceId === identity.instanceId && timingSafeEqual(proof, Buffer.from(claim.proof, 'hex')) &&
-      (!attempt || attempt.processId === matchMaker.processId);
-    return {
-      instanceId: identity.instanceId,
-      accepted,
-      canStart: accepted && attempt && canStartBattleAttempt(attempt),
-      canCancel: accepted && attempt && canCancelBattleAttempt(attempt),
-    };
   });
 
   control.post<{ Body: { attempts: BattleAttempt[] } }>('/duels/attempts', {
@@ -42,7 +19,7 @@ export function registerGameControl(control: FastifyInstance, identity: GameIden
     schema: { body: { type: 'object', required: ['attempts'], properties: {
       attempts: { type: 'array', maxItems: attemptBatchLimit, items: attemptSchema },
     } } },
-  }, async ({ body: { attempts } }) => ({ instanceId: identity.instanceId, live: await inspectBattleAttempts(attempts) }));
+  }, async ({ body: { attempts } }) => inspectBattleAttempts(attempts));
 
   control.post<{ Body: SeatRequest }>('/duels/seat', {
     bodyLimit: 32_768,
