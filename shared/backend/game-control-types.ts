@@ -8,7 +8,7 @@ export type SeatRequest = DuelOperation & { profile: DuelProfile; started: boole
 export type SeatResult = { seat: DuelSeat } | { error: 'return_expired' | 'duel_already_open' | 'room_missing' };
 
 export type GameIdentity = { instanceId: string; proof: string };
-export type BattleAttempt = { id: string; attemptId: string };
+export type BattleAttempt = { id: string; attemptId: string; processId: string };
 export type RoomData = { expiresAt: number; mapId: string; profiles: [DuelProfile, DuelProfile] };
 export type ArsenalResult = { expired: true } | { arsenal: DuelArsenal };
 export type StartRequest = BattleAttempt & { arsenal: DuelArsenal };

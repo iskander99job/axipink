@@ -33,7 +33,7 @@ import { canStartBattleAttempt, type DuelListing, isPendingStart, trackDuelStart
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelSeat } from '../shared/api/duel-seat';
-import type { FinishRequest, PlayedDuelResult, RoomData, SeatResult } from '../shared/backend/game-control-types';
+import type { BattleAttempt, FinishRequest, PlayedDuelResult, RoomData, SeatResult } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
@@ -87,7 +87,7 @@ export class CreatorRoom extends Room {
   private mapId!: MapId;
   private data!: DuelDataClient;
   private profiles!: RoomData['profiles'];
-  private startAttemptId?: string;
+  private startAttempt?: BattleAttempt;
   private readinessRevision = 0;
   private confirmedResult?: PlayedDuelResult;
   private saving?: Promise<void>;
@@ -188,8 +188,9 @@ export class CreatorRoom extends Room {
     this.setFixedTimestep(() => this.advance(), 60);
   }
 
-  hasAttempt(attemptId: string) {
-    return this.startAttemptId === attemptId || isPendingStart(this.roomId, attemptId);
+  hasAttempt(attemptId: string, processId: string) {
+    if (processId !== matchMaker.processId) throw Error('Владелец комнаты изменился во время сверки.');
+    return this.startAttempt?.attemptId === attemptId || isPendingStart(this.roomId, attemptId);
   }
 
   canReturn(slot: number) {
@@ -472,7 +473,7 @@ export class CreatorRoom extends Room {
       if (!offer) return;
 
       this.autoDispose = false;
-      const attempt = { id: this.roomId, attemptId: randomUUID() };
+      const attempt = { id: this.roomId, attemptId: randomUUID(), processId: matchMaker.processId };
       const revision = this.readinessRevision;
       // A seat can lose readiness and regain it while the same request is pending.
       pending = trackDuelStart(attempt, () => !this.closing && !this.started &&
@@ -494,7 +495,7 @@ export class CreatorRoom extends Room {
         }
         return;
       }
-      if (status.id !== attempt.id || status.attemptId !== attempt.attemptId) {
+      if (status.id !== attempt.id || status.attemptId !== attempt.attemptId || status.processId !== attempt.processId) {
         throw Error('Попытка старта не подтверждена.');
       }
       if (!canStartBattleAttempt(attempt) || !this.sameArsenal(status.arsenal)) {
@@ -504,7 +505,7 @@ export class CreatorRoom extends Room {
         return;
       }
 
-      this.startAttemptId = attempt.attemptId;
+      this.startAttempt = attempt;
       this.started = true;
       this.sendBusyStatus();
       const { arsenal, fighterMaxHp } = status;
@@ -702,12 +703,12 @@ export class CreatorRoom extends Room {
 
   private finishBattle(forfeit?: ForfeitReason) {
     const { result, participants } = this.rules.core;
-    const attemptId = this.startAttemptId;
-    if (!result || !attemptId || this.saving) return;
+    const attempt = this.startAttempt;
+    if (!result || !attempt || this.saving) return;
     this.discardMovement();
     const winnerSlot = 'winnerId' in result ? (participants.players[0].id === result.winnerId ? 0 : 1) : null;
     const reason = forfeit ?? (winnerSlot === null ? 'draw' : 'victory');
-    this.saving = this.saveBattleResult({ id: this.roomId, attemptId, winnerSlot, reason });
+    this.saving = this.saveBattleResult({ ...attempt, winnerSlot, reason });
   }
 
   private async saveBattleResult(request: FinishRequest) {

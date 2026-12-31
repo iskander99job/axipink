@@ -6,6 +6,7 @@ CREATE TABLE "active_battles" (
 	"player_2_id" uuid NOT NULL,
 	"started_at" timestamp with time zone NOT NULL,
 	"start_attempt_id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"process_id" text NOT NULL,
 	CONSTRAINT "active_battles_mode_check" CHECK ("active_battles"."mode" = 'friend'),
 	CONSTRAINT "active_battles_distinct_players" CHECK ("active_battles"."player_1_id" <> "active_battles"."player_2_id")
 );
@@ -158,6 +159,7 @@ ALTER TABLE "player_weapons" ADD CONSTRAINT "player_weapons_player_id_players_id
 ALTER TABLE "player_weapons" ADD CONSTRAINT "player_weapons_weapon_key_level_fkey" FOREIGN KEY ("weapon_key","level") REFERENCES "public"."weapon_levels"("weapon_key","level") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "weapon_levels" ADD CONSTRAINT "weapon_levels_weapon_key_weapons_weapon_key_fk" FOREIGN KEY ("weapon_key") REFERENCES "public"."weapons"("weapon_key") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "weapon_levels" ADD CONSTRAINT "weapon_levels_min_rank_id_ranks_id_fk" FOREIGN KEY ("min_rank_id") REFERENCES "public"."ranks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "active_battles_process_id_idx" ON "active_battles" USING btree ("process_id");--> statement-breakpoint
 CREATE INDEX "duel_invites_creator_expiry" ON "duel_invites" USING btree ("creator_id","expires_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "player_fighter_skins_selected_uidx" ON "player_fighter_skins" USING btree ("player_id","fighter_key") WHERE "player_fighter_skins"."is_selected" = true;--> statement-breakpoint
 CREATE UNIQUE INDEX "player_fighters_selected_uidx" ON "player_fighters" USING btree ("player_id") WHERE "player_fighters"."is_selected" = true;

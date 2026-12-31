@@ -78,12 +78,12 @@ export async function surrenderCreatorDuel(id: string, slot: number) {
 
 export async function inspectBattleAttempts(attempts: BattleAttempt[]) {
   const listings = await matchMaker.findRoomsByIds(attempts.map(({ id }) => id));
-  return Promise.all(attempts.map(async ({ id, attemptId }) => {
-    if (isPendingStart(id, attemptId)) return true;
+  return Promise.all(attempts.map(async ({ id, attemptId, processId }) => {
+    if (processId === matchMaker.processId && isPendingStart(id, attemptId)) return true;
     const listing = listings.get(id);
     if (listing) checkListing(id, listing);
     else if (!matchMaker.getLocalRoomById(id)) return false;
     // A failed call must abort reconciliation, never count as a lost battle.
-    return matchMaker.remoteRoomCall<CreatorRoom, 'hasAttempt'>(id, 'hasAttempt', [attemptId]);
+    return matchMaker.remoteRoomCall<CreatorRoom, 'hasAttempt'>(id, 'hasAttempt', [attemptId, processId]);
   }));
 }

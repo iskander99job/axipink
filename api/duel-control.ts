@@ -37,6 +37,11 @@ function resultFor({ reason, winnerSlot }: FinishRequest): PlayedDuelResult | un
 }
 
 export function registerDuelControl(control: FastifyInstance, pool: Pool, game: GameClient) {
+  function authorizeAttempt(body: GameIdentity & BattleAttempt) {
+    const { id, attemptId, processId } = body;
+    return game.authorize(body, { id, attemptId, processId });
+  }
+
   control.post<{ Body: GameIdentity & { id: string } }>('/duels/open', {
     schema: bodySchema({ id: uuidSchema }),
   }, async ({ body }, reply) => {
@@ -55,8 +60,7 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   control.post<{ Body: GameIdentity & StartRequest }>('/duels/start', {
     schema: bodySchema({ ...attemptProperties, arsenal: arsenalSchema }),
   }, async ({ body }) => {
-    const { id, attemptId } = body;
-    const { assertCurrent, canStart } = await game.authorize(body, { id, attemptId });
+    const { assertCurrent, canStart } = await authorizeAttempt(body);
     if (!canStart) return { busy: [] };
     return startDuel(pool, body, assertCurrent);
   });
@@ -64,10 +68,9 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   control.post<{ Body: GameIdentity & BattleAttempt }>('/duels/cancel-start', {
     schema: bodySchema(attemptProperties),
   }, async ({ body }, reply) => {
-    const { id, attemptId } = body;
-    const { assertCurrent, canCancel } = await game.authorize(body, { id, attemptId });
+    const { assertCurrent, canCancel } = await authorizeAttempt(body);
     if (!canCancel) return reply.code(409).send();
-    await cancelDuelStart(pool, { id, attemptId }, assertCurrent);
+    if (!await cancelDuelStart(pool, body, assertCurrent)) return reply.code(409).send();
     return reply.code(204).send();
   });
 
@@ -79,8 +82,8 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
     if (!result) return reply.code(400).send();
     let committing = false;
     try {
-      const { assertCurrent } = await game.authorize(body);
-      const status = await saveDuelResult(pool, body.id, body.reason, result, body.attemptId, () => {
+      const { assertCurrent } = await authorizeAttempt(body);
+      const status = await saveDuelResult(pool, body, body.reason, result, () => {
         assertCurrent();
         committing = true;
       });
@@ -97,15 +100,15 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   let closing = false;
   async function reconcile() {
     const { rows } = await pool.query<BattleAttempt>(
-      'SELECT battle_id AS id, start_attempt_id AS "attemptId" FROM active_battles ORDER BY battle_id',
+      'SELECT battle_id AS id, start_attempt_id AS "attemptId", process_id AS "processId" FROM active_battles ORDER BY battle_id',
     );
     for (let offset = 0; offset < rows.length && !closing; offset += attemptBatchLimit) {
       const batch = rows.slice(offset, offset + attemptBatchLimit);
       const { live, assertCurrent } = await game.inspectAttempts(batch);
-      for (const [index, { id, attemptId }] of batch.entries()) {
+      for (const [index, attempt] of batch.entries()) {
         if (closing) return;
         if (live[index]) continue;
-        await saveDuelResult(pool, id, interruptedDuel, { kind: interruptedDuel, winnerSlot: null }, attemptId, assertCurrent);
+        await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null }, assertCurrent);
       }
     }
   }

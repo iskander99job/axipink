@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { matchMaker } from '@colyseus/core';
 import {
   canCancelBattleAttempt, canReturn, canStartBattleAttempt, inspectBattleAttempts, reserveCreatorRoom, surrenderCreatorDuel,
 } from './creator-duel';
@@ -26,7 +27,8 @@ export function registerGameControl(control: FastifyInstance, identity: GameIden
       attempt: attemptSchema,
     } } },
   }, ({ body: { claim, attempt } }) => {
-    const accepted = claim?.instanceId === identity.instanceId && timingSafeEqual(proof, Buffer.from(claim.proof, 'hex'));
+    const accepted = claim?.instanceId === identity.instanceId && timingSafeEqual(proof, Buffer.from(claim.proof, 'hex')) &&
+      (!attempt || attempt.processId === matchMaker.processId);
     return {
       instanceId: identity.instanceId,
       accepted,
@@ -36,6 +38,7 @@ export function registerGameControl(control: FastifyInstance, identity: GameIden
   });
 
   control.post<{ Body: { attempts: BattleAttempt[] } }>('/duels/attempts', {
+    bodyLimit: 5 * 1024, // 32 attempts with 32-character process IDs take 4622 bytes.
     schema: { body: { type: 'object', required: ['attempts'], properties: {
       attempts: { type: 'array', maxItems: attemptBatchLimit, items: attemptSchema },
     } } },

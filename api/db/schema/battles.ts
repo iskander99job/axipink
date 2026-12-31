@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { DuelResult } from '../../../shared/game/network/duel-config';
 import { duelInvites } from './duel-invites';
 import { players } from './players';
@@ -21,7 +21,9 @@ function battleColumns() {
 export const activeBattles = pgTable('active_battles', {
   ...battleColumns(),
   startAttemptId: uuid('start_attempt_id').notNull().defaultRandom(),
+  processId: text('process_id').notNull(),
 }, (table) => [
+  index('active_battles_process_id_idx').on(table.processId),
   check('active_battles_mode_check', sql`${table.mode} = 'friend'`),
   check('active_battles_distinct_players', sql`${table.player1Id} <> ${table.player2Id}`),
 ]);

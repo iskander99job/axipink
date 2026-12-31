@@ -81,7 +81,7 @@ function sameArsenal(left: DuelArsenal, right: DuelArsenal) {
     });
 }
 
-export function startDuel(pool: Pool, { id, attemptId, arsenal: agreed }: StartRequest,
+export function startDuel(pool: Pool, { id, attemptId, processId, arsenal: agreed }: StartRequest,
   assertCurrent: () => void): Promise<StartResult> {
   return duelTransaction(pool, async db => {
     const { rows: [invite] } = await db.query<DuelParticipants>(`
@@ -110,20 +110,22 @@ export function startDuel(pool: Pool, { id, attemptId, arsenal: agreed }: StartR
     const opponentHealth = health.find(player => player.id === invite.opponent_id);
     if (!creatorHealth || !opponentHealth) throw Error('Ранг участника дуэли недоступен.');
     const started = await db.query(`
-      INSERT INTO active_battles (battle_id, mode, map_id, player_1_id, player_2_id, started_at, start_attempt_id)
-      SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp(), $2
-      FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id, attemptId]);
+      INSERT INTO active_battles (battle_id, mode, map_id, player_1_id, player_2_id, started_at, start_attempt_id, process_id)
+      SELECT battle_id, 'friend', map_id, creator_id, opponent_id, clock_timestamp(), $2, $3
+      FROM duel_invites WHERE battle_id=$1 AND expires_at>clock_timestamp()`, [id, attemptId, processId]);
     if (started.rowCount !== 1) return { expired: true };
-    return { id, attemptId, arsenal, fighterMaxHp: [creatorHealth.max_hp, opponentHealth.max_hp] };
+    return { id, attemptId, processId, arsenal, fighterMaxHp: [creatorHealth.max_hp, opponentHealth.max_hp] };
   }, assertCurrent);
 }
 
-export function cancelDuelStart(pool: Pool, { id, attemptId }: BattleAttempt, assertCurrent: () => void) {
+export function cancelDuelStart(pool: Pool, { id, attemptId, processId }: BattleAttempt, assertCurrent: () => void) {
   return duelTransaction(pool, async db => {
     await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
-    await db.query('SELECT battle_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id]);
-    await db.query(`
-      DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2
-        AND NOT EXISTS (SELECT 1 FROM battle_history WHERE battle_id=$1)`, [id, attemptId]);
+    const active = await db.query('SELECT battle_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id]);
+    if (!active.rowCount) return true;
+    const removed = await db.query(`
+      DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2 AND process_id=$3
+        AND NOT EXISTS (SELECT 1 FROM battle_history WHERE battle_id=$1)`, [id, attemptId, processId]);
+    return removed.rowCount === 1;
   }, assertCurrent);
 }

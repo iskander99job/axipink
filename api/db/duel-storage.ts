@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import type { BattleAttempt } from '../../shared/backend/game-control-types';
 import type { DuelResult } from '../../shared/game/network/duel-config';
 import type { BattleFinishReason } from './schema/battles';
 
@@ -51,23 +52,22 @@ export async function lockDuelPlayers(db: PoolClient, ids: readonly string[]) {
   return rows;
 }
 
-export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFinishReason, 'legacy_unknown'>,
-  result: DuelResult, expectedStartAttemptId: string, assertCurrent: () => void) {
+export function saveDuelResult(pool: Pool, { id, attemptId, processId }: BattleAttempt,
+  reason: Exclude<BattleFinishReason, 'legacy_unknown'>, result: DuelResult, assertCurrent: () => void) {
   return duelTransaction(pool, async db => {
     await db.query('SELECT battle_id FROM duel_invites WHERE battle_id=$1 FOR UPDATE', [id]);
-    const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string; start_attempt_id: string }>(
-      'SELECT player_1_id, player_2_id, start_attempt_id FROM active_battles WHERE battle_id=$1 FOR UPDATE', [id],
+    const { rows: [active] } = await db.query<{ player_1_id: string; player_2_id: string }>(
+      `SELECT player_1_id, player_2_id FROM active_battles
+       WHERE battle_id=$1 AND start_attempt_id=$2 AND process_id=$3 FOR UPDATE`, [id, attemptId, processId],
     );
-    // Preserve the attempt in JSON so identical submissions can be confirmed after
-    // deleting the active row, including when a client never received the reply.
-    const stored = { ...result, start_attempt_id: expectedStartAttemptId };
+    // Only the same attempt and owner can confirm a retry after the active row is gone.
+    const stored = { ...result, start_attempt_id: attemptId, process_id: processId };
     const { rows: [history] } = await db.query<{ matches: boolean }>(
       'SELECT battle_result=$2::jsonb AND finish_reason=$3 AS matches FROM battle_history WHERE battle_id=$1',
       [id, stored, reason],
     );
     if (history) return history.matches ? 'confirmed' : 'different';
     if (!active) return 'missing';
-    if (active.start_attempt_id !== expectedStartAttemptId) return 'other_attempt';
 
     const players = [active.player_1_id, active.player_2_id] as const;
     const winner = result.winnerSlot === null ? null : players[result.winnerSlot];
@@ -91,7 +91,7 @@ export function saveDuelResult(pool: Pool, id: string, reason: Exclude<BattleFin
       if (credited.rowCount !== 2) throw Error('Не удалось начислить награды обоим участникам.');
     }
     const removed = await db.query(
-      'DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2', [id, active.start_attempt_id],
+      'DELETE FROM active_battles WHERE battle_id=$1 AND start_attempt_id=$2 AND process_id=$3', [id, attemptId, processId],
     );
     if (removed.rowCount !== 1) throw Error('Не удалось закрыть активный бой.');
     return 'confirmed';
