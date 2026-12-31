@@ -1,33 +1,25 @@
 import { createApi } from './index';
 import { createPool } from './db/database';
 import { createDrizzleClient } from './db/drizzle-client';
-import { internalApiKey, loadEnvironment, servicePort } from '../shared/backend/service-config';
+import { loadServiceConfig } from '../shared/backend/service-config';
 import { createGameClient } from './game-client';
-import { createDuelControl } from './duel-control';
 
-loadEnvironment();
+const config = loadServiceConfig();
 const pool = createPool();
 let api: Awaited<ReturnType<typeof createApi>> | undefined;
-let control: ReturnType<typeof createDuelControl> | undefined;
 
 async function close() {
   try {
-    try {
-      await api?.close();
-    } finally {
-      await control?.close();
-    }
+    await api?.close();
   } finally {
     await pool.end();
   }
 }
 
 try {
-  const game = createGameClient();
-  control = createDuelControl(pool, game, internalApiKey());
-  api = await createApi(pool, createDrizzleClient(pool), game);
-  await control.listen({ port: servicePort('API_INTERNAL_PORT', 3001), host: process.env.API_INTERNAL_HOST || '127.0.0.1' });
-  const address = await api.listen({ port: servicePort('API_PORT', 3000), host: '0.0.0.0' });
+  const game = createGameClient(config.game.url, config.internalApiKey);
+  api = await createApi(pool, createDrizzleClient(pool), game, config.internalApiKey);
+  const address = await api.listen({ port: config.api.port, host: '0.0.0.0' });
   console.info(`Fastify API: ${address}`);
 } catch (error) {
   await close();

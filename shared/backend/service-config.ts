@@ -10,7 +10,7 @@ export function loadEnvironment() {
   }
 }
 
-export function servicePort(name: string, fallback: number) {
+function servicePort(name: string, fallback: number) {
   const value = process.env[name];
   if (value === undefined) return fallback;
   const port = Number(value);
@@ -20,10 +20,29 @@ export function servicePort(name: string, fallback: number) {
   return port;
 }
 
-export function internalApiKey() {
+function internalApiKey() {
   const value = process.env.INTERNAL_API_KEY;
   if (!value || !/^[!-~]{32,}$/.test(value) || value === process.env.JWT_SECRET || value === process.env.MAX_BOT_TOKEN) {
     throw Error('INTERNAL_API_KEY должен быть отдельным секретом длиной не менее 32 ASCII-символов без пробелов.');
   }
   return value;
+}
+
+function serviceUrl(name: 'API_URL' | 'GAME_URL') {
+  const value = process.env[name];
+  const url = value && URL.parse(value);
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+    throw Error(`${name} должен содержать HTTP(S)-адрес без пути и параметров.`);
+  }
+  return url.origin;
+}
+
+export function loadServiceConfig() {
+  loadEnvironment();
+  return {
+    api: { port: servicePort('API_PORT', 3000), url: serviceUrl('API_URL') },
+    game: { port: servicePort('GAME_PORT', 2567), url: serviceUrl('GAME_URL') },
+    internalApiKey: internalApiKey(),
+  };
 }

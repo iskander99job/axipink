@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import { duelConfig, interruptedDuel } from '../shared/game/network/duel-config';
 import { saveDuelResult } from './db/duel-storage';
 import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
-import { createInternalListener } from '../shared/backend/internal-http';
+import type { FastifyInstance } from 'fastify';
 import { playedFinishReasons, preparationModes } from '../shared/backend/game-control-types';
 import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, StartRequest } from '../shared/backend/game-control-types';
 import { databaseErrorCode } from './db/database';
@@ -36,10 +36,8 @@ function resultFor({ reason, winnerSlot }: FinishRequest): PlayedDuelResult | un
   return { winnerSlot, rewards: winnerSlot === 0 ? [rewards.winner, loser] : [loser, rewards.winner] };
 }
 
-export function createDuelControl(pool: Pool, game: GameClient, secret: string) {
-  const control = createInternalListener(secret);
-
-  control.post<{ Body: GameIdentity & { id: string } }>('/internal/duels/open', {
+export function registerDuelControl(control: FastifyInstance, pool: Pool, game: GameClient) {
+  control.post<{ Body: GameIdentity & { id: string } }>('/duels/open', {
     schema: bodySchema({ id: uuidSchema }),
   }, async ({ body }, reply) => {
     await game.authorize(body);
@@ -47,14 +45,14 @@ export function createDuelControl(pool: Pool, game: GameClient, secret: string) 
     return duel ?? reply.code(410).send();
   });
 
-  control.post<{ Body: GameIdentity & PreparationRequest }>('/internal/duels/prepare', {
+  control.post<{ Body: GameIdentity & PreparationRequest }>('/duels/prepare', {
     schema: bodySchema({ id: uuidSchema, mode: { enum: preparationModes } }),
   }, async ({ body }) => {
     await game.authorize(body);
     return prepareDuel(pool, body);
   });
 
-  control.post<{ Body: GameIdentity & StartRequest }>('/internal/duels/start', {
+  control.post<{ Body: GameIdentity & StartRequest }>('/duels/start', {
     schema: bodySchema({ ...attemptProperties, arsenal: arsenalSchema }),
   }, async ({ body }) => {
     const { id, attemptId } = body;
@@ -63,7 +61,7 @@ export function createDuelControl(pool: Pool, game: GameClient, secret: string) 
     return startDuel(pool, body, assertCurrent);
   });
 
-  control.post<{ Body: GameIdentity & BattleAttempt }>('/internal/duels/cancel-start', {
+  control.post<{ Body: GameIdentity & BattleAttempt }>('/duels/cancel-start', {
     schema: bodySchema(attemptProperties),
   }, async ({ body }, reply) => {
     const { id, attemptId } = body;
@@ -73,7 +71,7 @@ export function createDuelControl(pool: Pool, game: GameClient, secret: string) 
     return reply.code(204).send();
   });
 
-  control.post<{ Body: GameIdentity & FinishRequest }>('/internal/duels/finish', {
+  control.post<{ Body: GameIdentity & FinishRequest }>('/duels/finish', {
     schema: bodySchema({ ...attemptProperties, reason: { enum: playedFinishReasons },
       winnerSlot: { type: ['integer', 'null'], enum: [0, 1, null] } }),
   }, async ({ body }, reply) => {
@@ -128,5 +126,4 @@ export function createDuelControl(pool: Pool, game: GameClient, secret: string) 
     clearInterval(timer);
     await running;
   });
-  return control;
 }

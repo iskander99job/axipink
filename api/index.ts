@@ -1,4 +1,6 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { registerInternalRoutes } from '../shared/backend/internal-http';
+import { registerDuelControl } from './duel-control';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
@@ -12,8 +14,15 @@ import { registerMissions } from './missions';
 
 const issuer = 'axpkgameissuer';
 
-export async function createApi(pool: Pool, db: Database, game: GameClient) {
+export async function createApi(pool: Pool, db: Database, game: GameClient, key: string) {
   const api = Fastify({ logger: false, bodyLimit: 16_384 });
+  registerInternalRoutes(api, key, scope => registerDuelControl(scope, pool, game));
+  api.register(async scope => registerPublicRoutes(scope, pool, db, game));
+  await api.ready();
+  return api;
+}
+
+async function registerPublicRoutes(api: FastifyInstance, pool: Pool, db: Database, game: GameClient) {
   const jwtSecret = process.env.JWT_SECRET;
   const botToken = process.env.MAX_BOT_TOKEN;
   if (jwtSecret && (Buffer.byteLength(jwtSecret) < 32 || jwtSecret === botToken)) {
@@ -61,6 +70,4 @@ export async function createApi(pool: Pool, db: Database, game: GameClient) {
     if (banned) return reply.code(403).send({ error: 'banned' });
     return profile;
   });
-  await api.ready();
-  return api;
 }

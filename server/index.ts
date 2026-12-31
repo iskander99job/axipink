@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { once } from 'node:events';
-import { createServer, type IncomingMessage } from 'node:http';
+import type { IncomingMessage, RequestListener } from 'node:http';
+import Fastify from 'fastify';
 import { createRouter, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import * as rapier from '@dimforge/rapier2d-compat';
@@ -9,13 +9,14 @@ import { TerrainPolygons } from '../shared/game/terrain/terrain-polygons';
 import { creatorRoom } from './creator-duel';
 import { CreatorRoom } from './duel-room';
 import { loadMapSources } from './map-sources';
-import { createGameControl } from './game-control';
+import { registerGameControl } from './game-control';
 import { createDuelDataClient } from './duel-data-client';
-import { internalApiKey, loadEnvironment, servicePort } from '../shared/backend/service-config';
+import { registerInternalRoutes } from '../shared/backend/internal-http';
+import { loadServiceConfig } from '../shared/backend/service-config';
 
-loadEnvironment();
+const config = loadServiceConfig();
 const identity = { instanceId: randomUUID(), proof: randomBytes(32).toString('hex') };
-let control: ReturnType<typeof createGameControl> | undefined;
+const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
 let game: Server | undefined;
 let ready = false;
 
@@ -24,36 +25,44 @@ async function close() {
   try {
     await game?.gracefullyShutdown(false);
   } finally {
-    await control?.close();
+    await app.close();
   }
 }
 
 try {
-  const port = servicePort('GAME_PORT', 2567);
-  const controlPort = servicePort('GAME_INTERNAL_PORT', 2568);
-  const secret = internalApiKey();
-  const data = createDuelDataClient(secret, identity);
-  // Keep the exclusive listener through shutdown and advertise readiness only
-  // after the game transport and its in-memory room registry are available.
-  control = createGameControl(secret, identity, () => ready);
-  await control.listen({ port: controlPort, host: process.env.GAME_INTERNAL_HOST || '127.0.0.1', exclusive: true });
-
+  const data = createDuelDataClient(config.api.url, config.internalApiKey, identity);
+  registerInternalRoutes(app, config.internalApiKey, scope => registerGameControl(scope, identity, () => ready));
   const [sources, clipper] = await Promise.all([loadMapSources(), createClipper(), rapier.init()]);
-  const http = createServer();
-  game = new Server({
-    gracefullyShutdown: false,
-    transport: new WebSocketTransport({ server: http, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2 }),
-  });
+  const http = app.server;
+  const transport = new WebSocketTransport({
+    noServer: true, maxPayload: 4096, pingInterval: 2000, pingMaxRetries: 2,
+  }).attachToServer(http);
+  game = new Server({ gracefullyShutdown: false, transport });
   // The browser consumes an API-issued seat directly over WebSocket.
   game.router = createRouter({}, {
     onRequest: request => request.method === 'POST' ? new Response(null, { status: 404 }) : undefined,
   });
   game.define(creatorRoom, CreatorRoom, { sources, polygons: new TerrainPolygons(clipper), data });
-  await Promise.all([once(http, 'listening'), game.listen(port, '0.0.0.0')]);
-  http.prependListener('request', normalizeForwardedProtocol);
 
+  // Prepare Colyseus without opening a second port. Keep its body reader away
+  // from Fastify so internal requests are authenticated before parsing.
+  http.removeListener('request', app.routing);
+  await game.serverless();
+  const [gameHandler] = http.listeners('request') as RequestListener[];
+  http.removeListener('request', gameHandler);
+  http.on('request', (request, response) => {
+    if (request.url?.startsWith('/internal/')) return app.routing(request, response);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method ?? '')) {
+      response.writeHead(404).end();
+      return;
+    }
+    normalizeForwardedProtocol(request);
+    gameHandler.call(http, request, response);
+  });
+
+  await app.listen({ port: config.game.port, host: '0.0.0.0', exclusive: true });
   ready = true;
-  console.info(`Colyseus: порт ${port}`);
+  console.info(`Colyseus: порт ${config.game.port}`);
 } catch (error) {
   await close();
   throw error;

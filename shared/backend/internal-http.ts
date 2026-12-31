@@ -1,19 +1,17 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import Fastify from 'fastify';
+import type { FastifyInstance } from 'fastify';
 
-export function internalOrigin(name: string, fallback: string) {
-  const url = URL.parse(process.env[name] || fallback);
-  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      url.pathname !== '/' || url.search || url.hash) {
-    throw Error(`${name} должен содержать внутренний HTTP(S)-адрес без пути и параметров.`);
-  }
-  return url.origin;
+export function registerInternalRoutes(app: FastifyInstance, key: string, register: (scope: FastifyInstance) => void) {
+  app.register(async scope => {
+    registerInternalAuth(scope, key);
+    register(scope);
+  }, { prefix: '/internal' });
 }
 
-export function createInternalListener(secret: string) {
-  const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, connectionTimeout: 20_000 });
+function registerInternalAuth(app: FastifyInstance, secret: string) {
+  app.addHook('onRoute', route => { route.bodyLimit ??= 4096; });
   const expected = createHash('sha256').update(secret).digest();
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -29,7 +27,6 @@ export function createInternalListener(secret: string) {
     console.error('Ошибка межсерверного запроса.');
     return reply.code(500).send();
   });
-  return app;
 }
 
 export class InternalRequestError extends Error {

@@ -1,6 +1,5 @@
 import { duelIdPattern } from '../shared/game/network/duel-config';
-import { internalApiKey, servicePort } from '../shared/backend/service-config';
-import { internalOrigin, postInternal } from '../shared/backend/internal-http';
+import { postInternal } from '../shared/backend/internal-http';
 import type { BattleAttempt, DuelOperation, GameIdentity, SeatRequest, SeatResult } from '../shared/backend/game-control-types';
 
 export class GameUnavailableError extends Error {}
@@ -9,9 +8,7 @@ export class SupersededGameError extends Error {
   readonly statusCode = 409;
 }
 
-export function createGameClient() {
-  const origin = internalOrigin('GAME_INTERNAL_URL', `http://127.0.0.1:${servicePort('GAME_INTERNAL_PORT', 2568)}`);
-  const secret = internalApiKey();
+export function createGameClient(origin: string, secret: string) {
   async function call<T>(path: string, payload: object, timeout = 5000) {
     try {
       return await postInternal<T>(origin, path, secret, payload, timeout);
