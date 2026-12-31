@@ -9,17 +9,19 @@
     "server"
   ],
   "scripts": {
-    "build": "npm run typecheck && vite build",
+    "assets": "node scripts/compile-client.mjs",
+    "assets:shared": "node scripts/compile-shared.mjs",
+    "build": "tsc --noEmit && vite build",
 
     "typecheck": "tsc --noEmit",
     "typecheck:api": "tsc --noEmit -p api/tsconfig.json",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
 
-    "prebuild": "node scripts/compile-client.mjs",
+    "prebuild": "npm run assets",
     "pretypecheck:server": "node scripts/prepare-weapons.mjs",
     "pretypecheck": "node scripts/prepare-weapons.mjs --client",
-    "preclient": "node scripts/compile-client.mjs",
-    "preserver": "node scripts/compile-shared.mjs",
+    "preclient": "node scripts/check-assets.mjs client",
+    "preserver": "node scripts/check-assets.mjs server",
 
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx api/db/migrate.ts",

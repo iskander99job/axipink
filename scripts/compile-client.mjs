@@ -4,7 +4,7 @@ import { numbers } from './svg-paths.mjs';
 import { compile, encode } from './svg-compiler.mjs';
 import { compileMaps } from './compile-map.mjs';
 import { discoverWeaponLevels, generateWeaponRegistry } from './weapon-levels.mjs';
-import { clientDir, writeGenerated } from './generated.mjs';
+import { clientDir, sharedDir, writeGenerated, writeManifest } from './generated.mjs';
 
 await compileMaps({ client: true });
 
@@ -66,3 +66,5 @@ for (const { id, prefix, levelDir, config, svg } of weaponLevels) {
   }
 }
 await generateWeaponRegistry(weaponLevels);
+await writeManifest(sharedDir);
+await writeManifest(clientDir);
