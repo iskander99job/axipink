@@ -35,7 +35,7 @@ import {
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelSeat } from '../shared/api/duel-seat';
-import type { FinishRequest, PlayedDuelResult, PreparationResult, RoomData } from '../shared/backend/game-control-types';
+import type { FinishRequest, PlayedDuelResult, RoomData } from '../shared/backend/game-control-types';
 import { duelConfig as onlineConfig } from '../shared/game/network/duel-config';
 
 interface RoomOptions {
@@ -65,6 +65,7 @@ interface Seat {
   sceneReady?: boolean;
   visible?: boolean;
   info?: 'loading' | 'sent';
+  currentBattle?: string;
   selectiveAssets?: boolean;
   assetVersion?: number;
   lastSync: number;
@@ -83,6 +84,7 @@ export class CreatorRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 80;
   private markingStart = false;
+  private startRequested = false;
   private closing = false;
   private inviteId!: string;
   private mapId!: MapId;
@@ -164,7 +166,7 @@ export class CreatorRoom extends Room {
       this.broadcast('terrain', { revision: this.revision, hash: this.hash, full: false,
         chunks: chunks.map(encodeChunk) } satisfies TerrainUpdate);
     });
-    this.onMessage('info', (client, version) => void this.sendInfo(client, version));
+    this.onMessage('info', (client, version) => this.requestInfo(client, version));
     this.onMessage('presence', (client, visible) => {
       const seat = this.seatFor(client);
       if (!seat || seat.lastPresence === undefined || typeof visible !== 'boolean' || this.rules.finished) return;
@@ -175,7 +177,6 @@ export class CreatorRoom extends Room {
     });
     this.clock.setInterval(() => {
       if (this.closing) return;
-      if (!this.started && this.clients.length) void this.tryStart();
       for (const seat of this.seats.values()) {
         if (seat.lastPresence !== undefined && Date.now() - seat.lastPresence >= presenceTimeoutMs) {
           seat.visible = false;
@@ -326,39 +327,42 @@ export class CreatorRoom extends Room {
     this.broadcast('snapshot', this.liveSnapshot([]));
   }
 
-  private async sendInfo(client: Client, version: unknown) {
+  private requestInfo(client: Client, version: unknown) {
     const seat = this.seatFor(client);
     if (!seat || seat.info) return;
     seat.info = 'loading';
     seat.selectiveAssets = version === weaponAssetsVersion;
-    try {
-      let preview: DuelArsenal | undefined;
-      if (seat.selectiveAssets && !this.started) {
-        const status = await this.data.prepare({ id: this.inviteId, mode: 'preview' });
-        if (this.seatFor(client) !== seat) return;
-        if (!this.started) {
-          if ('expired' in status) {
-            client.leave(inviteExpiredCloseCode);
-            return;
-          }
-          if ('unsupportedWeapons' in status || !status.arsenal || !supportedArsenal(status.arsenal)) {
-            client.leave(unsupportedWeaponLevelCloseCode);
-            return;
-          }
-          preview = status.arsenal;
-        }
+    if (this.started) this.sendInfo(seat);
+    else void this.tryStart();
+  }
+
+  private sendInfo(seat: Seat, preview?: DuelArsenal) {
+    const info = this.matchInfo(seat.slot);
+    if (seat.selectiveAssets) {
+      info.weaponAssetsVersion = weaponAssetsVersion;
+      if (this.weaponOffer) info.weaponOffer = this.weaponOffer;
+      else if (preview) {
+        // Both players can already be in the invitation even when only one is online.
+        const { loadouts, teleportStock } = preview;
+        info.weaponPreview = seat.slot === 0
+          ? { loadouts: [loadouts[0], {}], teleportStock: [teleportStock[0], 0] }
+          : { loadouts: [{}, loadouts[1]], teleportStock: [0, teleportStock[1]] };
       }
-      const info = this.matchInfo(seat.slot);
-      if (seat.selectiveAssets) {
-        info.weaponAssetsVersion = weaponAssetsVersion;
-        if (this.started) info.weaponOffer = this.weaponOffer;
-        if (!info.weaponOffer) info.weaponPreview = preview;
-      }
-      client.send('info', info);
-      seat.info = 'sent';
-      void this.tryStart();
-    } catch {
-      if (this.seatFor(client) === seat) client.leave(duelStartUnavailableCloseCode);
+    }
+    seat.client.send('info', info);
+    seat.info = 'sent';
+  }
+
+  private async prepareSeats(seats: Seat[]) {
+    const status = await this.data.prepare(this.inviteId);
+    // A replacement connection needs its own fresh request.
+    const connected = seats.filter(seat => this.seatFor(seat.client) === seat && seat.client.readyState === 1);
+    if (!connected.length) return;
+    if ('expired' in status) return this.disconnect(inviteExpiredCloseCode);
+    if (!supportedArsenal(status.arsenal)) return this.disconnect(unsupportedWeaponLevelCloseCode);
+    if (connected.length === 2) this.offerArsenal(status.arsenal);
+    for (const seat of connected) {
+      if (seat.info === 'loading') this.sendInfo(seat, status.arsenal);
     }
   }
 
@@ -436,41 +440,37 @@ export class CreatorRoom extends Room {
     }
   }
 
-  private sendBusyStatus(busy?: readonly (string | null | undefined)[]) {
+  private sendBusyStatus(busy: readonly (string | null | undefined)[] = []) {
     for (const seat of this.seats.values()) {
-      if (seat.info !== 'sent') continue;
-      seat.client.send('duel-busy', { current: busy?.[seat.slot] ?? null, opponent: !!busy?.[1 - seat.slot] });
-    }
-  }
-
-  private async updatePreparation(status: PreparationResult, canOffer: boolean) {
-    if (this.closing) return;
-    if ('expired' in status) {
-      await this.disconnect(inviteExpiredCloseCode);
-    } else if ('unsupportedWeapons' in status || (status.arsenal && !supportedArsenal(status.arsenal))) {
-      await this.disconnect(unsupportedWeaponLevelCloseCode);
-    } else {
-      this.sendBusyStatus(status.busy);
-      if (canOffer && status.arsenal) this.offerArsenal(status.arsenal);
+      const current = busy[seat.slot] ?? undefined;
+      if (seat.info !== 'sent' || seat.currentBattle === current) continue;
+      seat.currentBattle = current;
+      seat.client.send('duel-busy', { current: current ?? null });
     }
   }
 
   private async tryStart() {
-    if (this.closing || this.started || this.markingStart || !this.seats.size) return;
-    const pair = [...this.seats.values()];
+    if (this.closing || this.started) return;
+    if (this.markingStart) {
+      // Coalesce events received during prepare, start or cancel-start.
+      this.startRequested = true;
+      return;
+    }
+    const pair = [...this.seats.values()].filter(seat => seat.info && seat.client.readyState === 1);
     const current = () => pair.length === 2 && pair.every(seat =>
       this.seatFor(seat.client) === seat && seat.client.readyState === 1 && seat.info === 'sent');
     const bothReady = () => current() && pair.every(seat => seat.ready && this.assetsReady(seat));
+    const preparing = pair.some(seat => seat.info === 'loading');
+    if (!preparing && !bothReady()) return;
     this.markingStart = true;
     let pending: ReturnType<typeof trackDuelStart> | undefined;
     try {
-      const offer = this.weaponOffer;
-      if (!offer || !bothReady()) {
-        const mode = current() && !this.weaponOffer ? 'offer' : 'occupancy';
-        const status = await this.data.prepare({ id: this.inviteId, mode });
-        await this.updatePreparation(status, current());
+      if (preparing) {
+        await this.prepareSeats(pair);
         return;
       }
+      const offer = this.weaponOffer;
+      if (!offer) return;
 
       this.autoDispose = false;
       const attempt = { id: this.inviteId, attemptId: randomUUID() };
@@ -481,7 +481,18 @@ export class CreatorRoom extends Room {
       const { loadouts, teleportStock } = offer;
       const status = await this.data.start({ ...attempt, arsenal: { loadouts, teleportStock } });
       if (!('attemptId' in status)) {
-        await this.updatePreparation(status, current());
+        if (this.closing) return;
+        if ('expired' in status) return void this.disconnect(inviteExpiredCloseCode);
+        if (!current()) return;
+        if ('busy' in status) {
+          this.sendBusyStatus(status.busy);
+        } else {
+          if (!supportedArsenal(status.arsenal)) return void this.disconnect(unsupportedWeaponLevelCloseCode);
+          this.sendBusyStatus();
+          this.offerArsenal(status.arsenal);
+          // Legacy clients preload all models and send no asset acknowledgement.
+          if (bothReady()) this.startRequested = true;
+        }
         return;
       }
       if (status.id !== attempt.id || status.attemptId !== attempt.attemptId) {
@@ -506,11 +517,23 @@ export class CreatorRoom extends Room {
       this.inviteTimeout?.clear();
       this.publish();
     } catch {
-      if (!this.closing) void this.disconnect(duelStartUnavailableCloseCode);
+      if (preparing) {
+        // A failed join must not evict the player already waiting.
+        for (const seat of pair) {
+          if (seat.info === 'loading' && this.seatFor(seat.client) === seat) {
+            seat.client.leave(duelStartUnavailableCloseCode);
+          }
+        }
+      } else if (!this.closing) void this.disconnect(duelStartUnavailableCloseCode);
     } finally {
       pending?.release();
       this.markingStart = false;
-      if (!this.closing && !this.started && !this.retiringBeforeStart) this.autoDispose = true;
+      if (this.startRequested) {
+        this.startRequested = false;
+        void this.tryStart();
+      }
+      // Re-enabling autoDispose schedules a room timer. Keep it off across an immediate retry.
+      if (!this.closing && !this.started && !this.retiringBeforeStart && !this.markingStart) this.autoDispose = true;
     }
   }
 

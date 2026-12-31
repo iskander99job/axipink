@@ -124,7 +124,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
     });
     observeOffer();
     const preview = network.info.weaponPreview;
-    // The frozen arsenal must be ready before drawing a reconnected match.
+    // The second arrival and players rejoining a live match get both loadouts in info.
     if (network.info.weaponOffer) await preparation;
     else if (preview && !observedOffer) {
       const superseded = new Promise<void>(resolve => { stopWaitingForPreview = resolve; });

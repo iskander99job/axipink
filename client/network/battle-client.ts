@@ -174,11 +174,10 @@ export class BattleClient {
         if (this.matchHealth === 'waiting') this.matchHealth = 'awaiting-snapshot';
       }),
       room.onMessage('duel-profiles', (players: MatchInfo['players']) => { this.info.players = players; }),
+      room.onMessage('duel-busy', (state: { current: string | null }) => {
+        this.currentBattle = state.current ?? undefined;
+      }),
     ];
-    this.unsubscribers.push(room.onMessage('duel-busy', (state: { current: string | null; opponent: boolean }) => {
-      this.currentBattle = state.current ?? undefined;
-      this.opponentBusy = state.opponent;
-    }));
     const presence = () => {
       if (!this.closed && this.latest && !this.latest.result && room.connection.isOpen) room.send('presence', !document.hidden);
     };
@@ -193,7 +192,6 @@ export class BattleClient {
   }
 
   currentBattle?: string;
-  private opponentBusy = false;
 
   get selectiveWeaponAssets() { return this.info.weaponAssetsVersion === weaponAssetsVersion; }
   get weaponOffer() { return this.offer; }
@@ -236,7 +234,7 @@ export class BattleClient {
   get pauseStatus() {
     if (this.latest?.phase === 'BATTLE_START') {
       if (this.currentBattle) return 'У вас уже идёт бой. Вернитесь в меню';
-      return this.opponentBusy ? 'Соперник сейчас в другом бою' : 'Ждём соперника';
+      return 'Ждём соперника';
     }
     if (!this.paused && this.latest && this.latest.activeSlot !== this.info.slot && !this.latest.result) return 'Ход соперника';
     if (this.closed || this.latest?.result || !this.paused) return;

@@ -3,8 +3,8 @@ import { duelConfig, interruptedDuel } from '../shared/game/network/duel-config'
 import { saveDuelResult } from './db/duel-storage';
 import { attemptBatchLimit, attemptProperties, proofSchema, uuidSchema } from '../shared/backend/internal-schema';
 import type { FastifyInstance } from 'fastify';
-import { playedFinishReasons, preparationModes } from '../shared/backend/game-control-types';
-import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, StartRequest } from '../shared/backend/game-control-types';
+import { playedFinishReasons } from '../shared/backend/game-control-types';
+import type { BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, StartRequest } from '../shared/backend/game-control-types';
 import { databaseErrorCode } from './db/database';
 import { cancelDuelStart, loadCreatorDuel, prepareDuel, startDuel } from './duel-data';
 import { GameUnavailableError, SupersededGameError, type GameClient } from './game-client';
@@ -45,11 +45,11 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
     return duel ?? reply.code(410).send();
   });
 
-  control.post<{ Body: GameIdentity & PreparationRequest }>('/duels/prepare', {
-    schema: bodySchema({ id: uuidSchema, mode: { enum: preparationModes } }),
+  control.post<{ Body: GameIdentity & { id: string } }>('/duels/prepare', {
+    schema: bodySchema({ id: uuidSchema }),
   }, async ({ body }) => {
     await game.authorize(body);
-    return prepareDuel(pool, body);
+    return prepareDuel(pool, body.id);
   });
 
   control.post<{ Body: GameIdentity & StartRequest }>('/duels/start', {

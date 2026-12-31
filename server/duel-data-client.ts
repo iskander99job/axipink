@@ -1,6 +1,6 @@
 import { postInternal } from '../shared/backend/internal-http';
 import type {
-  BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult,
+  BattleAttempt, FinishRequest, GameIdentity, PlayedDuelResult, PreparationResult, RoomData, StartRequest, StartResult,
 } from '../shared/backend/game-control-types';
 
 export function createDuelDataClient(origin: string, secret: string, identity: GameIdentity) {
@@ -9,7 +9,7 @@ export function createDuelDataClient(origin: string, secret: string, identity: G
   }
   return {
     open: (id: string) => call<RoomData>('open', { id }),
-    prepare: (request: PreparationRequest) => call<PreparationResult>('prepare', request),
+    prepare: (id: string) => call<PreparationResult>('prepare', { id }),
     start: (request: StartRequest) => call<StartResult>('start', request),
     cancelStart: (attempt: BattleAttempt) => call<void>('cancel-start', attempt),
     finish: (request: FinishRequest) => call<{ result: PlayedDuelResult }>('finish', request),

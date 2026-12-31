@@ -2,7 +2,7 @@ import { ownedWeapons, teleportUses, type BattleInventoryItem } from '../shared/
 import type { Pool, PoolClient } from 'pg';
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import { duelTransaction, lockDuelPlayers } from './db/duel-storage';
-import type { BattleAttempt, PreparationRequest, PreparationResult, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
+import type { BattleAttempt, PreparationResult, RoomData, StartRequest, StartResult } from '../shared/backend/game-control-types';
 
 export async function loadCreatorDuel(pool: Pool, id: string): Promise<RoomData | null> {
   const { rows: [row] } = await pool.query(
@@ -42,7 +42,7 @@ async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: D
   };
 }
 
-async function inspectDuelBusy(db: Pool | PoolClient, id: string) {
+async function inspectDuelBusy(db: PoolClient, id: string) {
   const { rows } = await db.query<DuelParticipants & { battle_id: string | null;
     busy_creator: string | null; busy_opponent: string | null }>(`
     SELECT i.creator_id, i.opponent_id, active.battle_id,
@@ -57,28 +57,18 @@ async function inspectDuelBusy(db: Pool | PoolClient, id: string) {
   if (!invite) return { expired: true } as const;
   const busy = [invite.creator_id, invite.opponent_id].map(player => player && rows.find(row =>
     player === row.busy_creator || player === row.busy_opponent)?.battle_id);
-  return { busy, invite };
+  return { busy };
 }
 
-async function previewArsenal(pool: Pool, id: string): Promise<PreparationResult> {
+export async function prepareDuel(pool: Pool, id: string): Promise<PreparationResult> {
   const { rows: [invite] } = await pool.query<DuelParticipants>(
-    `SELECT COALESCE(a.player_1_id, i.creator_id) AS creator_id,
-       COALESCE(a.player_2_id, i.opponent_id) AS opponent_id
-     FROM duel_invites i LEFT JOIN active_battles a USING (battle_id)
-     WHERE i.battle_id=$1 AND (a.battle_id IS NOT NULL OR i.expires_at>clock_timestamp())
+    `SELECT creator_id, opponent_id FROM duel_invites i
+     WHERE i.battle_id=$1 AND i.expires_at>clock_timestamp()
+       AND NOT EXISTS (SELECT 1 FROM active_battles a WHERE a.battle_id=i.battle_id)
        AND NOT EXISTS (SELECT 1 FROM battle_history h WHERE h.battle_id=i.battle_id)`, [id],
   );
   if (!invite) return { expired: true };
-  return { busy: [], arsenal: await readArsenal(pool, invite) };
-}
-
-export async function prepareDuel(pool: Pool, { id, mode }: PreparationRequest): Promise<PreparationResult> {
-  if (mode === 'preview') return previewArsenal(pool, id);
-  const occupancy = await inspectDuelBusy(pool, id);
-  if (occupancy.expired) return { expired: true };
-  const { busy, invite } = occupancy;
-  if (mode === 'occupancy') return { busy };
-  return { busy, arsenal: await readArsenal(pool, invite) };
+  return { arsenal: await readArsenal(pool, invite) };
 }
 
 function sameArsenal(left: DuelArsenal, right: DuelArsenal) {
@@ -108,7 +98,7 @@ export function startDuel(pool: Pool, { id, attemptId, arsenal: agreed }: StartR
     const { busy } = occupancy;
     if (!invite.opponent_id || busy.some(Boolean)) return { busy };
     const arsenal = await readArsenal(db, invite);
-    if (!sameArsenal(arsenal, agreed)) return { busy, arsenal };
+    if (!sameArsenal(arsenal, agreed)) return { arsenal };
     const { rows: health } = await db.query<{ id: string; max_hp: number }>(`
       SELECT p.id, rank.max_hp
       FROM players p

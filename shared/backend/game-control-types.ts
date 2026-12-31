@@ -10,12 +10,10 @@ export type SeatResult = { seat: DuelSeat } | { error: 'return_expired' | 'duel_
 export type GameIdentity = { instanceId: string; proof: string };
 export type BattleAttempt = { id: string; attemptId: string };
 export type RoomData = { expiresAt: number; mapId: string; profiles: [DuelProfile, DuelProfile] };
-export const preparationModes = ['preview', 'occupancy', 'offer'] as const;
-export type PreparationRequest = { id: string; mode: typeof preparationModes[number] };
-export type PreparationResult = { expired: true } | { unsupportedWeapons: true } |
-  { busy: readonly (string | null | undefined)[]; arsenal?: DuelArsenal };
+export type PreparationResult = { expired: true } | { arsenal: DuelArsenal };
 export type StartRequest = BattleAttempt & { arsenal: DuelArsenal };
-export type StartResult = PreparationResult | (BattleAttempt & { arsenal: DuelArsenal; fighterMaxHp: readonly [number, number] });
+export type StartResult = PreparationResult | { busy: readonly (string | null | undefined)[] } |
+  (BattleAttempt & { arsenal: DuelArsenal; fighterMaxHp: readonly [number, number] });
 
 export const playedFinishReasons = ['victory', 'draw', 'surrender', 'reconnect_timeout', 'both_reconnect_timeout'] as const;
 export type PlayedFinishReason = typeof playedFinishReasons[number];
