@@ -503,7 +503,7 @@ MAX Bridge загружается асинхронно. Во время неза
 
 ## Публикация
 
-Workflow `pages.yml` собирает клиент из ветки, в которую сделан push (`main` или `balance`), и публикует его по общему адресу [GitHub Pages](https://iskander99job.github.io/axipink/). Версию на сайте определяет последний успешный деплой. Workflow можно запустить вручную для любой из этих двух веток. Источник GitHub Pages — GitHub Actions. При сборке `MAIN_API_URL` и необязательная `MAIN_GAME_URL` передаются Vite как `CLIENT_API_URL` и `CLIENT_GAME_SERVER_URL`. Версию опубликованного клиента можно проверить в [build-commit.txt](https://iskander99job.github.io/axipink/build-commit.txt).
+Перед сборкой укажите в `.env` публичный `CLIENT_API_URL` и при необходимости `CLIENT_GAME_SERVER_URL`. Выполните `npm run build`. Nginx раздаёт содержимое `dist/` из корня домена. На Mac Nginx читает каталог проекта напрямую, на VPS обновите файлы в `/var/www/axipink/`. В настройках мини-приложения MAX укажите HTTPS-адрес ngrok или своего домена. См. [настройку PM2 и Nginx](#общая-настройка-pm2-и-nginx).
 
 ### Приглашения в чате MAX
 
