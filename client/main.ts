@@ -382,25 +382,15 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       let fpsStart: number | undefined;
       let fpsFrames = 0;
       let currentFps: number | undefined;
-      let battleFpsFrames = 0;
-      let battleFpsSeconds = 0;
-      let battleFpsLastFrame: number | undefined;
-      const unsubscribeFps = online?.network.onChange(() => {
-        if (online.network.paused) battleFpsLastFrame = undefined;
-      });
-      function resetBattleFps() {
-        battleFpsFrames = 0;
-        battleFpsSeconds = 0;
-        battleFpsLastFrame = undefined;
-        fps.textContent = `FPS: ${currentFps ?? '—'} | AVG: —`;
+      function updatePerformanceHud() {
+        const ping = online?.network.samplePing();
+        const text = `FPS: ${currentFps ?? '—'} | PING: ${ping === undefined ? '—' : `${ping} мс`}`;
+        if (fps.textContent !== text) fps.textContent = text;
       }
       teardown.push(() => {
-        unsubscribeFps?.();
         fps.hidden = true;
         weaponControls.classList.remove('facing-left');
       });
-      resetBattleFps();
-      fps.hidden = false;
       let frameId = 0;
       let lastFrame: number | undefined;
       let wasMovementLocked = true;
@@ -441,23 +431,12 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
         const current = session();
         const battleActive = !!current && !current.finished;
         orientation.bridge.setBattleActive(battleActive);
-        if (battleActive && !online?.network.paused && !document.hidden) {
-          if (battleFpsLastFrame !== undefined && now > battleFpsLastFrame) {
-            battleFpsFrames++;
-            battleFpsSeconds += (now - battleFpsLastFrame) / 1000;
-          }
-          battleFpsLastFrame = now;
-        } else {
-          battleFpsLastFrame = undefined;
-        }
         if (fpsStart === undefined) fpsStart = now;
         else fpsFrames++;
         const elapsed = now - fpsStart;
         if (elapsed >= 500) {
           currentFps = Math.round(fpsFrames * 1000 / elapsed);
-          const averageFps = battleFpsSeconds > 0 ? Math.round(battleFpsFrames / battleFpsSeconds) : '—';
-          const text = `FPS: ${currentFps} | AVG: ${averageFps}`;
-          if (fps.textContent !== text) fps.textContent = text;
+          updatePerformanceHud();
           fpsStart = now;
           fpsFrames = 0;
         }
@@ -472,7 +451,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
         lastFrame = undefined;
         fpsStart = undefined;
         fpsFrames = 0;
-        battleFpsLastFrame = undefined;
+        online?.network.resetPing();
         audio.setVisible(!document.hidden);
         if (document.hidden) {
           resetGestures();
@@ -481,6 +460,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
           remote?.discardBackgroundAudio();
           online?.network.resumePrediction();
           remote?.resumeLocalPresentation(performance.now());
+          updatePerformanceHud();
           frameId = requestAnimationFrame(render);
         }
       }
@@ -520,7 +500,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
         }
       } : null;
       window.addEventListener('pagehide', (event) => {
-        battleFpsLastFrame = undefined;
+        online?.network.resetPing();
         if (!event.persisted) dispose(true);
       }, { signal: presentationInput.signal });
       window.addEventListener('blur', resetGestures, { signal: presentationInput.signal });
@@ -545,6 +525,7 @@ async function startBattle(orientation: OrientationManager, returnToMenu: (reope
       // Draw before returning to the lobby, which then dismisses the loading dialog.
       render(performance.now(), false);
       syncVisibility();
+      fps.hidden = false;
       online?.network.sceneRendered();
     } catch (error) {
       dispose();

@@ -41,6 +41,8 @@ const maxPredictionSnapshotAgeMs = snapshotIntervalMs * 7;
 const timingWindow = 5;
 const maxTimingAdjustmentMs = 4;
 const maxRoundTripSampleMs = 2000;
+const pingIntervalMs = 2000;
+const pingExpiryMs = 5000;
 const emptyCues: readonly PresentationCue[] = [];
 
 class RecentTiming {
@@ -94,6 +96,11 @@ export class BattleClient {
   private pauseSeconds = -1;
   private pauseCountdown = '';
   private lastRequest = -Infinity;
+  private pingState?: {
+    nextAt: number;
+    pending: boolean;
+    sample?: { ms: number; receivedAt: number };
+  };
   private readonly events = new EventTarget();
   private closed = false;
   private disposed = false;
@@ -266,6 +273,31 @@ export class BattleClient {
   }
 
   get connected() { return !this.closed && !this.reconnecting && this.room.connection.isOpen; }
+
+  samplePing() {
+    if (!this.connected || document.hidden) return;
+    const now = performance.now();
+    const ping = this.pingState ??= { nextAt: 0, pending: false };
+    // Colyseus stores one callback for PING replies on the room.
+    if (!ping.pending && now >= ping.nextAt) {
+      ping.pending = true;
+      ping.nextAt = now + pingIntervalMs;
+      this.room.ping((ms) => {
+        ping.pending = false;
+        if (this.pingState !== ping || ping.nextAt === 0 || !this.connected || document.hidden || ms >= pingExpiryMs) return;
+        ping.sample = { ms, receivedAt: performance.now() };
+      });
+    }
+    if (ping.sample && now - ping.sample.receivedAt < pingExpiryMs) return ping.sample.ms;
+  }
+
+  resetPing() {
+    if (!this.pingState) return;
+    // Discard the result of an in-flight ping while keeping its slot until the reply or disconnect.
+    this.pingState.nextAt = 0;
+    this.pingState.sample = undefined;
+  }
+
   get latestSnapshotAt() { return this.received.at(-1)?.at ?? -Infinity; }
   get waterConfirmationUntil() { return this.prediction?.waterConfirmationUntil ?? 0; }
   get predictionInterruption() { return this.prediction?.resetReason; }
@@ -403,6 +435,7 @@ export class BattleClient {
   }
 
   private readonly onDrop = () => {
+    this.pingState = undefined;
     if (this.closed || this.surrenderSubmitted || this.latest?.result) this.room.reconnection.enabled = false;
     if (!this.room.reconnection.enabled) return;
     // The SDK also emits onDrop for failed retries. Never restart the window.
