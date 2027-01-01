@@ -1,7 +1,7 @@
 import type { IncomingMessage, RequestListener } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import Fastify from 'fastify';
-import { CloseCode, createRouter, matchMaker, Server } from '@colyseus/core';
+import { CloseCode, matchMaker, Server } from '@colyseus/core';
 import { RedisDriver } from '@colyseus/redis-driver';
 import { RedisPresence } from '@colyseus/redis-presence';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -14,7 +14,7 @@ import { loadMapSources } from './map-sources';
 import { registerGameControl } from './game-control';
 import { createDuelDataClient } from './duel-data-client';
 import { registerInternalRoutes } from '../shared/backend/internal-http';
-import { loadServiceConfig } from '../shared/backend/service-config';
+import { gameDrainMs, gameShutdownMs, loadServiceConfig } from '../shared/backend/service-config';
 
 const config = loadServiceConfig();
 // The SDK adds the scheme, processId and roomId to the seat's publicAddress.
@@ -35,9 +35,9 @@ const app = Fastify({ logger: false, bodyLimit: 4096, requestTimeout: 5000, conn
 let game: Server | undefined;
 let ready = false;
 let stopMaintenance: (() => void) | undefined;
-const drainTimeoutMs = 10 * 60_000;
 
 async function close() {
+  stopMaintenance?.();
   // Colyseus excludes the process from matchmaking, locks its rooms and
   // waits for them to dispose. Keep internal HTTP available for active duels.
   const deadline = setTimeout(() => {
@@ -45,12 +45,12 @@ async function close() {
     void Promise.all(matchMaker.disconnectAll(CloseCode.SERVER_SHUTDOWN)).catch(() => {
       console.error('Ошибка закрытия оставшихся комнат.');
     });
-  }, drainTimeoutMs).unref();
+  }, gameDrainMs).unref();
   // Leave time after the deadline for the final 5s API call and transport teardown.
   const watchdog = setTimeout(() => {
     console.error('Истекло время остановки Colyseus.');
     process.exit(1);
-  }, drainTimeoutMs + 15_000).unref();
+  }, gameShutdownMs).unref();
   let completed = false;
   game?.onShutdown(() => { completed = true; });
   try {
@@ -64,7 +64,6 @@ async function close() {
     }
   } finally {
     clearTimeout(deadline);
-    stopMaintenance?.();
     ready = false;
     await app.close();
     clearTimeout(watchdog);
@@ -86,10 +85,6 @@ try {
     presence: new RedisPresence(redisUrl.href),
     driver: new RedisDriver(redisUrl.href),
   });
-  // The browser consumes an API-issued seat directly over WebSocket.
-  game.router = createRouter({}, {
-    onRequest: request => request.method === 'POST' ? new Response(null, { status: 404 }) : undefined,
-  });
   game.define(creatorRoom, CreatorRoom, { sources, polygons: new TerrainPolygons(clipper), data });
 
   // Prepare Colyseus without opening a second port. Keep its body reader away
@@ -100,6 +95,7 @@ try {
   http.removeListener('request', gameHandler);
   http.on('request', (request, response) => {
     if (request.url?.startsWith('/internal/')) return app.routing(request, response);
+    // Only the API issues seats. Never forward a public matchmaking POST.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method ?? '')) {
       response.writeHead(404).end();
       return;
@@ -122,7 +118,7 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
-  console.info('Остановка Colyseus. Ждём завершения активных боёв до 10 минут.');
+  console.info(`Остановка Colyseus. Ждём завершения активных боёв до ${gameDrainMs / 60_000} минут.`);
   void close().catch(() => {
     console.error('Ошибка остановки Colyseus.');
     process.exitCode = 1;

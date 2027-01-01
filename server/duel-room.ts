@@ -29,7 +29,7 @@ import type { BattleSnapshot, MatchInfo, WeaponAssetOffer } from '../shared/game
 import type { DuelArsenal } from '../shared/game/network/duel-arsenal';
 import type { DuelProfile } from '../shared/game/network/duel-profile';
 
-import type { DuelListing } from './creator-duel';
+import { restoreRoomListings, type DuelListing } from './creator-duel';
 import { InternalRequestError } from '../shared/backend/internal-http';
 import type { DuelDataClient } from './duel-data-client';
 import type { DuelSeat } from '../shared/api/duel-seat';
@@ -102,7 +102,6 @@ export class CreatorRoom extends Room {
   private terrain!: TerrainState;
   private physics!: BattlePhysics;
   private rules!: DuelRules;
-  private started = false;
   private tick = 0;
   private snapshotSequence = 0;
   private turn = 0;
@@ -190,6 +189,17 @@ export class CreatorRoom extends Room {
     this.onMessage('terrain-request', (client) => this.sendTerrain(client));
     this.onMessage('input', (client, payload: unknown) => this.receive(client, payload));
     this.setFixedTimestep(() => this.advance(), 60);
+  }
+
+  private get started() { return this.startAttempt !== undefined; }
+
+  private resumeAutoDispose() {
+    // Re-enabling autoDispose schedules a timer. Keep it off across an immediate retry.
+    if (!this.closing && !this.retiringBeforeStart && !this.started && !this.markingStart) this.autoDispose = true;
+  }
+
+  restoreListing() {
+    return restoreRoomListings();
   }
 
   attemptState(attemptId: string, processId: string): AttemptState {
@@ -282,7 +292,7 @@ export class CreatorRoom extends Room {
       if (!reservation.ticket) this.reservations.delete(slot);
       if (keepRoom) {
         this.retiringBeforeStart--;
-        if (!this.closing && !this.retiringBeforeStart && !this.started && !this.markingStart) this.autoDispose = true;
+        this.resumeAutoDispose();
       }
     }
   }
@@ -575,7 +585,6 @@ export class CreatorRoom extends Room {
       }
 
       this.startAttempt = attempt;
-      this.started = true;
       this.sendBusyStatus();
       const { arsenal, fighterMaxHp } = status;
       const { players } = this.rules.core.participants;
@@ -602,8 +611,7 @@ export class CreatorRoom extends Room {
         this.startRequested = false;
         void this.tryStart();
       }
-      // Re-enabling autoDispose schedules a room timer. Keep it off across an immediate retry.
-      if (!this.closing && !this.started && !this.retiringBeforeStart && !this.markingStart) this.autoDispose = true;
+      this.resumeAutoDispose();
     }
   }
 

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { loadServiceConfig } from '../shared/backend/service-config.ts';
+import { gameShutdownMs, loadServiceConfig } from '../shared/backend/service-config.ts';
 
 const { api, game } = loadServiceConfig();
 const count = Number(process.env.COLYSEUS_PROCESSES ?? 2);
@@ -45,7 +45,7 @@ function app(name, entry, killTimeout, env = {}) {
 
 const apps = [
   app('axipink-api', 'api/main.ts', 30_000),
-  ...workers.map(({ id, port }) => app(`axipink-game-${id}`, 'server/index.ts', 630_000, {
+  ...workers.map(({ id, port }) => app(`axipink-game-${id}`, 'server/index.ts', gameShutdownMs + 15_000, {
     COLYSEUS_GAME_SERVER_PORT: String(port),
     COLYSEUS_PUBLIC_ADDRESS: `${publicUrl.host}/game/${id}`,
   })),

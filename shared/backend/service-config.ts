@@ -1,5 +1,8 @@
 import { loadEnvFile } from 'node:process';
 
+export const gameDrainMs = 10 * 60_000;
+export const gameShutdownMs = gameDrainMs + 15_000;
+
 export function loadEnvironment() {
   try {
     loadEnvFile();

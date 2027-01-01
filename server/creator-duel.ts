@@ -11,11 +11,23 @@ function checkListing(id: string, listing: DuelListing) {
   }
 }
 
+// Colyseus 0.18 addresses room RPCs on $<roomId>, even when the driver
+// has lost the listing. A missing listing alone does not permit a new room.
+async function hasRoomChannel(id: string) {
+  const channel = `$${id}`;
+  return (await matchMaker.presence.channels(channel)).includes(channel);
+}
+
+let restoring: Promise<void> | undefined;
+export function restoreRoomListings() {
+  // Colyseus restores all rooms on this worker in one pass.
+  return restoring ??= matchMaker.restoreMissingRoomCaches().finally(() => { restoring = undefined; });
+}
+
 async function findDuel(id: string): Promise<DuelListing | undefined> {
   let listing = await matchMaker.getRoomById(id);
-  // Redis can lose its cache while the local simulation is still running.
-  if (!listing && matchMaker.getLocalRoomById(id)) {
-    await matchMaker.restoreMissingRoomCaches();
+  if (!listing && (matchMaker.getLocalRoomById(id) || await hasRoomChannel(id))) {
+    await matchMaker.remoteRoomCall<CreatorRoom, 'restoreListing'>(id, 'restoreListing');
     listing = await matchMaker.getRoomById(id);
     if (!listing) throw Error('Не удалось восстановить запись комнаты дуэли.');
   }
@@ -73,13 +85,15 @@ export function startRoomMaintenance() {
 
   async function check() {
     try {
-      // Redis may have restarted without its cache. Never re-register a draining worker.
-      await matchMaker.restoreMissingRoomCaches();
       if (stopped || matchMaker.state !== matchMaker.MatchMakerState.READY) return;
       const owners = await inspectProcesses();
       if (!owners || !owners.registered.has(matchMaker.processId)) {
         absent.clear();
-        if (owners) await matchMaker.stats.persist(true);
+        // Recover after a Redis restart without scanning all rooms every 15s.
+        if (owners) {
+          await restoreRoomListings();
+          await matchMaker.stats.persist(true);
+        }
         return;
       }
 
@@ -130,8 +144,7 @@ export async function inspectBattleAttempts(attempts: BattleAttempt[]): Promise<
         if (!owners.subscribed.has(processId) && owners.registered.has(processId)) return 'unknown';
         // A live process can have disposed just this room. Check its Colyseus
         // room channel before treating a missing listing as a lost attempt.
-        const channel = `$${id}`;
-        if (!(await matchMaker.presence.channels(channel)).includes(channel)) return 'missing';
+        if (!await hasRoomChannel(id)) return 'missing';
       }
     }
     try {

@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, QueryResult } from 'pg';
 import { duelConfig, interruptedDuel, type DuelResult } from '../shared/game/network/duel-config';
 import { saveDuelResult } from './db/duel-storage';
 import { attemptBatchLimit, attemptProperties, uuidSchema } from '../shared/backend/internal-schema';
@@ -85,11 +85,16 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
   let previousMissing = new Set<string>();
   async function reconcile() {
     const missing = new Set<string>();
-    const { rows } = await pool.query<BattleAttempt>(
-      'SELECT battle_id AS id, start_attempt_id AS "attemptId", process_id AS "processId" FROM active_battles ORDER BY battle_id',
-    );
-    for (let offset = 0; offset < rows.length && !closing; offset += attemptBatchLimit) {
-      const batch = rows.slice(offset, offset + attemptBatchLimit);
+    // Finished rows disappear between pages. Advance by primary key, without
+    // holding a database connection while Colyseus checks the batch.
+    let after: string | null = null;
+    while (!closing) {
+      const { rows: batch }: QueryResult<BattleAttempt> = await pool.query(
+        `SELECT battle_id AS id, start_attempt_id AS "attemptId", process_id AS "processId"
+         FROM active_battles WHERE $1::uuid IS NULL OR battle_id > $1
+         ORDER BY battle_id LIMIT $2`, [after, attemptBatchLimit],
+      );
+      if (!batch.length || closing) break;
       const states = await game.inspectAttempts(batch);
       for (const [index, attempt] of batch.entries()) {
         if (closing) return;
@@ -101,6 +106,8 @@ export function registerDuelControl(control: FastifyInstance, pool: Pool, game: 
         }
         await saveDuelResult(pool, attempt, interruptedDuel, { kind: interruptedDuel, winnerSlot: null }, 'reconciled');
       }
+      if (batch.length < attemptBatchLimit) break;
+      after = batch[batch.length - 1].id;
     }
     previousMissing = missing;
   }
