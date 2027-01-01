@@ -85,11 +85,30 @@ Fastify API находится в `api/`, а схемы, миграции и н�
 
 ### Локальная разработка
 
+Для игры на Mac с телефона пройдите подготовку macOS, первый запуск приложений до заполнения БД и раздел [macOS с ngrok](#macos-с-ngrok). Для сервера начните с [Ubuntu 24.04 LTS](#ubuntu-2404-lts).
+
+#### Подготовка macOS
+
+Установите [Homebrew](https://brew.sh/). Для новой установки выполните команды ниже. Если роль или база уже есть, пропустите соответствующую команду.
+
+```sh
+brew install node@24 postgresql@17 redis nginx
+brew install --cask ngrok
+export PATH="$(brew --prefix node@24)/bin:$(brew --prefix postgresql@17)/bin:$PATH"
+npm install -g pm2
+brew services start postgresql@17
+brew services start redis
+createuser --pwprompt axipink
+createdb --owner=axipink axipink
+```
+
+Сохраните строку `export PATH` в `~/.zshrc` для новых терминалов. Пароль роли понадобится для `PGPASSWORD`. Проверьте службы через `brew services list`. Настройки Redis находятся в `$(brew --prefix)/etc/redis.conf`. После правок выполните `brew services restart redis`.
+
 #### Первый запуск всех приложений
 
 1. Выполните `npm ci` и `npm run assets` в корне проекта, если ещё не сделали этого при [быстром запуске](#быстрый-запуск-клиента). При переходе с предыдущей версии один раз выполните `npm run assets`, чтобы создать списки файлов.
 2. Если файла `.env` ещё нет, скопируйте `.env.example` в `.env` командой `cp .env.example .env` (PowerShell — `Copy-Item .env.example .env`). Сохраните имеющиеся настройки, если файлы уже созданы.
-3. В `.env` заполните `PGDATABASE`, `PGUSER`, `PGPASSWORD` для локальной PostgreSQL 17. Для нового экземпляра в Docker Compose можно выбрать имя БД и пользователя самостоятельно. Задайте `CLIENT_API_URL=http://localhost:3000` и `CLIENT_GAME_SERVER_URL=ws://localhost:2567`.
+3. Укажите в `.env` имя созданной базы (`PGDATABASE`), её владельца (`PGUSER`) и пароль (`PGPASSWORD`). Для Vite на этом компьютере задайте `CLIENT_API_URL=http://localhost:3000` и `CLIENT_GAME_SERVER_URL=ws://localhost:2567`. Для PM2 используйте публичные адреса из инструкции ниже.
 4. Для `JWT_SECRET` и `INTERNAL_API_KEY` создайте два разных значения. Выполните следующую команду дважды и сохраните каждое значение в отдельной переменной в `.env`. Для входа через MAX задайте также `MAX_BOT_TOKEN`.
 
    ```sh
@@ -97,9 +116,9 @@ Fastify API находится в `api/`, а схемы, миграции и н�
    ```
 
 5. Проверьте `FASTIFY_API_URL` и `COLYSEUS_API_URL`. Для Colyseus добавьте в существующий `.env` строку `REDIS_URL=redis://127.0.0.1:6379`. В новом шаблоне она уже есть.
-6. Запустите PostgreSQL и Redis командой `docker compose up -d --wait postgres redis`. Если PostgreSQL уже работает вне Compose, достаточно `docker compose up -d --wait redis`. Для внешнего Redis укажите его адрес в `REDIS_URL` и пропустите запуск контейнера Redis.
+6. Проверьте подключения командами `psql -h 127.0.0.1 -U axipink -d axipink -c "SELECT 1"` и `redis-cli ping`. Подставьте свои имя пользователя и базу. Redis должен ответить `PONG`.
 
-В ветке `instance_up` столбец `active_battles.process_id` и его индекс включены в начальную миграцию `0000_early_blackheart.sql`. Если БД уже использует предыдущую версию `0000`, повторный запуск мигратора пропустит её и столбец не появится. Для перехода сохраните резервную копию и укажите новую пустую БД.
+Столбец `active_battles.process_id` и его индекс включены в начальную миграцию `0000_early_blackheart.sql`. Если БД уже использует предыдущую версию `0000`, повторный запуск мигратора пропустит её и столбец не появится. Для перехода сохраните резервную копию и укажите новую пустую БД.
 
 Следующие две команды выполните один раз **только для новой пустой БД**.
 
@@ -112,7 +131,7 @@ npm run db:seed
 
 #### Ежедневный запуск
 
-Убедитесь, что PostgreSQL и Redis запущены. Для Docker Compose можно повторить `docker compose up -d --wait postgres redis`. Откройте три терминала в корне проекта. В каждом выполните одну команду и оставьте процесс работать.
+Убедитесь, что PostgreSQL и Redis запущены. Для одного игрового процесса без PM2 откройте три терминала в корне проекта.
 
 | Терминал | Команда | Как проверить |
 | --- | --- | --- |
@@ -138,7 +157,7 @@ npm run db:seed
 - Fastify вызывает на `COLYSEUS_API_URL` маршруты `/internal/duels/{seat,resume,surrender,attempts}`.
 - Colyseus вызывает на `FASTIFY_API_URL` маршруты `/internal/duels/{open,arsenal,start,cancel-start,finish}`.
 
-Только Colyseus требует `REDIS_URL` (`redis://` или `rediss://` для TLS). `RedisDriver` ведёт реестр комнат, а `RedisPresence` обеспечивает обмен сообщениями между процессами. Физика и состояние боёв остаются в памяти Colyseus. Локальный Compose публикует Redis только на `127.0.0.1:6379` и отключает сохранение на диск. Выделите для каждого окружения отдельный экземпляр Redis, поскольку каналы Pub/Sub общие для всех логических БД.
+Только Colyseus требует `REDIS_URL` (`redis://` или `rediss://` для TLS). `RedisDriver` ведёт реестр комнат, а `RedisPresence` обеспечивает обмен сообщениями между процессами. Физика и состояние боёв остаются в памяти Colyseus. На одном сервере привяжите Redis к `127.0.0.1` и отключите RDB и AOF на выделенном экземпляре (`save ""` и `appendonly no`), чтобы после перезапуска не загружались устаревшие записи комнат. Выделите для каждого окружения отдельный экземпляр Redis, поскольку каналы Pub/Sub общие для всех логических БД.
 
 Fastify использует единый `COLYSEUS_API_URL`. Служебный запрос может принять любой готовый процесс Colyseus с общим Redis. Через `matchMaker.remoteRoomCall()` он обращается к комнате по `battle_id`. Привязка HTTP к конкретному процессу не требуется. Обновляйте Fastify и Colyseus вместе, поскольку изменился формат ответа `/internal/duels/attempts`.
 
@@ -161,7 +180,7 @@ Fastify использует единый `COLYSEUS_API_URL`. Служебный
 
 1. Перенесите значение `GAME_PORT` из `.env.game` в `COLYSEUS_GAME_SERVER_PORT` в корневом `.env`. Если был задан `API_PORT`, переименуйте его в `FASTIFY_API_PORT`. Переименуйте `GAME_INTERNAL_SECRET` в `INTERNAL_API_KEY`, сохранив значение.
 2. Задайте `FASTIFY_API_URL` и `COLYSEUS_API_URL` по таблице выше с учётом фактических портов. Старые настройки `API_INTERNAL_*`, `GAME_INTERNAL_*` и `GAME_ENV_FILE` больше не используются. После переноса настроек отдельный `.env.game` можно удалить.
-3. Закройте внешний доступ к `/internal/` на прокси и ограничьте прямой доступ к портам приложений на уровне сети. Дождитесь окончания активных дуэлей и обновите оба процесса вместе. Старые и новые версии используют разные порты и заголовки авторизации. Для ветки `instance_up` подготовьте пустую БД с обновлённой миграцией `0000`, как описано в разделе [Локальная разработка](#локальная-разработка).
+3. Закройте внешний доступ к `/internal/` на прокси и ограничьте прямой доступ к портам приложений на уровне сети. Дождитесь окончания активных дуэлей и обновите оба процесса вместе. Старые и новые версии используют разные порты и заголовки авторизации. Подготовьте пустую БД с обновлённой миграцией `0000`, как описано в разделе [Локальная разработка](#локальная-разработка).
 
 ### Несколько процессов на одном сервере
 
@@ -176,7 +195,27 @@ Fastify использует единый `COLYSEUS_API_URL`. Служебный
 
 Colyseus выбирает процесс для новой комнаты штатным `matchMaker`. Если запрос принял первый процесс, а комнату создал второй, в брони будет `publicAddress=game.example.com/game/2`. SDK добавит протокол, `processId`, `roomId` и параметры сессии. Nginx направит подключение и повторные подключения на порт 2568. Нужный порт выбирается по фиксированному списку путей. Номер в пути сохраняется при перезапуске процесса, а `process_id` в БД относится к конкретному запуску Colyseus.
 
-#### Подготовка и первый запуск
+
+#### macOS с ngrok
+
+Настройте агент по [инструкции ngrok](https://dashboard.ngrok.com/get-started/setup/macos). Перед запуском проверьте, что порт 8080 свободен или занят только вашим сайтом. Запустите `ngrok http http://127.0.0.1:8080` в отдельном терминале и оставьте его открытым. В примере ниже замените `game.example.com` на выданный домен ngrok. Для MAX укажите тот же HTTPS-адрес в настройках мини-приложения. Переходите к [общей настройке](#общая-настройка-pm2-и-nginx).
+
+#### Ubuntu 24.04 LTS
+
+На VPS установите [Node.js 24](https://nodejs.org/en/download) с npm для пользователя приложения. Для PostgreSQL 17 подключите [официальный репозиторий PostgreSQL](https://www.postgresql.org/download/linux/ubuntu/). На новой машине выполните следующие команды.
+
+```sh
+sudo apt update
+sudo apt install postgresql-17 redis-server nginx certbot python3-certbot-nginx
+sudo systemctl enable --now postgresql redis-server nginx
+sudo -u postgres createuser --pwprompt axipink
+sudo -u postgres createdb --owner=axipink axipink
+npm install -g pm2
+```
+
+Проверьте порт кластера 17 через `pg_lsclusters`. Для выделенного Redis проверьте `/etc/redis/redis.conf` по разделу «Настройки сервисов» и примените изменения через `sudo systemctl restart redis-server`. Оставьте доступными снаружи только SSH, HTTP и HTTPS. Направьте DNS домена на VPS. В корне проекта выполните шаги раздела [Первый запуск всех приложений](#первый-запуск-всех-приложений) с адресами ниже. Запускайте npm и PM2 от пользователя приложения.
+
+#### Общая настройка PM2 и Nginx
 
 Используйте Node.js 24, установленные PM2 и Nginx, готовую PostgreSQL и общий Redis. Настройте корневой `.env` по шаблону и замените домен на свой. Для общего публичного домена API и игры подойдут следующие значения.
 
@@ -193,13 +232,40 @@ CLIENT_GAME_SERVER_URL=
 
 Используйте те же публичные адреса при сборке клиента. Для отдельного домена WebSocket задайте `CLIENT_GAME_SERVER_URL=wss://ws.example.com` без пути. Генератор берёт домен из этой переменной или из `CLIENT_API_URL`. Значения `COLYSEUS_PUBLIC_ADDRESS` и `SERVICE_BIND_HOST` генератор задаёт сам. В конфигурации PM2 порт каждого приложения доступен только на `127.0.0.1`.
 
-Выполните из корня проекта на целевом сервере. Для запуска через `tsx` нужны зависимости разработки.
+Из корня проекта после настройки `.env` соберите клиент и конфигурацию. Если домен изменится, обновите `.env`, повторите сборку и пересоздайте процессы PM2 после завершения боёв.
 
 ```sh
-npm ci --include=dev --workspace api --workspace server
-npm run assets:shared
+npm run build
 npm run deploy:config
 ```
+
+**На Mac** откройте `$(brew --prefix)/etc/nginx/nginx.conf`. Внутри `http {}` замените стандартный блок `server` на порту 8080 следующим фрагментом. Вместо `/path/to/axipink` во всех путях подставьте вывод `pwd` из корня проекта. Сохраните подключение `mime.types`.
+
+```nginx
+include "/path/to/axipink/generated/deploy/http.conf";
+server {
+    listen 127.0.0.1:8080;
+    server_name localhost;
+    root "/path/to/axipink/dist";
+    include "/path/to/axipink/generated/deploy/routes.conf";
+    location / { try_files $uri $uri/ /index.html; }
+}
+```
+
+Выполните `nginx -t && brew services start nginx`. Для уже работающей службы используйте `nginx -t && nginx -s reload`. Затем выполните `pm2 start generated/deploy/ecosystem.config.json` и `pm2 status`. Откройте HTTPS-адрес ngrok. Повторно запускать Vite, API или Colyseus вручную не нужно.
+
+**На Ubuntu** разместите содержимое `dist/` в `/var/www/axipink/`. Создайте `/etc/nginx/conf.d/axipink.conf` с блоком ниже, заменив домен на свой.
+
+```nginx
+server {
+    listen 80;
+    server_name game.example.com;
+    root /var/www/axipink;
+    location / { try_files $uri $uri/ /index.html; }
+}
+```
+
+Проверьте и примените конфигурацию командой `sudo nginx -t && sudo systemctl reload nginx`, затем выполните `sudo certbot --nginx -d game.example.com --redirect` для своего домена. После выпуска сертификата подключите игровые маршруты.
 
 В `generated/deploy/` появятся три файла. В `ecosystem.config.json` записаны пути к проекту и Node.js на текущем сервере. Секреты приложения в файлы генератора не попадают. Скопируйте `http.conf` и `routes.conf` в отдельный каталог Nginx, например `/etc/nginx/axipink/`. В существующий блок `http` перед подключением виртуальных хостов добавьте `include /etc/nginx/axipink/http.conf;`. В существующий HTTPS-блок `server` для игрового домена добавьте `include /etc/nginx/axipink/routes.conf;`, заменив старые маршруты одного процесса. Для отдельных доменов разместите маршрут `/api/` на домене API, `/game/` на домене WebSocket и закройте `/internal/` на обоих доменах.
 
@@ -291,7 +357,7 @@ Fastify, `db:migrate` и `db:seed` используют общие параме�
 2. Обновите серверную копию, выполните `npm ci` и вручную запустите `npm run db:migrate` на той же БД.
 3. Выполните `npm run assets:shared` для Colyseus. Настройте внутренний адрес, общий серверный секрет и публичный прокси. Запустите `npm run server` и `npm run api` в любом порядке.
 
-Для заполненной БД планируйте изменения данных отдельно и сохраняйте существующую базу. Для новой пустой БД выполните `npm run db:migrate`, затем однократно `npm run db:seed` и запустите оба сервиса. Изменение `PGDATABASE` в Compose с заполненным томом само по себе не создаёт БД. Создайте её отдельно и укажите нужное имя в настройках подключения. Для возврата после обновления используйте прежний коммит сервера с соответствующей резервной копией БД.
+Для заполненной БД планируйте изменения данных отдельно и сохраняйте существующую базу. Для новой пустой БД выполните `npm run db:migrate`, затем однократно `npm run db:seed` и запустите оба сервиса. Изменение `PGDATABASE` в `.env` само по себе не создаёт БД. Создайте её отдельно и укажите нужное имя в настройках подключения. Для возврата после обновления используйте прежний коммит сервера с соответствующей резервной копией БД.
 
 ### Хранение Creator Duel
 
