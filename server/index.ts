@@ -17,6 +17,15 @@ import { registerInternalRoutes } from '../shared/backend/internal-http';
 import { loadServiceConfig } from '../shared/backend/service-config';
 
 const config = loadServiceConfig();
+// The SDK adds the scheme, processId and roomId to the seat's publicAddress.
+const publicAddress = process.env.COLYSEUS_PUBLIC_ADDRESS;
+if (publicAddress !== undefined) {
+  const url = URL.parse(`https://${publicAddress}`);
+  if (!url || url.username || url.password || url.search || url.hash ||
+      !/^\/game\/[1-9]\d*$/.test(url.pathname) || publicAddress !== url.host + url.pathname) {
+    throw Error('COLYSEUS_PUBLIC_ADDRESS должен иметь вид game.example.com/game/1.');
+  }
+}
 const redisUrl = URL.parse(process.env.REDIS_URL ?? '');
 if (!redisUrl?.hostname || !['redis:', 'rediss:'].includes(redisUrl.protocol) ||
     redisUrl.port === '0' || (redisUrl.pathname && !/^\/\d*$/.test(redisUrl.pathname)) || redisUrl.hash) {
@@ -72,6 +81,7 @@ try {
   }).attachToServer(http);
   game = new Server({
     gracefullyShutdown: false,
+    publicAddress,
     transport,
     presence: new RedisPresence(redisUrl.href),
     driver: new RedisDriver(redisUrl.href),
@@ -98,9 +108,10 @@ try {
     gameHandler.call(http, request, response);
   });
 
-  await app.listen({ port: config.game.port, host: '0.0.0.0', exclusive: true });
+  await app.listen({ port: config.game.port, host: config.host, exclusive: true });
   stopMaintenance = startRoomMaintenance();
   ready = true;
+  process.send?.('ready');
   console.info(`Colyseus: порт ${config.game.port}`);
 } catch (error) {
   await close();

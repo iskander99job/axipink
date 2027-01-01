@@ -27,6 +27,8 @@
     "db:migrate": "tsx api/db/migrate.ts",
     "db:seed": "tsx api/db/seed.ts",
 
+    "deploy:config": "node scripts/check-assets.mjs server && node --import tsx scripts/prepare-deploy.mjs",
+
     "api": "tsx api/main.ts",
     "server": "tsx server/index.ts",
     "client": "vite"

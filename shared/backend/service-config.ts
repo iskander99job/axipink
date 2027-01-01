@@ -40,7 +40,10 @@ function serviceUrl(name: 'FASTIFY_API_URL' | 'COLYSEUS_API_URL') {
 
 export function loadServiceConfig() {
   loadEnvironment();
+  const host = process.env.SERVICE_BIND_HOST ?? '0.0.0.0';
+  if (host !== '0.0.0.0' && host !== '127.0.0.1') throw Error('SERVICE_BIND_HOST должен быть 127.0.0.1 или 0.0.0.0.');
   return {
+    host,
     api: { port: servicePort('FASTIFY_API_PORT', 3000), url: serviceUrl('FASTIFY_API_URL') },
     game: { port: servicePort('COLYSEUS_GAME_SERVER_PORT', 2567), url: serviceUrl('COLYSEUS_API_URL') },
     internalApiKey: internalApiKey(),

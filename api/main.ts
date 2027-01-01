@@ -19,7 +19,8 @@ async function close() {
 try {
   const game = createGameClient(config.game.url, config.internalApiKey);
   api = await createApi(pool, createDrizzleClient(pool), game, config.internalApiKey);
-  const address = await api.listen({ port: config.api.port, host: '0.0.0.0' });
+  const address = await api.listen({ port: config.api.port, host: config.host });
+  process.send?.('ready');
   console.info(`Fastify API: ${address}`);
 } catch (error) {
   await close();
