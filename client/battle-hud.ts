@@ -1,4 +1,3 @@
-import { windConfig } from '../shared/game/battle/wind-config';
 import { isBattleWeapon } from '../shared/game/weapons/weapon-inventory';
 import { defaultWeapon } from '../shared/game/weapons/weapon-config';
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
@@ -64,7 +63,6 @@ export class BattleHud {
   private readonly hud = document.querySelector<HTMLElement>('#battle-hud')!;
   private readonly status = document.querySelector<HTMLElement>('#battle-status')!;
   private readonly windIndicator = document.querySelector<HTMLElement>('#turn-wind')!;
-  private readonly windLabel = this.windIndicator.querySelector('span')!;
   private readonly windArrows = this.windIndicator.querySelectorAll('.wind-arrow');
   private lastWind?: number;
   private lastSeconds?: number;
@@ -377,18 +375,13 @@ export class BattleHud {
     if (this.lastWind !== state.wind) {
       this.lastWind = state.wind;
       const middle = this.windArrows.length / 2;
-      const limit = state.wind < 0 ? -windConfig.min : windConfig.max;
-      const filled = Math.abs(state.wind) * middle / limit;
       for (const [index, arrow] of this.windArrows.entries()) {
-        const left = index < middle;
-        const distance = left ? middle - index : index - middle + 1;
-        const remaining = left === (state.wind < 0) ? filled - distance : -1;
-        arrow.classList.toggle('active', remaining >= 0);
-        arrow.classList.toggle('partial', remaining > -1 && remaining < 0);
+        const level = index < middle ? index - middle : index - middle + 1;
+        const active = level < 0 ? state.wind <= level : state.wind >= level;
+        arrow.classList.toggle('active', active);
       }
-      this.windLabel.textContent = state.wind === 0 ? 'Ветер' : `Ветер ${state.wind > 0 ? '+' : ''}${state.wind}`;
       this.windIndicator.setAttribute('aria-label', state.wind === 0 ? 'Ветер: штиль' :
-        `Ветер ${Math.abs(state.wind)} ${state.wind < 0 ? 'влево' : 'вправо'}`);
+        `Ветер ${state.wind < 0 ? 'влево' : 'вправо'}`);
     }
 
     this.world.updateLocalTransform();

@@ -372,8 +372,6 @@
 .wind-outline { stroke: #344b60; stroke-width: 3.2; }
 .wind-core { stroke: #fff; stroke-width: 2; }
 .wind-arrow:not(.active) { opacity: .25; }
-.wind-arrow.partial { opacity: .6; }
-#turn-wind > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @property --wind-pulse-opacity {
   syntax: "<number>";
   inherits: true;
