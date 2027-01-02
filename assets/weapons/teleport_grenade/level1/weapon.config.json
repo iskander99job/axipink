@@ -45,12 +45,12 @@
     },
     "projectileRadius": {
       "name": "Радиус снаряда",
-      "value": 10,
+      "value": 12,
       "hiddenInShop": true
     },
     "heldWidth": {
       "name": "Размер в лапе",
-      "value": 24,
+      "value": 32,
       "hiddenInShop": true
     },
     "throwReferenceWidth": {
@@ -60,7 +60,7 @@
     },
     "projectileWidth": {
       "name": "Размер в полёте",
-      "value": 24,
+      "value": 28.8,
       "hiddenInShop": true
     },
     "projectilePivotX": {
