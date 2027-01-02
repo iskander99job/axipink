@@ -1,3 +1,4 @@
+import { windConfig } from '../shared/game/battle/wind-config';
 import { isBattleWeapon } from '../shared/game/weapons/weapon-inventory';
 import { defaultWeapon } from '../shared/game/weapons/weapon-config';
 import type { WeaponId, WeaponLevels } from '../shared/game/weapons/weapon-types';
@@ -375,9 +376,11 @@ export class BattleHud {
     if (this.lastWind !== state.wind) {
       this.lastWind = state.wind;
       const middle = this.windArrows.length / 2;
+      const limit = state.wind < 0 ? -windConfig.min : windConfig.max;
+      const count = Math.ceil(Math.abs(state.wind) * middle / limit);
       for (const [index, arrow] of this.windArrows.entries()) {
-        const level = index < middle ? index - middle : index - middle + 1;
-        const active = level < 0 ? state.wind <= level : state.wind >= level;
+        const distance = index < middle ? middle - index : index - middle + 1;
+        const active = (index < middle) === (state.wind < 0) && distance <= count;
         arrow.classList.toggle('active', active);
       }
       this.windIndicator.setAttribute('aria-label', state.wind === 0 ? 'Ветер: штиль' :
