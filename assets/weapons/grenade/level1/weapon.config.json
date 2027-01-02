@@ -43,7 +43,7 @@
     },
     "projectileRadius": {
       "name": "Радиус ракеты",
-      "value": 13.2,
+      "value": 11.88,
       "hiddenInShop": true
     },
     "heldWidth": {
@@ -58,7 +58,7 @@
     },
     "projectileWidth": {
       "name": "Размер в полёте",
-      "value": 40,
+      "value": 36,
       "hiddenInShop": true
     },
     "projectilePivotX": {
