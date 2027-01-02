@@ -34,6 +34,6 @@ export class ExplosionSystem {
         force * (distance ? y / distance - 0.25 : -1));
     }
     this.emit({ type: 'explosion', x: position.x, y: position.y,
-      radius: config.effectRadius ?? config.cutRadius, terrainHit, hitscan, underwater });
+      radius: config.cutRadius, terrainHit, hitscan, underwater });
   }
 }

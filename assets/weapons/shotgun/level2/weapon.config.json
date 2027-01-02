@@ -29,7 +29,7 @@
     },
     "cutRadius": {
       "name": "Радиус разрушения",
-      "value": 12,
+      "value": 15,
       "hiddenInShop": true
     },
     "damageRadius": {

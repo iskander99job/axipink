@@ -11,7 +11,6 @@ export type { Point, WeaponMotion };
 // Distances and speeds use map units, time uses seconds.
 export interface ExplosionConfig extends DamageProfile {
   cutRadius: number;
-  effectRadius?: number;
   forceRadius: number;
   impulseSpeed: number;
 }
@@ -20,7 +19,7 @@ export interface ExplosionConfig extends DamageProfile {
 const knockbackDistanceScale = 2 * (characterConfig.radius + characterConfig.halfSegment) / 28;
 const knockbackSpeedScale = Math.sqrt(knockbackDistanceScale * characterConfig.gravity / 620);
 
-type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius' | 'projectileRadius'>;
+type ExplosionStat = Exclude<keyof ExplosionConfig, 'projectileRadius'>;
 
 export const defaultWeapon: WeaponId = 'bazooka';
 
@@ -125,10 +124,8 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
 }
 
 function createBazooka(config: BazookaLevelConfig, motion: WeaponMotion) {
-  const weapon = createWeapon('bazooka', config, { scale: config.scale, pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle, motion },
+  return createWeapon('bazooka', config, { scale: config.scale, pivot: config.pivot, farGrip: config.grip_far, muzzle: config.muzzle, motion },
     { mode: 'impact', lifetime: config.props.lifetime.value });
-  weapon.explosion.effectRadius = 46; // Keep the original flash and wave sizes with the larger crater.
-  return weapon;
 }
 
 type RollingBehavior = Omit<Extract<ProjectileBehavior, { mode: 'timer' }>, keyof RollingPhysics> |
