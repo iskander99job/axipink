@@ -15,12 +15,12 @@
     },
     "maxSpeed": {
       "name": "Максимальная скорость",
-      "value": 540,
+      "value": 1110.8571428571427,
       "hiddenInShop": true
     },
     "minSpeed": {
       "name": "Минимальная скорость",
-      "value": 170,
+      "value": 349.71428571428567,
       "hiddenInShop": true
     },
     "chargeSeconds": {
@@ -45,12 +45,12 @@
     },
     "projectileRadius": {
       "name": "Радиус снаряда",
-      "value": 5,
+      "value": 12,
       "hiddenInShop": true
     },
     "heldWidth": {
       "name": "Размер в лапе",
-      "value": 16.9,
+      "value": 35.2,
       "hiddenInShop": true
     },
     "throwReferenceWidth": {
@@ -60,7 +60,7 @@
     },
     "projectileWidth": {
       "name": "Размер в полёте",
-      "value": 13,
+      "value": 28.8,
       "hiddenInShop": true
     },
     "projectilePivotX": {
@@ -75,7 +75,7 @@
     },
     "gravityScale": {
       "name": "Множитель гравитации",
-      "value": 0.7,
+      "value": 1.4399999999999997,
       "hiddenInShop": true
     },
     "restitution": {
