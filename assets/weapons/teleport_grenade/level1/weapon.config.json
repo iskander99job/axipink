@@ -50,7 +50,7 @@
     },
     "heldWidth": {
       "name": "Размер в лапе",
-      "value": 32,
+      "value": 35.2,
       "hiddenInShop": true
     },
     "throwReferenceWidth": {
