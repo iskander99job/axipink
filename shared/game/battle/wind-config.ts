@@ -10,7 +10,7 @@ export const windConfig: WindConfig = {
   min: -5,
   max: 5,
   accelerationPerLevel: 32,
-  rocketAccelerationPerLevel: 65.82857142857142,
+  rocketAccelerationPerLevel: 32.91428571428571,
 };
 
 export function windAcceleration(level: number) {
