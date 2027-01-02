@@ -1,3 +1,4 @@
+import { blastDamage } from '../../shared/game/battle/damage-system';
 import { rocketPosition, speedForTarget, timeToReach } from './rocket-trajectory';
 import { characterConfig } from '../../shared/game/character/character-config';
 import type { Point, bazookaAt } from '../../shared/game/weapons/weapon-config';
@@ -71,7 +72,7 @@ export class BotShotSearch {
     }
     const { explosion } = this.world.weapon;
     const separation = distance(this.target, impact.point);
-    const damage = explosion.maxDamage * (1 - separation / explosion.damageRadius);
+    const damage = blastDamage(this.target, impact.point, explosion);
     const score = damage >= this.config.minDamage
       ? damage + (this.config.knockbackBonus && this.knockout(impact.point, separation) ? this.config.knockbackBonus : 0)
       : 0;

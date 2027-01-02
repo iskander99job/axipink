@@ -85,10 +85,10 @@ function exposure(world: CoverWorld, position: Point, opponent: Point, tactic: B
   const thorough = tactic === 'ballistic';
   const sign = position.x < opponent.x ? -1 : 1;
   const muzzle = { x: opponent.x + sign * Math.min(14, Math.abs(position.x - opponent.x) * 0.5), y: opponent.y - 5 };
-  const { maxDamage, damageRadius } = world.weapon.explosion;
-  const damageAt = (impact: Point) => maxDamage * Math.max(0, 1 - Math.hypot(position.x - impact.x, position.y - impact.y) / damageRadius);
+  const { explosion } = world.weapon;
+  const damageAt = (impact: Point) => blastDamage(position, impact, explosion);
   const direct = world.projectileHit(muzzle, position);
-  const directDamage = direct ? damageAt(direct) : maxDamage;
+  const directDamage = direct ? damageAt(direct) : explosion.maxDamage;
   const edge = Math.min(position.x, world.width - position.x, world.height - position.y);
   let footingRisk = Math.max(0, 32 - edge);
   if (tactic === 'simple' || (!thorough && !direct)) {

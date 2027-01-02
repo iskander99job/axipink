@@ -1,3 +1,4 @@
+import type { DamageProfile } from '../battle/damage-system';
 import type { HeldWeapon, Point, WeaponMotion } from './held-weapon';
 import type { WeaponId, WeaponLevels } from './weapon-types';
 import { isBattleWeapon, UnsupportedWeaponLevelError } from './weapon-inventory';
@@ -8,20 +9,18 @@ import { weaponLevels } from '../../../generated/shared/weapon-levels';
 export type { Point, WeaponMotion };
 
 // Distances and speeds use map units, time uses seconds.
-export interface ExplosionConfig {
+export interface ExplosionConfig extends DamageProfile {
   cutRadius: number;
   effectRadius?: number;
   forceRadius: number;
   impulseSpeed: number;
-  maxDamage: number;
-  damageRadius: number;
 }
 
 // Geometry Map used a 28-unit fighter and gravity 620.
 const knockbackDistanceScale = 2 * (characterConfig.radius + characterConfig.halfSegment) / 28;
 const knockbackSpeedScale = Math.sqrt(knockbackDistanceScale * characterConfig.gravity / 620);
 
-type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius'>;
+type ExplosionStat = Exclude<keyof ExplosionConfig, 'effectRadius' | 'projectileRadius'>;
 
 export const defaultWeapon: WeaponId = 'bazooka';
 
@@ -116,6 +115,7 @@ function createWeapon<Behavior extends ProjectileBehavior>(id: WeaponId, config:
     },
     minSpeed: props.minSpeed.value, maxSpeed: props.maxSpeed.value, chargeSeconds: props.chargeSeconds.value,
     explosion: {
+      projectileRadius: props.projectileRadius.value,
       cutRadius: props.cutRadius.value,
       forceRadius: props.forceRadius.value * knockbackDistanceScale,
       impulseSpeed: props.impulseSpeed.value * knockbackSpeedScale,
