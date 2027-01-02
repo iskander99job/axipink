@@ -5,7 +5,7 @@ export interface WindConfig {
 }
 
 // Acceleration is in map units per second squared.
-export const windConfig: WindConfig = { min: -5, max: 5, accelerationPerLevel: 8 };
+export const windConfig: WindConfig = { min: -10, max: 10, accelerationPerLevel: 8 };
 
 export function windAcceleration(level: number) {
   return level * windConfig.accelerationPerLevel;
