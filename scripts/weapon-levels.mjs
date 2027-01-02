@@ -2,7 +2,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { sharedDir, writeGenerated } from './generated.mjs';
 
 const root = new URL('../assets/weapons/', import.meta.url);
-const families = ['bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi'];
+const families = ['bazooka', 'grenade', 'teleport_grenade', 'shotgun'];
 const positive = ['chargeSeconds', 'projectileRadius', 'projectileWidth', 'heldWidth', 'throwReferenceWidth', 'lifetime', 'fuseSeconds', 'stopSpeed', 'stopSeconds', 'range', 'traceCount', 'shotsPerTurn', 'burstDuration', 'minAimRecoilDegrees', 'maxAimRecoilDegrees', 'visualRecoilSeconds'];
 const nonnegative = ['maxDamage', 'damageRadius', 'cutRadius', 'forceRadius', 'impulseSpeed', 'minSpeed', 'maxSpeed', 'gravityScale',
   'restitution', 'friction', 'angularDamping', 'warningSeconds', 'horizontalKnockback', 'liftSpeed', 'airLiftLimit', 'visualRecoilDistance', 'spreadDegrees', 'damage', 'speed', 'radius'];
@@ -41,6 +41,7 @@ function validate(config, id, level, fail) {
 
   const rolling = id === 'grenade' || id === 'teleport_grenade';
   const combat = rolling || id === 'bazooka';
+  const automatic = !combat && id !== 'shotgun';
   const required = combat ? [...battleProps] : id === 'shotgun'
     ? ['maxDamage', 'shotsPerTurn', 'range', 'traceCount', 'spreadDegrees', 'cutRadius', 'damageRadius', 'forceRadius', 'impulseSpeed']
     : ['maxDamage', 'shotsPerTurn', 'range', 'burstDuration', 'minAimRecoilDegrees', 'maxAimRecoilDegrees', 'cutRadius', 'horizontalKnockback', 'liftSpeed', 'airLiftLimit', 'visualRecoilDistance', 'visualRecoilSeconds'];
@@ -56,7 +57,7 @@ function validate(config, id, level, fail) {
     check(config.props.minSpeed.value <= config.props.maxSpeed.value, 'props.minSpeed / maxSpeed');
     check(config.props.minAimAngle.value <= config.props.maxAimAngle.value, 'props.minAimAngle / maxAimAngle');
   }
-  if (rolling || id === 'uzi') {
+  if (rolling || automatic) {
     check(config.visualHold === 'one-handed', 'visualHold');
     check(['arm_near', 'arm_far'].includes(config.arm), 'arm');
     check(config.renderOrder === `before:${config.arm}`, 'renderOrder');
@@ -66,7 +67,7 @@ function validate(config, id, level, fail) {
       config.assetViewBox.every(Number.isFinite) && config.assetViewBox[2] > 0 && config.assetViewBox[3] > 0, 'assetViewBox');
   }
   if (!rolling) check(Number.isFinite(config.scale) && config.scale > 0, 'scale');
-  if (id === 'uzi') {
+  if (automatic) {
     check(Number.isSafeInteger(config.props.shotsPerTurn.value) && config.props.shotsPerTurn.value >= 2, 'props.shotsPerTurn.value');
     check(config.props.minAimRecoilDegrees.value <= config.props.maxAimRecoilDegrees.value,
       'props.minAimRecoilDegrees / maxAimRecoilDegrees');

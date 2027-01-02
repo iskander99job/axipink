@@ -28,7 +28,7 @@ export class PhysicsWorld extends BattlePhysics<CharacterView> {
   constructor(api: typeof Rapier, scene: Container, terrain: DestructibleTerrain, map: MapConfig,
     weaponArt: WeaponArt, emit: EmitCue, localArt: CharacterArt, botArt: CharacterArt) {
     super(api, terrain, map, (cue) => {
-      if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
+      if (cue.type === 'shotgun-shot' || cue.type === 'automatic-shot') {
         const { renderer, view } = this.character;
         emit(renderer.hitscanCue(cue, this.weapon.selected.held, view.position));
       } else if (cue.type !== 'rocket-trail') emit(cue);

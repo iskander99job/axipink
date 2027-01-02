@@ -103,7 +103,7 @@ export function aimDirection(aim: number, facing: number): Point {
 
 export function weaponRay(held: HeldWeapon, aim: number, direction: number, body: PartPose,
   roll: number, progress: number, recoil: number, animatedArm?: PartPose, muzzleScale?: number, kick = 0) {
-  // Grenades use a neutral throw origin. The Uzi aims from its one-handed mount.
+  // Grenades use a neutral throw origin. Arm-aimed weapons aim from their one-handed mount.
   const mirror = direction * nativeDirection;
   const frame = held.oneHand
     ? oneHandFrame(held, body, animatedArm ?? neutralBody, animatedArm || held.oneHand.aimWithArm ? aim : 0, roll * mirror, kick)

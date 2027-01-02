@@ -100,7 +100,7 @@ export class ProjectileManager {
     const id = `projectile-${++this.serial}`;
     const { projectile } = config;
     if (projectile.mode === 'hitscan') {
-      this.fireHitscan(id, projectile, config.explosion, config.level, owner, origin, muzzle, direction);
+      this.fireHitscan(id, config.id, projectile, config.explosion, config.level, owner, origin, muzzle, direction);
       return;
     }
     const hitsFighters = projectile.mode === 'impact' || (projectile.mode === 'teleport' && projectile.hitsFighters);
@@ -175,7 +175,7 @@ export class ProjectileManager {
     }
   }
 
-  private fireHitscan(id: string, config: HitscanConfig, explosion: ExplosionConfig, level: number, owner: number,
+  private fireHitscan(id: string, weaponId: WeaponConfig['id'], config: HitscanConfig, explosion: ExplosionConfig, level: number, owner: number,
     origin: Point, muzzle: Point, direction: Point) {
     const flags = this.api.QueryFilterFlags.EXCLUDE_SENSORS;
     const cast = (from: Point, along: Point, range: number) => this.world.castRay(
@@ -212,7 +212,7 @@ export class ProjectileManager {
       }
     }
     const automatic = config.automatic;
-    this.emit({ type: automatic ? 'uzi-shot' : 'shotgun-shot', ...start, angle, traces, level });
+    this.emit({ type: automatic ? 'automatic-shot' : 'shotgun-shot', ...start, angle, traces, level, weaponId });
     if (impact) this.hitscanImpact = { id, point: impact.point, target: impact.target, explosion,
       direct: automatic && { handle: impact.handle, direction, liftSpeed: automatic.liftSpeed, airLiftLimit: automatic.airLiftLimit } };
   }
@@ -240,7 +240,7 @@ export class ProjectileManager {
       const { handle, direction, liftSpeed, airLiftLimit } = impact.direct;
       const { maxDamage, impulseSpeed, cutRadius } = impact.explosion;
       this.hitFighter(handle, maxDamage, direction.x * impulseSpeed, liftSpeed, airLiftLimit);
-      if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'uzi-impact', ...impact.point });
+      if (this.explosions.cut(impact.point, cutRadius)) this.emit({ type: 'automatic-impact', ...impact.point });
     } else if (impact) this.explosions.detonate(impact.id, impact.point, impact.explosion, impact.target, { hitscan: true });
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;

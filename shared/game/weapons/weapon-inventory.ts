@@ -11,7 +11,7 @@ export interface BattleInventoryItem {
 type HasWeaponLevel = (id: WeaponId, level: number) => boolean;
 
 export function isBattleWeapon(id: unknown): id is WeaponId {
-  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun' || id === 'uzi';
+  return id === 'bazooka' || id === 'grenade' || id === 'teleport_grenade' || id === 'shotgun';
 }
 
 export class UnsupportedWeaponLevelError extends Error {

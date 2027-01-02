@@ -144,7 +144,7 @@ export class CreatorRoom extends Room {
       this.hash = terrainHash(this.terrain);
       this.physics = new BattlePhysics(rapier, this.terrain, maps[this.mapId],
         (cue) => {
-          if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
+          if (cue.type === 'rocket-shot' || cue.type === 'shotgun-shot' || cue.type === 'automatic-shot') {
             cue.slot = this.rules.core.participants.players.findIndex(({ id }) => id === this.rules.core.turn.playerId);
           }
           this.cues.push(cue);

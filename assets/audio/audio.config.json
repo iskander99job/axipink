@@ -9,7 +9,6 @@
   "grenade-tick": { "volume": 0.34, "loop": false },
   "teleport": { "volume": 0.57, "loop": false },
   "shotgun-shot": { "volume": 0.66, "loop": false },
-  "uzi-shot": { "volume": 0.35, "loop": false, "maxVoices": 2 },
   "terrain-hit": { "volume": 0.30, "loop": false, "maxVoices": 2 },
   "character-hit": { "volume": 0.35, "loop": false, "maxVoices": 2 },
   "weapon-switch": { "volume": 0.29, "loop": false },

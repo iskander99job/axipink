@@ -1,2 +1,2 @@
-export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun' | 'uzi';
+export type WeaponId = 'bazooka' | 'grenade' | 'teleport_grenade' | 'shotgun';
 export type WeaponLevels = Readonly<Partial<Record<WeaponId, number>>>;

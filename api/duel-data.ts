@@ -30,7 +30,7 @@ async function readArsenal(db: Pool | PoolClient, { creator_id, opponent_id }: D
   const { rows } = await db.query<BattleInventoryItem & { player_id: string }>(
     `SELECT pw.player_id, pw.weapon_key, pw.level, pw.extra_uses, w.base_uses, w.max_uses
      FROM player_weapons pw JOIN weapons w USING (weapon_key)
-     WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi')
+     WHERE pw.player_id=ANY($1::uuid[]) AND pw.weapon_key IN ('bazooka', 'grenade', 'teleport_grenade', 'shotgun')
      ORDER BY pw.weapon_key`, [[creator_id, opponent_id]],
   );
   // The composite foreign key on player_weapons guarantees each owned level exists in weapon_levels.

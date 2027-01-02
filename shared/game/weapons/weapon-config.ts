@@ -209,39 +209,7 @@ function createShotgun(config: ShotgunLevelConfig, motion: WeaponMotion): Weapon
   };
 }
 
-type UziLevelConfig = (typeof weaponLevels.uzi)[number]['config'];
-
-function createUzi(config: UziLevelConfig): WeaponConfig<HitscanConfig> {
-  const { level, props } = config;
-  return {
-    id: 'uzi', level, label: config.displayName, aimIndicator: { mode: 'muzzle', offset: config.aimIndicator.offset },
-    held: {
-      art: `uzi/level${level}/uzi`, minAimAngle: config.minAimAngle, maxAimAngle: config.maxAimAngle,
-      mount: config.offset, nativeDirection: config.nativeFacing === 'right' ? 1 : -1,
-      nearGrip: config.grip_near, pivot: config.grip_near, muzzle: config.muzzle, scale: config.scale,
-      oneHand: { arm: 'arm_near', renderBefore: 'arm_near', poseOffset: config.armPoseOffset,
-        motionWeight: config.nearArmMotionWeight, throwScale: config.scale, aimWithArm: true,
-        kick: { distance: props.visualRecoilDistance.value, seconds: props.visualRecoilSeconds.value } },
-    },
-    projectile: {
-      mode: 'hitscan', range: props.range.value, traceCount: 1, spreadDegrees: 0, shotsPerTurn: props.shotsPerTurn.value,
-      automatic: {
-        duration: props.burstDuration.value,
-        interval: props.burstDuration.value / (props.shotsPerTurn.value - 1),
-        liftSpeed: props.liftSpeed.value * knockbackSpeedScale,
-        airLiftLimit: props.airLiftLimit.value * knockbackSpeedScale,
-        minAimRecoil: props.minAimRecoilDegrees.value * Math.PI / 180,
-        maxAimRecoil: props.maxAimRecoilDegrees.value * Math.PI / 180,
-      },
-    },
-    minSpeed: 0, maxSpeed: 0, chargeSeconds: 0,
-    explosion: { cutRadius: props.cutRadius.value, impulseSpeed: props.horizontalKnockback.value * knockbackSpeedScale,
-      maxDamage: props.maxDamage.value, damageRadius: 0, forceRadius: 0 },
-  };
-}
-
 export const weaponConfigs = {
-  uzi: weaponLevels.uzi.map(({ config }) => createUzi(config)),
   shotgun: weaponLevels.shotgun.map(({ config, motion }) => createShotgun(config, motion)),
   bazooka: weaponLevels.bazooka.map(({ config, motion }) => createBazooka(config, motion)),
   teleport_grenade: weaponLevels.teleport_grenade.map(({ config }) => createTeleportGrenade(config)),
@@ -249,7 +217,6 @@ export const weaponConfigs = {
 };
 
 const battleLevels = {
-  uzi: new Map(weaponConfigs.uzi.map(config => [config.level, config])),
   shotgun: new Map(weaponConfigs.shotgun.map(config => [config.level, config])),
   bazooka: new Map(weaponConfigs.bazooka.map(config => [config.level, config])),
   grenade: new Map(weaponConfigs.grenade.map(config => [config.level, config])),

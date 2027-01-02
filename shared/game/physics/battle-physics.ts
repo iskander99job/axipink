@@ -65,7 +65,7 @@ export class BattlePhysics<Actor extends CharacterController = CharacterControll
         const slot = this.characters.findIndex(actor => actor.colliderHandle === handle && actor.enabled);
         if (slot < 0) return;
         this.battle?.hit(slot, damage);
-        if (this.characters[slot].enabled) this.characters[slot].applyUziHit(horizontal, lift, airLiftLimit);
+        if (this.characters[slot].enabled) this.characters[slot].applyAutomaticHit(horizontal, lift, airLiftLimit);
       },
       (handle, position, radius) => this.teleportCharacter(handle, position, radius));
     this.weapon = new WeaponController(projectiles, (action) =>

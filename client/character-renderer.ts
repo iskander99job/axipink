@@ -216,7 +216,7 @@ export class CharacterRenderer {
       visible ? this.recoil : 0, held.oneHand ? this.pose?.[held.oneHand.arm] : undefined, undefined, this.oneHandKick(held));
   }
 
-  hitscanCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' | 'uzi-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
+  hitscanCue(cue: Extract<PresentationCue, { type: 'shotgun-shot' | 'automatic-shot' }>, held: HeldWeapon, position: { x: number; y: number }) {
     const facing = this.mirror.scale.x * nativeDirection;
     const equipped = this.equipped?.held === held ? this.equipped : undefined;
     const aim = equipped?.aim ?? Math.atan2(-Math.sin(cue.angle), Math.abs(Math.cos(cue.angle)));

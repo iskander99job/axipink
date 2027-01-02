@@ -46,13 +46,6 @@ const inventory: readonly {
     colors: ['#9bec58', '#4ab76e'],
     description: 'Стреляет без заряда. После первого выстрела можно двигаться и прицеливаться.',
   },
-  {
-    id: 'uzi',
-    name: weaponNames.uzi,
-    image: levelIcons['../assets/weapons/uzi/level1/icon.webp'],
-    colors: ['#72d9f3', '#5682da'],
-    description: 'Выпускает очередь одним нажатием. Во время очереди можно двигаться и менять прицел.',
-  },
 ];
 
 const purchaseErrors: Record<string, string> = {

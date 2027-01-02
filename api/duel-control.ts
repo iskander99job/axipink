@@ -15,7 +15,7 @@ function bodySchema(properties: Record<string, object>) {
 
 const arsenalSchema = { type: 'object', required: ['loadouts', 'teleportStock'], properties: {
   loadouts: { type: 'array', minItems: 2, maxItems: 2, items: {
-    type: 'object', propertyNames: { enum: ['bazooka', 'grenade', 'teleport_grenade', 'shotgun', 'uzi'] },
+    type: 'object', propertyNames: { enum: ['bazooka', 'grenade', 'teleport_grenade', 'shotgun'] },
     additionalProperties: { type: 'integer', minimum: 1 },
   } },
   teleportStock: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'integer', minimum: 0 } },

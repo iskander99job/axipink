@@ -477,10 +477,10 @@ export class RemoteBattle implements WeaponInputPort {
       if (cue.type === 'rocket-trail') continue;
       if (cue.type === 'weapon-switch' && cue.slot !== this.network.info.slot) continue;
       if (cue.type === 'explosion') exploded = true;
-      if (cue.type === 'shotgun-shot' || cue.type === 'uzi-shot') {
+      if (cue.type === 'shotgun-shot' || cue.type === 'automatic-shot') {
         const slot = cue.slot ?? latest.activeSlot;
         const fighter = this.fighters[slot];
-        const held = weaponAt(cue.type === 'uzi-shot' ? 'uzi' : 'shotgun', cue.level).held;
+        const held = weaponAt(cue.weaponId, cue.level).held;
         this.emit(fighter?.view.visible ? fighter.renderer.hitscanCue(cue, held, fighter.view.position) : cue);
         fighter?.renderer.playRecoil(held);
         continue;
@@ -493,7 +493,7 @@ export class RemoteBattle implements WeaponInputPort {
     }
     const localSlot = this.network.info.slot;
     let equipped = this.finished ? undefined : equippedAt(shown);
-    const sharedAim = equipped?.id === 'uzi' && shown.automaticSecondsRemaining !== undefined;
+    const sharedAim = equipped?.projectile.mode === 'hitscan' && equipped.projectile.automatic !== undefined && shown.automaticSecondsRemaining !== undefined;
     let angle = !sharedAim && shown.activeSlot === localSlot && shown.turn === latest.turn ? this.angle : shown.firingAngle ?? shown.angle;
     if (equipped && (shown.activeSlot !== localSlot || sharedAim)) {
       if (!Number.isFinite(angle)) {

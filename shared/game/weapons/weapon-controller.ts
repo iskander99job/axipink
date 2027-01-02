@@ -98,7 +98,7 @@ export class WeaponController {
     const facing = active.facing;
     const { projectile } = shot.config;
     if (projectile.mode === 'hitscan' && projectile.automatic) {
-      if (!this.authorize({ type: 'START_UZI' })) return;
+      if (!this.authorize({ type: 'START_AUTOMATIC' })) return;
       this.automatic = { remaining: projectile.shotsPerTurn, untilShot: 0, aimOffset: 0, nextAimOffset: 0 };
       this.fireAutomatic(active, wind, shot.angle);
       return;
@@ -121,7 +121,7 @@ export class WeaponController {
     burst.remaining--;
     if (burst.remaining === 0) {
       this.automatic = undefined;
-      if (!this.authorize({ type: 'FINISH_UZI' })) return;
+      if (!this.authorize({ type: 'FINISH_AUTOMATIC' })) return;
     } else {
       const { interval, minAimRecoil, maxAimRecoil } = projectile.automatic;
       burst.untilShot += interval;
