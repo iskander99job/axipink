@@ -5,7 +5,7 @@
   "props": {
     "maxDamage": {
       "name": "Макс. урон",
-      "value": 22
+      "value": 25
     },
     "shotsPerTurn": {
       "name": "Выстрелов за ход",

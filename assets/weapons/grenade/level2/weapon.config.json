@@ -5,7 +5,7 @@
   "props": {
     "maxDamage": {
       "name": "Макс. урон",
-      "value": 40
+      "value": 45
     },
     "damageRadius": {
       "name": "Радиус урона",
