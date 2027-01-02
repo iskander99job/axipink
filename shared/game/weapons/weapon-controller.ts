@@ -90,7 +90,10 @@ export class WeaponController {
       this.fireAutomatic(active, wind);
       return;
     }
-    if (this.charging) this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
+    if (this.charging) {
+      this.power = Math.min(1, this.power + dt / this.selected.chargeSeconds);
+      if (this.selected.id === 'bazooka' && this.power === 1) this.release();
+    }
     const shot = this.pending;
     if (!shot) return;
     this.pending = undefined;

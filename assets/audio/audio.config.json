@@ -1,6 +1,5 @@
 {
   "charge": { "volume": 0.33, "loop": false, "maxVoices": 1 },
-  "charge-max": { "volume": 0.42, "loop": false },
   "rocket-shot": { "volume": 0.63, "loop": false },
   "rocket-flight": { "volume": 0.29, "loop": true },
   "explosion": { "volume": 0.76, "loop": false },

@@ -19,7 +19,6 @@ export class AudioManager {
   private unlocked = false;
   private visible = !document.hidden;
   private chargeId?: number;
-  private chargeComplete = false;
 
   unlock() {
     if (!this.unlocked) {
@@ -91,11 +90,8 @@ export class AudioManager {
     if (!this.visible || !seconds || progress >= 1) {
       if (this.chargeId !== undefined) this.fadeOut('charge', this.chargeId);
       this.chargeId = undefined;
-      if (this.visible && seconds && !this.chargeComplete && progress >= 1) this.play('charge-max');
-      this.chargeComplete = progress >= 1;
       return;
     }
-    this.chargeComplete = false;
     if (this.chargeId !== undefined) return;
     const sound = this.sounds.get('charge');
     if (!sound) return;
